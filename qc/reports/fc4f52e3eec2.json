@@ -1,0 +1,18 @@
+{
+  "id": "fc4f52e3eec2",
+  "title": "iOS Forensic Toolkit 10.14：支持 iOS 27 与 iPhone 18 系列的应用数据提取",
+  "url": "https://blog.elcomsoft.com/2026/11/ios-forensic-toolkit-10-14-app-data-extraction-for-ios-27-and-the-iphone-18-range",
+  "checked_at": "2026-12-04T02:37:00+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/fc4f52e3eec2.txt",
+  "source_path": "curated/fc4f52e3eec2.source.txt",
+  "transcript_path": "curated/fc4f52e3eec2.transcript.txt",
+  "qc_original_path": "qc/originals/fc4f52e3eec2.md",
+  "summary_sha256": "55233e1c99452b3819fda92d0f630841bbc360d8b9047dceecf4ff5440eeac17",
+  "source_sha256": "b34e6a7f630440a980b3981287516b5f991d65a79460ee30adf777536fa05305",
+  "transcript_sha256": "75bcb9a2dc63bcd032ad9878e3617cc96344d1c681e58ef54521fc9bd7636b5b",
+  "issues": [],
+  "blocked_excerpts": []
+}

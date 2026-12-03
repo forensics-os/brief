@@ -1,0 +1,24 @@
+对真实 Windows 工作站进行活取证可见，本地部署大模型会形成模型层、缓存层、会话层、日志层、系统网络层五类证据面，易失性从低到高；固定顺序应为“先易失、后稳定”。两个实战对象为 LM Studio 客户端，以及 WorkBuddy 调用本地模型 Qwen3.6-35B-A3B，后者还原出 9 次会话。
+
+一、证据面与平台落盘
+模型层包括 GGUF/safetensors 权重、config、LoRA 适配器；缓存层包括 HF hub 缓存、Ollama blobs、KV/prompt 缓存；会话层包括对话库、向量库和导出记录；日志层包括应用、API 网关和系统事件日志；系统网络层包括进程内存、页面文件、浏览器痕迹和出站流量。Windows 下，Ollama 权重默认在 .ollama\models\blobs；LM Studio 权重默认在 .lmstudio\models 但可改盘，会话为 conversations\*.conversation.json，日志为 server-logs\YYYY-MM\*.log；HF transformers 缓存为 .cache\huggingface\hub；AnythingLLM 采用 storage\anythingllm.db 和 storage\logs。本机 LM Studio 的默认模型目录为空，真实模型位于 D:\models，下载记录中记录了真实路径、官方期望哈希、中断进度和 8 次重试。
+
+二、LM Studio 的模型、会话与日志
+D:\models 下发现 6 个权重文件：Qwen3.5-0.8B-Q8_0.gguf 为 811,843,840 字节，SHA256 前 16 位 0ad885ffd4bb022f；Qwen3.5-9B-Q3_K_S.gguf 为 4,316,865,760 字节，前 16 位 162050d39ebae6b8；未完成的 Qwen3.5-9B-Q8_0.gguf.part 为 1,133,581,802 字节，前 16 位 1fe6028610b33512。该 .part 文件仅 1.13 GB，官方 totalSizeBytes 为 9.53 GB，说明下载受镜像代理超时影响，使用者转向更小量化版本。
+
+LM Studio 会话文件名为毫秒时间戳。发现的 4 个文件中，三个主要会话说为：Nginx SSL Config Analysis（2026-08-26 15:25:18，5,175 Token）、Nginx Exchange Configuration（2026-08-26 15:27:32，10,036,646 Token）、Activity Controller MD5 Encryption（2026-08-26 16:26:25，12,573 Token）。后者首条消息为一段 Java 源码，包名指向虚拟币交易平台后台系统，说明使用者在分析口令加密逻辑。AnythingLLM 的 SQLite 中有三个工作区「我的工作区」「比武竞赛解题」「小谢取证」，workspace_chats 表的 response 字段带 sources 数组，可把原始文档片段回填；本案回填「0414-V7 详细版.pdf」取证竞赛答案解析，显示出 RAG 向量库和响应缓存会二次落盘参考资料原件内容。
+
+日志层共 34 个服务日志文件，统计到 521 次推理请求。来源 IP 包括 192.168.246.1、172.26.208.1（WSL2 虚拟网段网关）和 169.254.91.196（APIPA 链路本地地址）。服务绑定 0.0.0.0:1234 且 logSensitiveData 打开，局域网任意主机可调用，请求体全量明文落盘；日志中还出现完整 Agent 工具定义与系统提示词。
+
+三、丢失、缓存与时间线
+损坏文件 1782888525218.conversation.json.corrupt 为 3,255,120 字节，内容全部为 NUL 字节，系被零字节覆盖而非删除或截断，无法雕刻恢复。文件名换算创建时间 2026-07-01 14:48:45，配置文件 selectedConversationHistory 数组出现一次，mtime 为 2026-08-26 14:58:19，证明它曾被打开、清零发生在约两个月后。HF hub 缓存中 snapshots 只是软链接，blobs 才是实体。检材含 BAAI/bge-small-en-v1.5（133,466,304 字节）和 cross-encoder/ms-marco-MiniLM-L-6-v2（90,870,598 字节），为嵌入与重排序模型，结合 LanceDB 向量库目录可确认搭建过 RAG 检索链路。时间线显示：7 月 1 日首次使用，8 月 26 日集中处理 Nginx 配置与交易平台源码，9 月 16 日新建「小谢取证」工作区，9 月 29 日加载 9B 模型并尝试下载 Q8 量化版但中断。Ollama 仅安装并初始化签名密钥对，从未下载模型，可作为负向证据排除使用 Ollama 生成违规内容。
+
+下载历史中 8 个 llama.cpp 后端从 2.29.1 升至 2.54.0，9 月 29 日一天内连升 2.46.0、2.47.0。请求头 User-Agent 锁定 LM Studio/0.4.18+1 (win32/x64)。Prefetch 文件显示 LM Studio 最后执行 2026-10-08，AnythingLLM 最后执行 2026-09-28，GPU 为 NVIDIA RTX 4000 Ada Laptop GPU / 12.8 GB。两个同名 Prefetch 文件 DEB98CEF / DEB98CFD 表明存在两个不同可执行文件路径或版本。
+
+四、WorkBuddy 的四链还原
+WorkBuddy 在 ~/.workbuddy/models.json 登记本地模型 qwen3.6-35b-a3b-pruned-v2，并明文保存指向 LM Studio 的 qwen3.5-9b（192.168.246.1:1234，apiKey 2313）以及两条阿里百炼条目。四条证据链为：模型注册表；workbuddy.db 与 WAL 的 sessions 表；projects/ 下以 sessionId 命名的 .jsonl 正文；SDK 日志。workbuddy.db 主库仅 159 KB，WAL 达 4.1 MB，比主库大 26 倍，必须将 db、wal、shm 整体复制到副本回放，只读主库会漏掉最新会话。sessions 表 model 字段记录两个库共 284 条会话，用 WHERE model LIKE '%35b%' 筛出 9 条本地模型会话。projects/ 目录 9 条会话共 3,467 条 JSON Lines 记录，每行含 id、timestamp、type、role、content[]。会话包括接入 360 网络空间资产测绘 API（2026-07-09，11 次用户轮次）、Rerun questions with offline model independently（2026-09-11，37 次）、调用 IDA 的 MCP 工具完成程序分析题目（2026-09-17，8 次）、调用 JADX 的 MCP 工具分析 APK 包名（2026-09-18，3 次）等。transcript 除用户输入外还包含 <system-reminder> 注入的工作目录、操作系统及 SOUL.md、IDENTITY.md、USER.md 身份文件。
+
+2026-10-09 会话中，模型回答“我是通义千问（Qwen）3.6 版本，35B 参数、A3B 激活的剪枝版本”，与注册表 qwen3.6-35b-a3b-pruned-v2 一致；该会话 model 字段为 custom-local: 前缀并指向 127.0.0.1:8888，证明为本地推理，且索引表与正文在同一 sessionId 对齐。权重文件 16.27 GB 需哈希固定。
+
+五、要点与防御
+取证要点包括：先找配置再找文件；文件名即时间戳；元数据比内容长寿；日志是最大富矿；检查 0.0.0.0 监听和来源 IP；RAG 内容会二次落盘；HF 缓存要拷 blobs；记录负向证据；按先易失后稳定固定；全量 SHA256 哈希。SQLite 必须用 immutable=1 只读打开，不可用 mode=ro，否则可能回放 WAL 改写主库。防御侧对应为：默认只监听 127.0.0.1，不绑 0.0.0.0；关闭 logSensitiveData；会话库加密；模型目录访问控制；定期清理缓存；密钥不落盘明文。

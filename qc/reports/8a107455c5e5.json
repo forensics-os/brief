@@ -1,0 +1,18 @@
+{
+  "id": "8a107455c5e5",
+  "title": "手机取证R8.5版本上线时间线功能并扩展Android、iOS、鸿蒙解析插件",
+  "url": "https://mp.weixin.qq.com/s/oaEFKL2kwLLuFYTmICVzuQ",
+  "checked_at": "2026-12-04T02:19:03+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/8a107455c5e5.txt",
+  "source_path": "curated/8a107455c5e5.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/8a107455c5e5.md",
+  "summary_sha256": "38b5f34a32859e9f0dfbb8c4b9c0ae085aa420b088fc721b0245390a5d2fc405",
+  "source_sha256": "8f56c51e6d2f373c783e93409fedf5badf212a32d47177ce921407bb3052a281",
+  "transcript_sha256": "",
+  "issues": [],
+  "blocked_excerpts": []
+}

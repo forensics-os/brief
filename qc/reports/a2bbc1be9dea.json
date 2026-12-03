@@ -1,0 +1,24 @@
+{
+  "id": "a2bbc1be9dea",
+  "title": "Passware Kit Mobile 2027 v1 支持三星 Galaxy S22 与 S23 FE 解密",
+  "url": "https://www.forensicfocus.com/news/passware-kit-mobile-2027-v1-decrypts-samsung-galaxy-s22-and-s23-fe",
+  "checked_at": "2026-12-04T02:31:17+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/a2bbc1be9dea.txt",
+  "source_path": "curated/a2bbc1be9dea.source.txt",
+  "transcript_path": "curated/a2bbc1be9dea.transcript.txt",
+  "qc_original_path": "qc/originals/a2bbc1be9dea.md",
+  "summary_sha256": "f6e88c4561025f5d7193e94f5da6353f89dc78d2e5528a888cc440593ccc64fb",
+  "source_sha256": "a53cdfc5b122d585d2460d5ec501759e81c4e580afde1128e6b8591bf4b58720",
+  "transcript_sha256": "8080ef7d45d851b9cf27e08ea698f7f4c8538094d772ae7b17a15ae27a06d006",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "low_quality_source",
+      "detail": "原文实质是 Passware 官方产品发布通稿（含 Black Week 20% 折扣码 BFCM2026、产品捆绑销售列表与赞助视频位），商业推广色彩明显；但正文确实给出了具体芯片组（Exynos 2200、SDM450、Exynos 7904/7884、MT6853）、SPL 时限、设备数量 1,230 与实测速度（17,000/16,000 次每秒）等可核查技术信息，尚不属于空洞无物的软文，故不判 block。"
+    }
+  ],
+  "blocked_excerpts": []
+}

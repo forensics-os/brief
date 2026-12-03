@@ -1,0 +1,29 @@
+{
+  "id": "a150f4538517",
+  "title": "虚构身份如何经得起核查：从Legend到数字时代反向追踪",
+  "url": "https://mp.weixin.qq.com/s/c3ix-cmvGCvnwtVItfW3IQ",
+  "checked_at": "2026-12-04T02:20:37+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/a150f4538517.txt",
+  "source_path": "curated/a150f4538517.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/a150f4538517.md",
+  "summary_sha256": "d1c915889ddb407df7846a37dca6236f9e837ab46eb5aa6de3b60de71eb800e5",
+  "source_sha256": "b2b9da1c274e9f1493806bd299f64bbde9a78f2ee5b690cb165716e08629701b",
+  "transcript_sha256": "",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "factual_error",
+      "detail": "总结对官方掩护外交豁免的表述过度简化：原文在说明“具有相应外交身份的人员可以根据《维也纳外交关系公约》享有外交豁免权”后，明确补充“具体情况取决于身份性质和法律条件，不能简单概括为所有官方掩护人员都不会被逮捕或起诉”。总结仅说“可依据公约享有外交豁免”，缺少这一限制，容易使读者误以为所有官方掩护人员都必然享有完全豁免。"
+    },
+    {
+      "severity": "warn",
+      "type": "factual_error",
+      "detail": "肉馅行动的欺骗目标被概括为“使德军相信盟军进攻西西里以外方向”，过度压缩。原文实际是“让德国人相信盟军下一步的进攻目标是希腊和巴尔干地区，而不是真正的目标西西里岛”，建议保留具体目标以避免偏离原意。"
+    }
+  ],
+  "blocked_excerpts": []
+}

@@ -1,0 +1,18 @@
+{
+  "id": "4550f41be763",
+  "title": "《公安机关电子数据取证规则（征求意见稿）》核心变化与制度逻辑",
+  "url": "https://mp.weixin.qq.com/s/lcpYNUJctRMcXepiDSqp4A",
+  "checked_at": "2026-12-04T02:20:04+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/4550f41be763.txt",
+  "source_path": "curated/4550f41be763.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/4550f41be763.md",
+  "summary_sha256": "d82d790639ccf3591ed6779b35616c8ff317776a1128ef4f50d2e62ae776edb1",
+  "source_sha256": "fa3ba024bbc85beb7457239c9526b303a7cab2cfaa9c98764778291129cacfcd",
+  "transcript_sha256": "",
+  "issues": [],
+  "blocked_excerpts": []
+}

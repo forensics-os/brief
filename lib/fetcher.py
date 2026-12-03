@@ -1,0 +1,691 @@
+"""Feed polling (RSS / Atom / arXiv / GitHub Releases / WeWe RSS) and article text extraction."""
+
+from __future__ import annotations
+
+import html
+import json
+import os
+import re
+import ssl
+import subprocess
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from urllib.parse import urlparse
+
+from .wechat import (
+    extract_wechat_article_from_html,
+    fetch_mp_articles,
+    fetch_sec_profile_wechat,
+    fetch_weread_mp_articles,
+)
+
+DEFAULT_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+)
+
+
+@dataclass
+class FeedEntry:
+    title: str
+    url: str
+    published: str
+    summary_snippet: str
+    full_content: str
+    author: str
+    feed_id: str
+    feed_name: str
+    region: str
+    category_hint: str
+    entities: list[str]
+    lang_hint: str
+
+
+class _ArticleHTMLParser(HTMLParser):
+    """Stdlib HTML-to-clean-text extractor prioritizing main article containers."""
+
+    SKIP_TAGS = {
+        "script",
+        "style",
+        "noscript",
+        "svg",
+        "iframe",
+        "nav",
+        "footer",
+        "header",
+        "aside",
+        "form",
+        "button",
+        "template",
+    }
+    BLOCK_TAGS = {
+        "p",
+        "div",
+        "section",
+        "article",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "li",
+        "blockquote",
+        "pre",
+        "tr",
+        "br",
+        "hr",
+    }
+    VOID_TAGS = {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    }
+    MAIN_IDS = {"js_content", "article", "content", "main-content", "post-content"}
+    MAIN_CLASS_HINTS = (
+        "rich_media_content",
+        "entry-content",
+        "post-content",
+        "article-content",
+        "article-body",
+        "blog-post",
+        "markdown-body",
+        "markdown-content",
+        "single-content",
+        "content-area",
+    )
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.title_parts: list[str] = []
+        self._in_title = False
+        self._skip_depth = 0
+        self._all_chunks: list[str] = []
+        self._main_chunks: list[str] = []
+        self._main_depth = 0
+        self._seen_main = False
+        self._in_pre = False
+
+    def _is_main_container(self, tag: str, attrs_map: dict[str, str]) -> bool:
+        if tag in ("article", "main"):
+            return True
+        elem_id = (attrs_map.get("id") or "").strip().lower()
+        if elem_id in self.MAIN_IDS:
+            return True
+        cls = (attrs_map.get("class") or "").lower()
+        return any(hint in cls for hint in self.MAIN_CLASS_HINTS)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        attrs_map = {k.lower(): (v or "") for k, v in attrs}
+        is_void = t in self.VOID_TAGS
+
+        if t == "title":
+            self._in_title = True
+            return
+
+        if t in self.SKIP_TAGS:
+            if not is_void:
+                self._skip_depth += 1
+            return
+        if self._skip_depth > 0:
+            return
+
+        if not is_void:
+            if self._main_depth > 0:
+                self._main_depth += 1
+            elif self._is_main_container(t, attrs_map):
+                self._main_depth = 1
+                self._seen_main = True
+
+        if t == "pre":
+            self._in_pre = True
+
+        if t in ("h1", "h2", "h3", "h4"):
+            self._emit("\n\n")
+        elif t == "li":
+            self._emit("\n- ")
+        elif t in self.BLOCK_TAGS:
+            self._emit("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in self.VOID_TAGS:
+            return
+        if t == "title":
+            self._in_title = False
+            return
+        if t in self.SKIP_TAGS:
+            if self._skip_depth > 0:
+                self._skip_depth -= 1
+            return
+        if self._skip_depth > 0:
+            return
+
+        if t == "pre":
+            self._in_pre = False
+        if t in self.BLOCK_TAGS:
+            self._emit("\n")
+
+        if self._main_depth > 0:
+            self._main_depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self._in_title:
+            self.title_parts.append(data)
+            return
+        if self._skip_depth > 0:
+            return
+        text = data if self._in_pre else re.sub(r"[ \t\r\f\v]+", " ", data)
+        if text:
+            self._emit(text)
+
+    def _emit(self, chunk: str) -> None:
+        self._all_chunks.append(chunk)
+        if self._main_depth > 0:
+            self._main_chunks.append(chunk)
+
+    def get_result(self) -> tuple[str, str]:
+        title = _clean_whitespace(" ".join(self.title_parts))
+        main_text = _normalize_paragraphs("".join(self._main_chunks))
+        all_text = _normalize_paragraphs("".join(self._all_chunks))
+        if self._seen_main:
+            # Never fall back to sidebar/nav noise when a real article container exists
+            if len(main_text) >= 120 or len(all_text) < 2000:
+                return title, main_text
+        if len(main_text) >= 400 or len(main_text) >= int(len(all_text) * 0.45):
+            return title, main_text or all_text
+        return title, all_text
+
+
+def _clean_whitespace(text: str) -> str:
+    return re.sub(r"\s+", " ", html.unescape(text or "")).strip()
+
+
+def _normalize_paragraphs(text: str) -> str:
+    text = html.unescape(text)
+    lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.splitlines()]
+    paragraphs: list[str] = []
+    buf: list[str] = []
+    for line in lines:
+        if not line:
+            if buf:
+                paragraphs.append(" ".join(buf))
+                buf = []
+        else:
+            if line.startswith("- ") or len(line) < 90:
+                if buf:
+                    paragraphs.append(" ".join(buf))
+                    buf = []
+                paragraphs.append(line)
+            else:
+                buf.append(line)
+    if buf:
+        paragraphs.append(" ".join(buf))
+    # Drop consecutive duplicate boilerplate lines
+    deduped: list[str] = []
+    for p in paragraphs:
+        if not deduped or deduped[-1] != p:
+            deduped.append(p)
+    # Trim trailing "Related Resources / Related Posts" recommendation footers in the last 35% of text
+    tail_markers = {
+        "related resources",
+        "related posts",
+        "related articles",
+        "recommended reading",
+        "more from",
+        "resource center home",
+    }
+    cutoff_min = int(len(deduped) * 0.6)
+    for idx in range(cutoff_min, len(deduped)):
+        if deduped[idx].strip().lower() in tail_markers:
+            deduped = deduped[:idx]
+            break
+    return "\n\n".join(deduped).strip()
+
+
+def html_to_text(raw_html: str) -> tuple[str, str]:
+    parser = _ArticleHTMLParser()
+    parser.feed(raw_html or "")
+    parser.close()
+    return parser.get_result()
+
+
+def http_get(url: str, timeout: int = 20, extra_headers: dict[str, str] | None = None) -> tuple[str, str]:
+    """Fetch URL and return (final_url, decoded_text)."""
+    headers = {
+        "User-Agent": DEFAULT_UA,
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+    }
+    if extra_headers:
+        headers.update(extra_headers)
+    ctx = ssl.create_default_context()
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+        final_url = resp.geturl()
+        raw = resp.read()
+        charset = resp.headers.get_content_charset() or "utf-8"
+        try:
+            text = raw.decode(charset, errors="replace")
+        except LookupError:
+            text = raw.decode("utf-8", errors="replace")
+        return final_url, text
+
+
+def _local_tag(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1].lower() if "}" in tag else tag.lower()
+
+
+def _find_child_text(elem: ET.Element, *names: str) -> str:
+    targets = set(names)
+    for child in elem:
+        if _local_tag(child.tag) in targets:
+            text = "".join(child.itertext()).strip()
+            if text:
+                return text
+    return ""
+
+
+def _parse_rss_or_atom(xml_text: str, feed: dict) -> list[FeedEntry]:
+    root = ET.fromstring(xml_text.encode("utf-8"))
+    root_name = _local_tag(root.tag)
+    max_items = int(feed.get("max_items", 10))
+    entries: list[FeedEntry] = []
+
+    if root_name == "rss" or root.find(".//item") is not None:
+        for item in root.findall(".//item")[:max_items]:
+            title = _clean_whitespace(_find_child_text(item, "title"))
+            link = _clean_whitespace(_find_child_text(item, "link"))
+            pub = _clean_whitespace(_find_child_text(item, "pubdate", "date", "published", "updated"))
+            author = _clean_whitespace(_find_child_text(item, "creator", "author"))
+            desc_raw = _find_child_text(item, "description", "summary")
+            encoded_raw = _find_child_text(item, "encoded", "content")
+            _, desc_txt = html_to_text(desc_raw)
+            _, enc_txt = html_to_text(encoded_raw)
+            full_text = enc_txt if len(enc_txt) >= len(desc_txt) else desc_txt
+            if not title or not link:
+                continue
+            entries.append(
+                FeedEntry(
+                    title=title,
+                    url=link,
+                    published=pub,
+                    summary_snippet=(desc_txt or full_text)[:600],
+                    full_content=full_text,
+                    author=author,
+                    feed_id=feed["id"],
+                    feed_name=feed["name"],
+                    region=feed.get("region", "overseas"),
+                    category_hint=feed.get("category_hint", "技术研究"),
+                    entities=list(feed.get("entities", [])),
+                    lang_hint=feed.get("lang", "en"),
+                )
+            )
+    else:
+        # Atom feed (including arXiv & WeWe RSS)
+        for node in list(root):
+            if _local_tag(node.tag) != "entry":
+                continue
+            if len(entries) >= max_items:
+                break
+            title = _clean_whitespace(_find_child_text(node, "title"))
+            link = ""
+            for child in node:
+                if _local_tag(child.tag) == "link":
+                    href = (child.attrib.get("href") or "").strip()
+                    rel = (child.attrib.get("rel") or "alternate").lower()
+                    if href and rel == "alternate":
+                        link = href
+                        break
+                    if href and not link:
+                        link = href
+            if not link:
+                link = _clean_whitespace(_find_child_text(node, "id"))
+            pub = _clean_whitespace(_find_child_text(node, "published", "updated"))
+            authors = []
+            for child in node:
+                if _local_tag(child.tag) == "author":
+                    n = _find_child_text(child, "name")
+                    if n:
+                        authors.append(n)
+            author = ", ".join(authors[:5])
+            summary_raw = _find_child_text(node, "summary")
+            content_raw = _find_child_text(node, "content")
+            _, sum_txt = html_to_text(summary_raw)
+            _, con_txt = html_to_text(content_raw)
+            full_text = con_txt if len(con_txt) >= len(sum_txt) else sum_txt
+            if not title or not link:
+                continue
+            entries.append(
+                FeedEntry(
+                    title=title,
+                    url=link,
+                    published=pub,
+                    summary_snippet=(sum_txt or full_text)[:600],
+                    full_content=full_text,
+                    author=author,
+                    feed_id=feed["id"],
+                    feed_name=feed["name"],
+                    region=feed.get("region", "overseas"),
+                    category_hint=feed.get("category_hint", "技术研究"),
+                    entities=list(feed.get("entities", [])),
+                    lang_hint=feed.get("lang", "en"),
+                )
+            )
+    return entries
+
+
+def _fetch_github_releases(feed: dict) -> list[FeedEntry]:
+    repo = feed["repo"]
+    max_items = int(feed.get("max_items", 3))
+    url = f"https://api.github.com/repos/{repo}/releases?per_page={max_items}"
+    headers = {"Accept": "application/vnd.github+json"}
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    _, raw = http_get(url, timeout=15, extra_headers=headers)
+    releases = json.loads(raw)
+    entries: list[FeedEntry] = []
+    for rel in releases[:max_items]:
+        tag = rel.get("tag_name") or ""
+        name = (rel.get("name") or tag or repo).strip()
+        title = f"{repo} {name}" if repo.split("/")[-1].lower() not in name.lower() else name
+        link = rel.get("html_url") or ""
+        pub = rel.get("published_at") or rel.get("created_at") or ""
+        body = (rel.get("body") or "").strip()
+        author = (rel.get("author") or {}).get("login") or repo.split("/")[0]
+        full = f"Repository: {repo}\nRelease: {name} ({tag})\nPublished: {pub}\nURL: {link}\n\n{body}".strip()
+        if not link:
+            continue
+        entries.append(
+            FeedEntry(
+                title=title,
+                url=link,
+                published=pub,
+                summary_snippet=body[:600],
+                full_content=full,
+                author=author,
+                feed_id=feed["id"],
+                feed_name=feed["name"],
+                region=feed.get("region", "overseas"),
+                category_hint=feed.get("category_hint", "技术研究"),
+                entities=list(feed.get("entities", [])),
+                lang_hint=feed.get("lang", "en"),
+            )
+        )
+    return entries
+
+
+def _fetch_wechat_mp(feed: dict) -> list[FeedEntry]:
+    fakeid = (feed.get("fakeid") or "").strip()
+    if not fakeid:
+        raise RuntimeError("未配置 fakeid（运行 `python3 wx.py bind` 自动查询填入）")
+    count = int(feed.get("max_items", 5))
+    raw_items = fetch_mp_articles(fakeid, count=count)
+    entries: list[FeedEntry] = []
+    for art in raw_items:
+        entries.append(
+            FeedEntry(
+                title=art["title"],
+                url=art["url"],
+                published=art.get("published", ""),
+                summary_snippet=(art.get("digest") or art["title"])[:600],
+                full_content="",
+                author=art.get("author") or feed["name"],
+                feed_id=feed["id"],
+                feed_name=feed["name"],
+                region=feed.get("region", "domestic"),
+                category_hint=feed.get("category_hint", "技术研究"),
+                entities=list(feed.get("entities", [])),
+                lang_hint="zh",
+            )
+        )
+    return entries
+
+
+def _fetch_weread_mp(feed: dict) -> list[FeedEntry]:
+    book_id = (feed.get("book_id") or "").strip()
+    if not book_id:
+        raise RuntimeError("未配置微信读书 book_id（形如 MP_WXS_xxx）")
+    count = int(feed.get("max_items", 5))
+    raw_items = fetch_weread_mp_articles(book_id, max_items=count)
+    return [
+        FeedEntry(
+            title=art["title"],
+            url=art["url"],
+            published=art.get("published", ""),
+            summary_snippet=(art.get("digest") or art["title"])[:600],
+            full_content="",
+            author=art.get("author") or feed["name"],
+            feed_id=feed["id"],
+            feed_name=feed["name"],
+            region=feed.get("region", "domestic"),
+            category_hint=feed.get("category_hint", "技术研究"),
+            entities=list(feed.get("entities", [])),
+            lang_hint="zh",
+        )
+        for art in raw_items
+    ]
+
+
+def _fetch_github_sec_profile(feed: dict) -> list[FeedEntry]:
+    whitelist = list(feed.get("accounts") or [])
+    raw_items = fetch_sec_profile_wechat(
+        whitelist,
+        repo=feed.get("repo", "tanjiti/sec_profile"),
+        months=int(feed.get("months", 2)),
+        max_items=int(feed.get("max_items", 20)),
+    )
+    return [
+        FeedEntry(
+            title=art["title"],
+            url=art["url"],
+            published=art.get("published", ""),
+            summary_snippet=art.get("digest", art["title"])[:600],
+            full_content="",
+            author=art.get("author") or art.get("account", ""),
+            feed_id=feed["id"],
+            feed_name=f"公众号：{art.get('account') or feed['name']}",
+            region="domestic",
+            category_hint=feed.get("category_hint", "技术研究"),
+            entities=[art.get("account", "")] if art.get("account") else list(feed.get("entities", [])),
+            lang_hint="zh",
+        )
+        for art in raw_items
+    ]
+
+
+def fetch_feed(feed: dict) -> tuple[list[FeedEntry], str | None]:
+    """Fetch one feed definition. Returns (entries, error_message)."""
+    ftype = feed.get("type", "rss")
+    try:
+        if ftype == "github_releases":
+            return _fetch_github_releases(feed), None
+        if ftype == "github_sec_profile":
+            return _fetch_github_sec_profile(feed), None
+        if ftype == "wechat_mp":
+            return _fetch_wechat_mp(feed), None
+        if ftype == "weread_mp":
+            return _fetch_weread_mp(feed), None
+        url = (feed.get("url") or "").strip()
+        if not url:
+            return [], "未配置有效 URL"
+        _, body = http_get(url, timeout=20)
+        return _parse_rss_or_atom(body, feed), None
+    except Exception as exc:
+        return [], f"{type(exc).__name__}: {exc}"
+
+
+def _anysearch_extract_fallback(url: str) -> tuple[str, str]:
+    """Optional fallback for 403/WAF-protected sites using local anysearch CLI if installed."""
+    cli = os.environ.get(
+        "ANYSEARCH_CLI",
+        os.path.expanduser("~/.agents/skills/anysearch/scripts/anysearch_cli.js"),
+    )
+    if not cli or not os.path.exists(cli):
+        return "", ""
+    try:
+        proc = subprocess.run(
+            ["node", cli, "extract", url],
+            text=True,
+            capture_output=True,
+            timeout=35,
+        )
+        if proc.returncode != 0 or not proc.stdout.strip():
+            return "", ""
+        raw = proc.stdout.strip()
+        # Strip anysearch untrusted banner and source preamble cleanly
+        lines = raw.splitlines()
+        title = ""
+        cleaned: list[str] = []
+        skip_banner = True
+        for ln in lines:
+            s = ln.strip()
+            if skip_banner:
+                if s.startswith("> **External page content"):
+                    continue
+                if s.startswith("## ") and not title:
+                    title = s[3:].strip()
+                    continue
+                if s.startswith("**Source**:") or s == "---" or not s:
+                    continue
+                skip_banner = False
+            cleaned.append(ln)
+        text = _normalize_paragraphs("\n".join(cleaned))
+        if len(text) >= 400:
+            return title, text
+    except Exception:
+        pass
+    return "", ""
+
+
+def fetch_article_fulltext(url: str, fallback_content: str = "") -> dict:
+    """Fetch complete article text from URL, preserving RSS full content if page is blocked."""
+    host = urlparse(url).netloc.lower()
+    result = {
+        "final_url": url,
+        "title": "",
+        "text": "",
+        "method": "none",
+        "warning": "",
+    }
+
+    # GitHub release already carries authoritative markdown in fallback_content
+    if "github.com" in host and "/releases/tag/" in url and len(fallback_content) >= 200:
+        result["text"] = fallback_content.strip()
+        result["method"] = "github_api"
+        return result
+
+    # arXiv: try HTML full paper first, fall back to abstract page + feed summary
+    if "arxiv.org" in host and "/abs/" in url:
+        paper_id = url.split("/abs/", 1)[1].split("?")[0].strip("/")
+        html_url = f"https://arxiv.org/html/{paper_id}"
+        try:
+            final_u, html_doc = http_get(html_url, timeout=25)
+            title, text = html_to_text(html_doc)
+            if len(text) >= 1500:
+                result.update(final_url=final_u, title=title, text=text, method="arxiv_html")
+                return result
+        except Exception:
+            pass
+
+    # Google News wrapper links do not carry direct article bodies
+    if "news.google.com" in host:
+        if len(fallback_content) >= 600:
+            result.update(text=fallback_content.strip(), method="feed_fallback")
+            return result
+        result["text"] = fallback_content.strip()
+        result["method"] = "google_news_wrapper"
+        result["warning"] = "Google News 跳转链接无法直接获取原文全文，请提供源站直链或用本机浏览器打开后投喂原链接"
+        return result
+
+    try:
+        final_u, raw_html = http_get(url, timeout=25)
+        title, extracted = html_to_text(raw_html)
+        result["final_url"] = final_u
+        result["title"] = title
+
+        # WeChat Official Account article handler (#js_content + 2026 content_noencode fallback)
+        if "mp.weixin.qq.com" in host:
+            wx_info = extract_wechat_article_from_html(raw_html)
+            if wx_info.get("title"):
+                result["title"] = wx_info["title"]
+            if wx_info.get("account"):
+                result["account"] = wx_info["account"]
+            if wx_info.get("warning"):
+                result["method"] = wx_info.get("method", "wx_blocked")
+                result["warning"] = wx_info["warning"]
+                if len(fallback_content) >= 400:
+                    result["text"] = fallback_content.strip()
+                return result
+            noenc = wx_info.get("noencode_text", "")
+            if noenc:
+                if "<" in noenc and ">" in noenc:
+                    _, noenc = html_to_text(noenc)
+                if len(noenc) > len(extracted) and len(noenc) >= 200:
+                    result["text"] = noenc
+                    result["method"] = "wx_content_noencode"
+                    return result
+            if len(extracted) >= 200:
+                result["text"] = extracted
+                result["method"] = "wx_js_content"
+                return result
+
+        # Detect anti-bot / empty shell / verification pages
+        lower_sample = extracted[:600].lower()
+        looks_blocked = any(
+            marker in lower_sample
+            for marker in (
+                "access denied",
+                "just a moment",
+                "enable javascript and cookies",
+                "环境异常",
+                "完成验证后即可继续访问",
+                "verify you are human",
+            )
+        )
+        if not looks_blocked and len(extracted) >= max(300, int(len(fallback_content) * 0.7)):
+            result["text"] = extracted
+            result["method"] = "http_html"
+            return result
+        if len(fallback_content) >= 400:
+            result["text"] = fallback_content.strip()
+            result["method"] = "feed_content"
+            if looks_blocked:
+                result["warning"] = "网页触发访问限制，已改用订阅源全文"
+            return result
+        result["text"] = extracted if not looks_blocked else fallback_content.strip()
+        result["method"] = "http_partial"
+        result["warning"] = "抓取到的正文偏短或受反爬限制，请核对 orig.txt 是否完整"
+        return result
+    except Exception as exc:
+        as_title, as_text = _anysearch_extract_fallback(url)
+        if len(as_text) >= 400:
+            result["title"] = result["title"] or as_title
+            result["text"] = as_text
+            result["method"] = "anysearch_extract"
+            return result
+        if len(fallback_content) >= 400:
+            result["text"] = fallback_content.strip()
+            result["method"] = "feed_fallback"
+            result["warning"] = f"网页抓取失败（{exc}），已改用订阅源全文"
+            return result
+        result["text"] = fallback_content.strip()
+        result["method"] = "failed"
+        result["warning"] = f"网页抓取失败：{type(exc).__name__}: {exc}"
+        return result

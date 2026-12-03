@@ -1,0 +1,18 @@
+{
+  "id": "73dac5234984",
+  "title": "SOLVE-IT 增补 GenAI 辅助数字取证的弱点与缓解措施",
+  "url": "https://dfrws.org/genai-assisted-digital-forensics-weaknesses-and-mitigations-added-to-solve-it",
+  "checked_at": "2026-12-04T02:37:04+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/73dac5234984.txt",
+  "source_path": "curated/73dac5234984.source.txt",
+  "transcript_path": "curated/73dac5234984.transcript.txt",
+  "qc_original_path": "qc/originals/73dac5234984.md",
+  "summary_sha256": "76b010db8dd7c15dd2945b64b1ba7b2376beec8e2cb3f13172fdb62829301721",
+  "source_sha256": "fea0bd7a18915c75b0fb5c9c39292d8f90d0bb96785716b5c935e05ea8e2d569",
+  "transcript_sha256": "45e06488c127344c6789e991664043533cd2b98ae9414eefebbaa9f7d1224c58",
+  "issues": [],
+  "blocked_excerpts": []
+}

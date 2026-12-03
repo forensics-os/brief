@@ -1,0 +1,105 @@
+By Brandon Epstein
+
+Originally published in the November 2026 issue of Magnet Unlocked. Want to be the first to see new content? Sign up for our monthly newsletter, Magnet Unlocked.
+
+AI is a revolutionary tool in digital forensics. Let’s prove it.
+
+Last week I asked ChatGPT to turn a photo of my daughter’s handwritten middle school basketball schedule into calendar entries. Great use of a tool. Also, a use where a wrong answer costs me twenty minutes in a gym parking lot.
+
+Now raise the stakes. In our world, a misread timestamp isn’t twenty minutes. It can be the difference between an alibi and a charge, and sometimes decades of somebody’s life. That gap between “looks right” and “is demonstrably right” is the entire conversation about AI in digital forensics, and it’s the one I’ve been thinking about after reading Magnet Forensics’ new public sector report, Clearing the path to justice.
+
+The appetite is real. The trust isn’t.
+
+300+ public sector professionals who work with digital evidence shared their opinions to form our new report, roughly half of them examiners. On the topic of AI, appetite is not the problem:
+
+- 41% already use it in their investigations, mostly for analyzing text and images, summarizing long documents, translating, transcribing, and finding matching images across devices.
+
+- Among those users, 73% expect AI-assisted capabilities to be very helpful or essential to future investigations.
+
+- Only 27% say the current state of AI meets their needs.
+
+So, what’s holding people back?
+
+The top concerns tell the story: accuracy and false positives, privacy and compliance, lack of validation or testing, difficulty defending results in court, and a lack of standards or accepted methods.
+
+Read that list like an examiner. Three of the five aren’t about what the tool can do. They’re about whether you can prove what it did.
+
+Trust cuts both ways
+
+The same report shows why this can’t wait. 56% of respondents have encountered manipulated, synthetic, or AI-generated media, most often in ICAC cases. More than a third have had someone claim a piece of evidence isn’t real. Only 17% are confident their agency can identify synthetic media, and only about a quarter are confident they could prove a genuine file hasn’t been altered. Meanwhile, a vast majority shared that authenticity challenges are becoming more important in court.
+
+A convincing fake sends you in the wrong direction. A real video gets dismissed when nobody can show otherwise. Either way, the examiner who can’t show their work loses. AI is part of the problem and part of the answer, but only if we can trust it.
+
+Anyone can build a demo
+
+Here’s the uncomfortable part. Anybody with $20 of Claude tokens and a free weekend can now build something that looks impressive on a conference-room screen. Capability is no longer the differentiator. Evidence that the capability holds up is.
+
+And, if I’m honest, our profession’s existing answer to “how do we prove it” hasn’t been great. A few years ago, I had a small part in a study on what builds a quality culture in digital forensics. We interviewed practitioners, lab managers, attorneys, everyone with a stake. Ask what contributes most to quality in a lab and nearly everyone says tool testing and validation.
+
+Then we asked a follow-up; can you give me one example where tool validation found a shortcoming or changed your workflow?
+
+Zero.
+
+Not “rarely.” Zero. Either the testing wasn’t designed to catch errors, or there wasn’t time to do it, or it simply confirmed what the examiner already believed. Everybody agrees validation matters. Almost nobody’s validation is doing the work we say it does.
+
+Why it takes a village
+
+There are something like 15,000 organizations in the US that meet the definition of a digital forensics lab. I don’t expect each of them to build a ground-truth dataset and stress-test an AI platform. They don’t have the time, and frankly, I wouldn’t ask. When I started out, whatever validation I could have done alone would have scratched the surface.
+
+That’s one of the core ideas behind the new Magnet AI Research Lab. Its purpose is to conduct empirical research into how AI performs in digital forensics. Working with practitioners and academic partners, the Lab examines real-world questions, measures outcomes, and publishes findings through peer-reviewed research.
+
+I think of it as an AI permission slip. Everyone I talk to is looking for someone to say, with receipts, “yes, you can use this.”
+
+Where it matters: The witness stand
+
+Picture the cross-examination. Why did you use this tool, and how do you know it works? Under Daubert in the US or Mohan in Canada, the questions are predictable: Has the method been tested? Has it been peer reviewed? Is there a known error rate? Are there standards?
+
+A published study answers several of those on the spot. I’d argue we can finally give an honest answer on error rates, for the first time across much of digital forensics tooling. That’s actually easier with AI than with humans. I can’t get 2,000 examiners to complete a survey on a Tuesday. I can run a model tens of thousands of times across a pile of datasets.
+
+It also exposes the double standard we’ve written about before; no one asks an expert witness how often they slip up in a typical week.
+
+Come build it with us
+
+A permission slip isn’t a green light to stop thinking. It’s a receipt; here’s what was tested, here’s how it performed, here’s where it falls short, and here’s the journal that checked the work. That’s what lets you say yes to AI and still defend every conclusion you sign your name to.
+
+We’re also working with universities, because so much useful research never reaches the people doing casework. It sits in a journal somewhere, or in a master’s thesis on a university server. I’d love to close that loop. Students get real-world projects, and examiners get research they can actually use.
+
+If you have a research question you’d like answered, or a study you’d like to partner on, reach out to the AI Research Lab. And if you want the full numbers behind everything above, the report is there for you to read.
+
+If you’ve been waiting for your permission slip, consider this the nudge. We’ll show our work. You tell us if it falls short.
+
+Related Resources
+
+Blog
+
+The Safe Cloud Storage Act and its impact on modern digital evidence management
+
+How the Safe Cloud Storage Act lets agencies use secure cloud storage for sensitive evidence, what vendors must do, and what it means for your investigations.
+
+December 3, 2026 • About a 5 minute view
+
+Blog
+
+Beyond the phone: where confidence in evidence access drops
+
+More than eight in 10 professionals are confident accessing mobile data, but fewer than half say so for vehicles and drones as encryption spreads.
+
+November 20, 2026 • About a 6 minute view
+
+Blog
+
+Where digital investigations stall: 5 findings from 300+ public sector professionals
+
+Our 2027 public sector digital investigations report surveyed 306 professionals to find where investigations stall: accessing, sharing, and verifying evidence.
+
+November 9, 2026 • About a 5 minute view
+
+Resource Center Home
+
+Subscribe today to hear directly from Magnet Forensics on the latest product updates, industry trends, and company news.
+
+Start modernizing your digital investigations today.
+
+Complete the company & contact information form below and sales will be in touch with you shortly.
+
+Top

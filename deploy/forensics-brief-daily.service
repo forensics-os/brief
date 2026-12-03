@@ -1,0 +1,12 @@
+[Unit]
+Description=Forensics Brief Daily Monitor (Selector Scan)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/forensics-brief
+ExecStart=/usr/bin/python3 /srv/forensics-brief/cli.py monitor --min-score 65 --top 15 --json
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=300

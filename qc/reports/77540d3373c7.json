@@ -1,0 +1,18 @@
+{
+  "id": "77540d3373c7",
+  "title": "谁为AI签发许可单？数字取证中的使用意愿与可验证信任",
+  "url": "https://www.magnetforensics.com/blog/who-signs-the-ai-permission-slip",
+  "checked_at": "2026-12-03T22:57:12+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/77540d3373c7.txt",
+  "source_path": "curated/77540d3373c7.source.txt",
+  "transcript_path": "curated/77540d3373c7.transcript.txt",
+  "qc_original_path": "qc/originals/77540d3373c7.md",
+  "summary_sha256": "bd159502c30fc51a5e6e8643edfcdc55c9cac8eb00034240f637d1b03dacf436",
+  "source_sha256": "6391f3c6788a209d4f9ba547550b393606d11b04bc57dbe4f93bb03961ec392c",
+  "transcript_sha256": "ff9673ba82640800b91569d8359ea7cd3470e7339ded8a12b8e48c732b8fa313",
+  "issues": [],
+  "blocked_excerpts": []
+}

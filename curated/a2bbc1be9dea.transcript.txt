@@ -1,0 +1,103 @@
+作者：Passware
+
+2026年12月2日 · 阅读时长2分钟
+
+分享
+
+LinkedInXEmail
+
+关于本文
+
+新闻 2026年12月2日
+
+阅读时长2分钟
+
+525词
+
+Passware Kit Mobile 2027 v1 为 Samsung 解密带来重大更新，为 Galaxy S22 系列以及基于 Exynos、Qualcomm 和 MediaTek 芯片组的另外 15 款以上热门机型引入解锁方法。
+
+结合对 MediaTek MT6853 设备的新支持，Passware Kit Mobile 2027 v1 总共覆盖 1,230 款设备。
+
+在 Batch 模式下，它现在会自动将恢复出的密码尝试用于同一设备上的其他加密数据，从而提高整体解密成功率。
+
+Passware Kit Mobile 2027 v1 的新增功能：
+
+- 解密基于 Exynos 的 Samsung Galaxy S22 系列设备
+
+- 支持 Samsung Galaxy A11、A02s 以及其他基于 Qualcomm 的机型
+
+- 支持 9 款采用 Exynos 7904 和 7884 芯片组的 Samsung 机型
+
+- 支持 29 款采用 MediaTek MT6853 芯片组的 Android 设备
+
+- 检查先前找到的密码是否适用于其他设备账户和应用
+
+解密基于 Exynos 的 Samsung Galaxy S22 系列设备
+
+Passware 将其针对基于 Exynos 的 Samsung 设备的专有解密方法扩展到 Exynos 2200 SoC，新增对 Samsung Galaxy S22、S22+、S22 Ultra 和 S23 FE 的支持。
+
+该方法支持 Security Patch Level (SPL) 为 2025 年 4 月或更早的设备。
+
+支持 Samsung Galaxy A11、A02s 以及其他基于 Qualcomm 的机型
+
+Passware Kit Mobile 现在支持五款基于 Qualcomm SDM450（Snapdragon 450）芯片组的低成本 Samsung Galaxy 机型，包括 Galaxy A11、A02s 和 M11。在单块 NVIDIA GeForce RTX 4070 Ti 上，密码恢复速度达到每秒 17,000 个密码。
+
+支持 9 款采用 Exynos 7904 和 7884 芯片组的 Samsung 机型
+
+延续我们在 Samsung 解密方面的工作，最新版 Passware Kit Mobile 新增对采用 Exynos 7904 和 7884 SoC、使用基于文件的加密的设备的支持。新增机型包括 Galaxy A10、A20、A30、A40 及其衍生版本。
+
+支持 29 款采用 MediaTek MT6853 芯片组的 Android 设备
+
+Passware Kit Mobile 2027 v1 新增对 29 款由 MediaTek MT6853（Dimensity 720 和 800U）芯片组驱动的 Android 设备的密码恢复和数据解密。支持的厂商包括 Samsung、Xiaomi、BBK/Vivo、Oppo、Realme、ZTE 等。
+
+在 Realme 7 上的基准测试中，使用 NVIDIA GeForce RTX 4070 Ti 时密码恢复速度超过每秒 16,000 个密码。
+
+此功能仅在 Passware Kit Mobile 的 Windows 版本中可用。
+
+检查先前找到的密码是否适用于其他设备账户和应用
+
+在 Batch 模式下，Passware Kit Mobile 现在会自动将恢复出的密码尝试用于同一设备上的其他加密数据，例如 Second Space 账户和应用数据。这会提高整体解密成功率。该选项默认对所有批处理任务启用，并可在 Tools | Options 下关闭。
+
+查看支持机型的完整列表。
+
+Passware Kit Ultimate – Black Week 优惠！
+
+Passware Kit Ultimate 包括：
+
+- Passware Kit Forensic 和 Device Decryption Add-on
+
+- 具有无限提取次数的 Passware Kit Mobile
+
+- 用于 PKF 和 PKM 的 10 个 Passware Kit Agents
+
+- Passware Certified Examiner 培训
+
+Air-Gapped Edition 适用于无互联网访问的工作场所。
+
+现在是购买或升级到 Passware Kit Ultimate 并享受我们的 Black Week 优惠的绝佳时机——使用优惠券 BFCM2026，可在 12 月 7 日前享受 20% 折扣！
+
+在 Passware 博客上阅读有关 Passware Kit Mobile 2027 v1 的更多内容。
+
+标签：mobile forensics、passware、Passware Kit Mobile、tool update
+
+精选视频 赞助
+
+所有视频
+
+-
+
+Atola 25G Fiber Extension for TaskForce Imagers：通过光纤实现高达 50 Gb/s 的镜像采集
+
+Atola Technology · 2026年11月30日
+
+-
+
+自动化取证工作流：Atola TaskForce 2 Web API + Autopsy
+
+Atola Technology · 2026年11月26日
+
+-
+
+探索 Cellebrite 的 2026 年秋季版本：了解新增功能
+
+Cellebrite · 2026年10月29日

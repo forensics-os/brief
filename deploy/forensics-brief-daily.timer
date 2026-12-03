@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Forensics Brief Daily Monitor every morning at 08:30
+
+[Timer]
+OnCalendar=*-*-* 08:30:00
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

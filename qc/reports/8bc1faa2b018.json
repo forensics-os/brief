@@ -1,0 +1,29 @@
+{
+  "id": "8bc1faa2b018",
+  "title": "Cellebrite Genesis正式可用：代理式AI将取证分析从数周压缩至分钟级",
+  "url": "https://cellebrite.com/en/resources/press-releases/cellebrite-launches-the-new-age-of-investigations-with-genesis-now-generally-available",
+  "checked_at": "2026-12-04T02:31:28+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/8bc1faa2b018.txt",
+  "source_path": "curated/8bc1faa2b018.source.txt",
+  "transcript_path": "curated/8bc1faa2b018.transcript.txt",
+  "qc_original_path": "qc/originals/8bc1faa2b018.md",
+  "summary_sha256": "5aec2dfe248efc97ea6ac97f91ab45fbff11565dcb5cee9bd43743ae38f481e6",
+  "source_sha256": "fd4a7d600d0480bcc3fa976ef5a79d57bfdadc036267ed51b3874b27e4f6c69d",
+  "transcript_sha256": "e4835556a30f9335e24ee1376e1f26e77f6febb616cb73ec91ff34e4a008e697",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "factual_error",
+      "detail": "译文“位置情报”条目把原文 “A new map view shows where people and events moved across a case”（地图视图显示人员与事件在一宗案件中的移动轨迹）译成“新的地图视图显示案件中和事件在案件中的移动轨迹”，将 people（人员）误处理为“案件”，导致该功能说明语义错乱。属局部译文失真，不影响全文关键数据。"
+    },
+    {
+      "severity": "warn",
+      "type": "template_slop",
+      "detail": "总结末段“与先前AI取证信任讨论对照……为离线跨源取证分析工作台提供设计对照”所指对象空泛（“离线跨源取证分析工作台”未在原文或总结前文出现），作为对照说明尚可保留，但表述模糊，建议明确所指，以免读者误以为是原文内容。"
+    }
+  ],
+  "blocked_excerpts": []
+}

@@ -1,0 +1,24 @@
+{
+  "id": "13ab9c77d220",
+  "title": "本地部署大模型取证实战：从模型权重到会话日志的全证据面剖析",
+  "url": "https://mp.weixin.qq.com/s/Csk6YXfi1nvNQ7Eh4GkrBg",
+  "checked_at": "2026-12-04T02:20:25+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/13ab9c77d220.txt",
+  "source_path": "curated/13ab9c77d220.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/13ab9c77d220.md",
+  "summary_sha256": "9dd3d32d5e8badbca28b82c34674d9d0333ec9ad7b5f0ecc9d0b81e9e998fc7f",
+  "source_sha256": "fd55230d6a552a7a64cffe238fd41c1585f73aa161dd9c74b7e58ee8bfa02fd8",
+  "transcript_sha256": "",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "factual_error",
+      "detail": "摘要称“下载历史中 8 个 llama.cpp 后端从 2.29.1 升至 2.54.0”，但原文第4.8节表格中实际列出的 llama.cpp 后端为 7 个（2.29.1、2.38.0、2.39.0、2.41.0、2.46.0、2.47.0、2.54.0），原文文字则写的是“8 个推理后端”，二者口径不一致。建议改为“7 个 llama.cpp 后端”或沿用原文的“推理后端”表述，避免数量误读。"
+    }
+  ],
+  "blocked_excerpts": []
+}

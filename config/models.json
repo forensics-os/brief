@@ -1,0 +1,31 @@
+{
+  "provider": "opencode-go",
+  "apiKeyEnv": "OPENCODE_GO_API_KEY",
+  "headers": {
+    "User-Agent": "opencode/1.18.31",
+    "x-opencode-client": "cli"
+  },
+  "roles": {
+    "selector": "deepseek-v4.1-flash",
+    "writer": "deepseek-v4.1-flash",
+    "qc": "deepseek-v4.1-flash"
+  },
+  "roleReasoningEffort": {
+    "selector": "low",
+    "writer": "high",
+    "qc": "high"
+  },
+  "models": {
+    "deepseek-v4.1-flash": {
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek Flash",
+      "api": "openai-responses",
+      "baseUrl": "https://opencode.ai/zen/go/v1",
+      "reasoning": true,
+      "reasoningEffort": "low",
+      "supportsStore": false,
+      "maxTokens": 32768,
+      "timeoutSeconds": 180
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "id": "4636b86ad0a1",
+  "title": "Nuix在Nuix Neo中推出Agentic AI，内置审计追踪",
+  "url": "https://www.nuix.com/news/nuix-launches-agentic-ai-nuix-neo-audit-trail-built",
+  "checked_at": "2026-12-04T02:31:59+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/4636b86ad0a1.txt",
+  "source_path": "curated/4636b86ad0a1.source.txt",
+  "transcript_path": "curated/4636b86ad0a1.transcript.txt",
+  "qc_original_path": "qc/originals/4636b86ad0a1.md",
+  "summary_sha256": "b29b9cee6062d39d7438b0b8ba0d16833a250ff0d306451a4b6f1870bad74f26",
+  "source_sha256": "4e0af87be9a9570d87fc1028c37c4cb62bb22b296b9506e6a8194d3017be7e9f",
+  "transcript_sha256": "79845d103dafcbb303e0b0a7f1ba44af7e3cfd1f3098d77c3ceb97b023413b68",
+  "issues": [],
+  "blocked_excerpts": []
+}

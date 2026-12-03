@@ -1,0 +1,18 @@
+{
+  "id": "87c32f0f4642",
+  "title": "星睿突击队787分复盘：AI拉平基础能力后取证比赛转向判断与复核",
+  "url": "https://mp.weixin.qq.com/s/8UlAYLVZgz-plIafui01Gw",
+  "checked_at": "2026-12-04T02:18:43+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/87c32f0f4642.txt",
+  "source_path": "curated/87c32f0f4642.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/87c32f0f4642.md",
+  "summary_sha256": "497b6e98305f1b62ae1206af82cfd7d93039c0c4f400539c5366c286f251f578",
+  "source_sha256": "2e3a0e88e6c62ec0fc63ee76783f205aecf1d401cc70fa468892094cf6924922",
+  "transcript_sha256": "",
+  "issues": [],
+  "blocked_excerpts": []
+}

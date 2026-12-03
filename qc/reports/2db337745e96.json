@@ -1,0 +1,18 @@
+{
+  "id": "2db337745e96",
+  "title": "Velociraptor 发布 0.77.4：新增 BitLocker、BITS、Recall 等取证组件并收紧多项权限",
+  "url": "https://github.com/Velocidex/velociraptor/releases/tag/v0.77.4",
+  "checked_at": "2026-12-04T02:31:20+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/2db337745e96.txt",
+  "source_path": "curated/2db337745e96.source.txt",
+  "transcript_path": "curated/2db337745e96.transcript.txt",
+  "qc_original_path": "qc/originals/2db337745e96.md",
+  "summary_sha256": "9f5a433c533d56d06561431cd5223eee983d644da39ac1e58640212f836652ac",
+  "source_sha256": "2b6a913c27012dd382efc620f60c65d6de32dd3b5c7718cdcc95b29c886838c5",
+  "transcript_sha256": "c33d17fe8036935bf92fb1b1597a9c8a6ad22f34f1faf58479dc92d8851fc900",
+  "issues": [],
+  "blocked_excerpts": []
+}

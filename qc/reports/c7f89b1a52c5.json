@@ -1,0 +1,18 @@
+{
+  "id": "c7f89b1a52c5",
+  "title": "效率源AFA9500升级V19.016：优化鸿蒙提取、传音备份、IMEI获取与报告Hash校验",
+  "url": "https://mp.weixin.qq.com/s/d_mq3nTP5fx129_W_UVfeA",
+  "checked_at": "2026-12-04T02:18:51+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/c7f89b1a52c5.txt",
+  "source_path": "curated/c7f89b1a52c5.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/c7f89b1a52c5.md",
+  "summary_sha256": "4b20aeda8d9f0304c8cf0fdef3de2057b5c1676877aaa483fc92c417da0f6ad8",
+  "source_sha256": "5971d9d4e588f12fd9c4ce956add84e0856715a1b5737d9daaa042b4e475d237",
+  "transcript_sha256": "",
+  "issues": [],
+  "blocked_excerpts": []
+}
