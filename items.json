@@ -1,0 +1,321 @@
+[
+  {
+    "id": "fc4f52e3eec2",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "ElcomSoft Blog",
+    "title": "iOS Forensic Toolkit 10.14: app data extraction for iOS 27 and the iPhone 18 range",
+    "link": "https://blog.elcomsoft.com/2026/11/ios-forensic-toolkit-10-14-app-data-extraction-for-ios-27-and-the-iphone-18-range",
+    "date": "2026-12-04",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/fc4f52e3eec2.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/fc4f52e3eec2.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/fc4f52e3eec2.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-04T02:37+08:00",
+    "title_zh": "iOS Forensic Toolkit 10.14：支持 iOS 27 与 iPhone 18 系列的应用数据提取",
+    "author": "Vladimir Katalov"
+  },
+  {
+    "id": "73dac5234984",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "DFRWS",
+    "title": "GenAI-assisted Digital Forensics Weaknesses and Mitigations in SOLVE-IT",
+    "link": "https://dfrws.org/genai-assisted-digital-forensics-weaknesses-and-mitigations-added-to-solve-it",
+    "date": "2026-12-04",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/73dac5234984.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/73dac5234984.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/73dac5234984.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-04T02:37+08:00",
+    "title_zh": "SOLVE-IT 增补 GenAI 辅助数字取证的弱点与缓解措施",
+    "author": "Eoghan Casey"
+  },
+  {
+    "id": "a2bbc1be9dea",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "Forensic Focus",
+    "title": "Passware Kit Mobile 2027 v1 Decrypts Samsung Galaxy S22 and S23 FE",
+    "link": "https://www.forensicfocus.com/news/passware-kit-mobile-2027-v1-decrypts-samsung-galaxy-s22-and-s23-fe",
+    "date": "2026-12-04",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/a2bbc1be9dea.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/a2bbc1be9dea.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/a2bbc1be9dea.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-04T02:33+08:00",
+    "title_zh": "Passware Kit Mobile 2027 v1 支持三星 Galaxy S22 与 S23 FE 解密",
+    "author": "Passware"
+  },
+  {
+    "id": "8bc1faa2b018",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "Cellebrite Official",
+    "title": "Cellebrite Launches the New Age of Investigations with Genesis, Now Generally Available",
+    "link": "https://cellebrite.com/en/resources/press-releases/cellebrite-launches-the-new-age-of-investigations-with-genesis-now-generally-available",
+    "date": "2026-12-04",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/8bc1faa2b018.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/8bc1faa2b018.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/8bc1faa2b018.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-04T02:33+08:00",
+    "title_zh": "Cellebrite Genesis正式可用：代理式AI将取证分析从数周压缩至分钟级"
+  },
+  {
+    "id": "4636b86ad0a1",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "Nuix Official",
+    "title": "Nuix Launches Agentic AI in Nuix Neo with Audit Trail Built In",
+    "link": "https://www.nuix.com/news/nuix-launches-agentic-ai-nuix-neo-audit-trail-built",
+    "date": "2026-12-04",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/4636b86ad0a1.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/4636b86ad0a1.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/4636b86ad0a1.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-04T02:33+08:00",
+    "title_zh": "Nuix在Nuix Neo中推出Agentic AI，内置审计追踪"
+  },
+  {
+    "id": "c7f89b1a52c5",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "公众号：效率源科技",
+    "title": "产品更新日志 | 效率源极光手机取证分析系统（AFA9500）升级 V19.016 版本",
+    "link": "https://mp.weixin.qq.com/s/d_mq3nTP5fx129_W_UVfeA",
+    "date": "2026-12-04",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/c7f89b1a52c5.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/c7f89b1a52c5.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-04T02:20+08:00",
+    "title_zh": "效率源AFA9500升级V19.016：优化鸿蒙提取、传音备份、IMEI获取与报告Hash校验"
+  },
+  {
+    "id": "a150f4538517",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "公众号：Hunter取证",
+    "title": "特工行动指南：怎么制造一个不存在的身份？",
+    "link": "https://mp.weixin.qq.com/s/c3ix-cmvGCvnwtVItfW3IQ",
+    "date": "2026-12-04",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/a150f4538517.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/a150f4538517.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-04T02:20+08:00",
+    "title_zh": "虚构身份如何经得起核查：从Legend到数字时代反向追踪"
+  },
+  {
+    "id": "8a107455c5e5",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "公众号：奇安信盘古石",
+    "title": "【取证调查效率再升级】全新时间线功能重磅上线，解析插件全面优化",
+    "link": "https://mp.weixin.qq.com/s/oaEFKL2kwLLuFYTmICVzuQ",
+    "date": "2026-12-04",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/8a107455c5e5.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/8a107455c5e5.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-04T02:20+08:00",
+    "title_zh": "手机取证R8.5版本上线时间线功能并扩展Android、iOS、鸿蒙解析插件"
+  },
+  {
+    "id": "87c32f0f4642",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "公众号：美亚柏科 / 国投智能",
+    "title": "赛后专访｜当AI把操作拉平，取证比赛在考什么",
+    "link": "https://mp.weixin.qq.com/s/8UlAYLVZgz-plIafui01Gw",
+    "date": "2026-12-04",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/87c32f0f4642.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/87c32f0f4642.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-04T02:20+08:00",
+    "title_zh": "星睿突击队787分复盘：AI拉平基础能力后取证比赛转向判断与复核"
+  },
+  {
+    "id": "4550f41be763",
+    "kind": "curated",
+    "type": "article",
+    "category": "政策合规",
+    "source": "公众号：DFIR蘇小沐",
+    "title": "【电子取证篇】《公安机关电子数据取证规则（征求意见稿）》规则变化与法评",
+    "link": "https://mp.weixin.qq.com/s/lcpYNUJctRMcXepiDSqp4A",
+    "date": "2026-12-04",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/4550f41be763.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/4550f41be763.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-04T02:20+08:00",
+    "title_zh": "《公安机关电子数据取证规则（征求意见稿）》核心变化与制度逻辑"
+  },
+  {
+    "id": "13ab9c77d220",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "公众号：小谢取证",
+    "title": "AI取证实战第24期：本地大模型取证实战",
+    "link": "https://mp.weixin.qq.com/s/Csk6YXfi1nvNQ7Eh4GkrBg",
+    "date": "2026-12-04",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/13ab9c77d220.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/13ab9c77d220.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-04T02:20+08:00",
+    "title_zh": "本地部署大模型取证实战：从模型权重到会话日志的全证据面剖析"
+  },
+  {
+    "id": "77540d3373c7",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "Magnet Forensics Blog",
+    "title": "Who signs the AI permission slip?",
+    "link": "https://www.magnetforensics.com/blog/who-signs-the-ai-permission-slip",
+    "date": "2026-12-03",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/77540d3373c7.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/77540d3373c7.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/77540d3373c7.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-03T22:57+08:00",
+    "title_zh": "谁为AI签发许可单？数字取证中的使用意愿与可验证信任",
+    "author": "HaadiyaAli"
+  },
+  {
+    "id": "2db337745e96",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "GitHub Releases: Velociraptor",
+    "title": "Velocidex/velociraptor Release 0.77.4",
+    "link": "https://github.com/Velocidex/velociraptor/releases/tag/v0.77.4",
+    "date": "2026-11-23",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/2db337745e96.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/2db337745e96.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/2db337745e96.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-04T02:33+08:00",
+    "title_zh": "Velociraptor 发布 0.77.4：新增 BitLocker、BITS、Recall 等取证组件并收紧多项权限",
+    "author": "scudette"
+  }
+]

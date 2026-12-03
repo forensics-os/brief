@@ -1,0 +1,13 @@
+Passware Kit Mobile 2027 v1 于 2026 年 12 月 2 日公布，核心更新是扩展三星设备解密能力：新增基于 Exynos 的 Galaxy S22 系列解锁方法，并增加超过 15 款基于 Exynos、Qualcomm 和 MediaTek 芯片组的常见机型；加上对 MediaTek MT6853 设备的新支持，工具覆盖设备总数达到 1,230 款。Batch 模式下，软件会把已恢复的密码自动尝试用于同一设备上的其他加密数据，以提高整体解密成功率。
+
+本次更新条目包括：Exynos 平台三星 Galaxy S22 系列解密；三星 Galaxy A11、A02s 及其他 Qualcomm 机型支持；9 款采用 Exynos 7904 和 7884 芯片组的三星机型支持；29 款采用 MediaTek MT6853 芯片组的 Android 设备支持；以及用已恢复密码检查其他账户和应用。
+
+Exynos 平台方面，Passware 将面向三星 Exynos 设备的自有解密方法扩展到 Exynos 2200 SoC，支持 Galaxy S22、S22+、S22 Ultra 和 S23 FE。该方法适用于安全补丁级别（SPL）为 2025 年 4 月或更早的设备。
+
+Qualcomm 平台新增五款低成本三星 Galaxy 机型支持，这些设备基于 Qualcomm SDM450（Snapdragon 450）芯片组，包括 Galaxy A11、A02s 和 M11。在单块 NVIDIA GeForce RTX 4070 Ti 上，密码恢复速度达到每秒 17,000 个密码。
+
+Exynos 7904 和 7884 芯片组方面，新版本增加对采用基于文件加密的 9 款三星机型的支持，新增机型包括 Galaxy A10、A20、A30、A40 及其变体。
+
+MediaTek MT6853 方面，2027 v1 为 29 款采用 MT6853（Dimensity 720 和 800U）芯片组的 Android 设备增加密码恢复和数据解密支持，涉及三星、小米、BBK/Vivo、Oppo、Realme、中兴等厂商。在 Realme 7 的基准测试中，使用 NVIDIA GeForce RTX 4070 Ti 的密码恢复速度超过每秒 16,000 个密码。该功能仅在 Passware Kit Mobile 的 Windows 版本中提供。
+
+Batch 模式的变化是：软件会自动把已恢复的密码尝试用于同一设备上的其他加密数据，例如 Second Space 账户和应用数据，从而提高整体解密成功率。该选项在所有批处理任务中默认开启，可在 Tools | Options 中关闭。

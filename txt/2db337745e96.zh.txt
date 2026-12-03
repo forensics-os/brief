@@ -1,0 +1,60 @@
+仓库：Velocidex/velociraptor
+发布：Release 0.77.4 (v0.77.4)
+发布时间：2026-11-23T00:20:26Z
+URL：https://github.com/Velocidex/velociraptor/releases/tag/v0.77.4
+
+## Artifact 变更
+
+* 新增 Windows.Forensics.BitLocker、Windows.Forensics.BITS 和 Windows.Forensics.MPLog，用于 BitLocker 状态、BITS 作业数据库和 Defender 支持日志。(#5145, 2026-11-19) (#5124, 2026-11-10) (#5121, 2026-11-04)
+* 新增 Windows.Forensics.Recall、Windows.Forensics.CBS 和 Windows.Applications.WinGet，用于 Windows 11 Recall、servicing 日志和 WinGet 日志。(#5130, 2026-11-08) (#5125, 2026-11-11)
+* 新增 Windows.Registry.TaskCache，用于解析任务计划程序缓存键，并标记因篡改而被隐藏的任务。(#5084, 2026-10-22)
+* 新增 Windows.Carving.Evtx，用于从文件或设备中 carve 并解析事件日志记录。(#5063, 2026-10-07)
+* 新增 Generic.Applications.Chrome.Cache，用于 Chromium HTTP 磁盘缓存；新增 Linux.Sysinternals.Autoruns，用于 Linux 自启动项。(#5122, 2026-11-04) (#5131, 2026-11-10)
+* 新增 Server.Utils.StorageAnalysis 和 Server.Utils.ExportFlow，用于数据存储分析以及将 flow 导出为 zip。(#5094, 2026-10-22) (#5143, 2026-11-12)
+* 移除 Windows.Events.FailedLogBeforeSuccess。(#5154, 2026-11-19)
+* Server.Utils.SaveFavoriteFlow 现在接收 FlowId 和 ClientId，因此可以直接从现有 flow 保存收藏。(#5085, 2026-10-26)
+
+## 缺陷修复
+* 启用 UseTracker 时，Windows.System.Pslist 不再以“Symbol CreateTime not found”错误结束。(#5075, 2026-10-22)
+* 服务器事件查看器再次能够加载服务器事件 artifacts；这是 0.77.3 中的回归问题。(#5097, 2026-10-24)
+* velociraptor tools upload 再次接受 URL；这是 0.77.3 中的回归问题。(#5134, 2026-11-09)
+* Artifact 上传参数只获取一次，因此带前置条件的 artifact 现在会收到已下载的文件，而不是 http_client 错误字符串。(#5135, 2026-11-10)
+* “Copy Collection”和“Save to Favorites”不再复用被截断为 100 个字符的参数。(#5085, 2026-10-26)
+* Windows.Applications.Chrome.Cookies 在 Chrome 96 及更高版本上再次能够找到 cookies，覆盖 Edge、Brave 和 Vivaldi，并报告 User 和 OSPath。(#5073, 2026-10-12)
+* Chrome 扩展 artifacts 会报告 host_permissions，并且对于没有默认区域设置的扩展，不再返回空的 Identifier、Version 和 Path。(#5077, 2026-10-13)
+* carve_usn 可从 usn_filename、device 和 image_filename 正确执行 carve。(#5066, 2026-10-09)
+* Sigma 关联能够正确比较 gt、lt 和 neq，而不是始终匹配；拒绝未知运算符，并接受 Nd 时间跨度。(#5068, 2026-10-10) (#5072, 2026-10-12)
+* 缓存的 sql() 句柄再次可用；MySQL 和 PostgreSQL 在复用时曾返回“Error”。(#5076, 2026-10-11)
+* server_set_metadata() 不再因 NotFoundError 失败。(#5095, 2026-10-22)
+* Server.Utils.DeleteMonitoringData 的 glob 再次匹配 .json* 文件；** 必须作为独立的路径组成部分。(#5082, 2026-10-22)
+* 提供标签或代理时，Server.Utils.CreateLinuxPackages 不再因符号未找到错误而失败。(#5061, 2026-10-05)
+* 进程跟踪器会记录在两次同步之间退出的进程的 EndTime。(#5137, 2026-11-10)
+* 带额外字段的 SONL 导出不再将每一行都保留在内存中。(#5088, 2026-10-22)
+* Server artifacts 在 LET 语句执行期间强制执行其超时。(#5112, 2026-10-30)
+* WMI 查询在 Windows ARM64 上不再崩溃。(#5147, 2026-11-14)
+* Linux.Remediation.Quarantine 将目标地址写入其 nftables 规则，而不是反向解析得到的主机名。(#5154, 2026-11-19)
+* 修复了 VQL shell 中的重复按钮。(#5086, 2026-10-17)
+* 修复了上传预览组件中的下载链接。(#5069, 2026-10-26)
+* 多 org 服务器上的上传会由正确的 org 提供；URL 现在携带 org nonce。(#5141, 2026-11-11)
+* 基本身份验证接受包含非 ASCII 字符的用户名。(#5153, 2026-11-18)
+* Linux 软件包不再对二进制文件运行 setcap，此前这会在启动时产生回溯信息。(#5153, 2026-11-18)
+
+## 安全
+* 子 org 现在只能读取与其共享的机密；机密不再能从根 org 读取。(#5154, 2026-11-19)
+* 模拟 artifact 只能模拟创建它的用户。(#5096, 2026-10-23)
+* filestore gRPC API 要求 DATASTORE_ACCESS，且 yarax、cache、memoize 和 process_tracker 插件现在会检查权限。(#5153, 2026-11-18)
+* 文件访问器会验证路径前缀，服务器会拒绝来自客户端响应的越界值。(#5153, 2026-11-18)
+* 收紧了 GUI HTML 清理器中的属性匹配器。(#5119, 2026-11-02)
+* pk_encrypt()、pk_decrypt()、Server.Utils.CreateCollector 或离线收集器不再支持 PGP 加密；请使用 X509 或密码。这解决了 [GO-2026-5932](https://pkg.go.dev/vuln/GO-2026-5932)。(#5152, 2026-11-15)
+
+## Soft-landed 功能
+
+#5079 — macOS 统一日志解析器。新解析器，无新增 artifact。
+#5081 — upload_sftp 增加 secrets 支持。
+#5087 — Windows.Forensics.RecycleBin 的 MFT 模式。新增可选 Mode 参数（默认 API），新增 InUse/MFTId 列。现有采集保持不变。
+#5102 — 函数式和按位 VQL 函数（map、reduce、reverse、bit_*）。新增 VQL 接口面。
+#5113 — 现在会暴露物化 LET 成员的大小。
+#5118 — 用于远程服务器 artifacts 的实验性 minion 模式。
+#5129 — Windows.Search.FileFinder 新增可选的 MaxFileSize 和 ModifiedWithinDays 过滤器。默认禁用；现有行为不变。
+#5132 — 重定向 org 的初始实现。
+#5133 — query() 插件可以切换到重定向的 org。
