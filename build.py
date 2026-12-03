@@ -278,6 +278,7 @@ def main() -> int:
     args = p.parse_args()
 
     meta = load_meta()
+    meta_before = json.dumps(meta.get("items", {}), ensure_ascii=False, sort_keys=True)
     qc_status = load_qc_status()
     target_ids = {x.strip() for x in (args.ids or []) if x.strip()}
 
@@ -341,7 +342,9 @@ def main() -> int:
             )
 
     index_path = build_site(all_published)
-    save_meta(meta)
+    meta_after = json.dumps(meta.get("items", {}), ensure_ascii=False, sort_keys=True)
+    if meta_after != meta_before:
+        save_meta(meta)
 
     site_url = os.environ.get("SITE_BASE_URL", DEFAULT_SITE_URL)
     print(f"[选刊] 静态站已构建：{index_path}（累计 {len(all_published)} 条，本次新增 {len(newly_published)} 条）")
