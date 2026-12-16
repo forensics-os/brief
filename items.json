@@ -1,5 +1,330 @@
 [
   {
+    "id": "dec92c30bd15",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "Forensic Focus",
+    "title": "Offline Geolocation, File-Level Deepfake Checks and Apple’s Runtime Clock with Tom Oldroyd from Semantics 21",
+    "link": "https://www.forensicfocus.com/articles/offline-geolocation-file-level-deepfake-checks-and-apples-runtime-clock-with-tom-oldroyd-from-semantics-21",
+    "date": "2026-12-16",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/dec92c30bd15.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/dec92c30bd15.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/dec92c30bd15.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:10+08:00",
+    "title_zh": "Semantics 21：离线地理定位、文件级伪造检测与 Apple 运行时时钟",
+    "author": "Forensic Focus"
+  },
+  {
+    "id": "90577924cdc0",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "Magnet Forensics Blog",
+    "title": "The rise of vehicle encryption: what it means for vehicle forensics",
+    "link": "https://www.magnetforensics.com/blog/the-rise-of-vehicle-encryption-what-it-means-for-vehicle-forensics",
+    "date": "2026-12-16",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/90577924cdc0.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/90577924cdc0.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/90577924cdc0.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:10+08:00",
+    "title_zh": "车辆加密的兴起及其对车辆取证的影响",
+    "author": "HaadiyaAli"
+  },
+  {
+    "id": "7b7a62bb3538",
+    "kind": "curated",
+    "type": "article",
+    "category": "政策合规",
+    "source": "Magnet Forensics Blog",
+    "title": "The Safe Cloud Storage Act and its impact on modern digital evidence management",
+    "link": "https://www.magnetforensics.com/blog/the-safe-cloud-storage-act-and-its-impact-on-modern-digital-evidence-management",
+    "date": "2026-12-16",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/7b7a62bb3538.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/7b7a62bb3538.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/7b7a62bb3538.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:10+08:00",
+    "title_zh": "《安全云存储法案》为云端CSAM证据管理设定有限法律责任与安全要求",
+    "author": "HaadiyaAli"
+  },
+  {
+    "id": "3d68a9892957",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "Magnet Forensics Blog",
+    "title": "Hunting on the Mac: Loading Sigma rules in Magnet Axiom Cyber",
+    "link": "https://www.magnetforensics.com/blog/hunting-on-the-mac-loading-sigma-rules-in-magnet-axiom-cyber",
+    "date": "2026-12-16",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/3d68a9892957.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/3d68a9892957.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/3d68a9892957.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:10+08:00",
+    "title_zh": "Axiom Cyber 10.5 支持加载自定义 Sigma 规则，ATT&CK 分析扩展至 macOS 统一日志",
+    "author": "Phil Froklage"
+  },
+  {
+    "id": "2b8eeb15f4cd",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "Forensic Focus",
+    "title": "Is This Video Authentic? A Practical Application of Video Forensic Technologies",
+    "link": "https://www.forensicfocus.com/articles/is-this-video-authentic-a-practical-application-of-video-forensic-technologies",
+    "date": "2026-12-16",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/2b8eeb15f4cd.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/2b8eeb15f4cd.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/2b8eeb15f4cd.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:10+08:00",
+    "title_zh": "视频真实性检验：多方法互补与帧级反射几何分析",
+    "author": "AmpedSoftware"
+  },
+  {
+    "id": "26aeda1a4619",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "Forensic Focus",
+    "title": "Belkasoft Launches DVR X for Video Forensics",
+    "link": "https://www.forensicfocus.com/news/belkasoft-launches-dvr-x-for-video-forensics",
+    "date": "2026-12-16",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/26aeda1a4619.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/26aeda1a4619.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/26aeda1a4619.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:10+08:00",
+    "title_zh": "Belkasoft 发布 DVR X，用于录像机视频取证",
+    "author": "Belkasoft"
+  },
+  {
+    "id": "16969489897a",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "公众号：小谢取证",
+    "title": "AI取证实战第41期：GPT6.3 Astra挑战美亚杯",
+    "link": "https://mp.weixin.qq.com/s/8X9dmZZYJsgwFOWra9TVVQ",
+    "date": "2026-12-13",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/16969489897a.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/16969489897a.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:58+08:00",
+    "title_zh": "GPT-6.3 Astra 实测 2026 美亚杯资格赛：严格评分 325/375，道德审查致 5 题失 18 分",
+    "author": "小谢"
+  },
+  {
+    "id": "6a94bf3637df",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "公众号：取证者联盟",
+    "title": "现已发布，新漏洞，支持这些系统！",
+    "link": "https://mp.weixin.qq.com/s/qiKV7ct23cj4mNjoEqY3Iw",
+    "date": "2026-12-12",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/6a94bf3637df.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/6a94bf3637df.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:58+08:00",
+    "title_zh": "hotd0g 沙盒逃逸漏洞发布：支持 iOS 15.0 至 27.3 RC，无需 App Group 权限",
+    "author": "艾橙君"
+  },
+  {
+    "id": "2d9021f1f524",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "公众号：小谢取证",
+    "title": "AI取证实战第40期:Qiko3.0 VS 苍穹AI",
+    "link": "https://mp.weixin.qq.com/s/TON3acOSrFYSboh43PTw4Q",
+    "date": "2026-12-12",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/2d9021f1f524.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/2d9021f1f524.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:58+08:00",
+    "title_zh": "Qiko3.0与苍穹AI同卷实测：343分对274分，差距集中于高价值综合题与选择题",
+    "author": "小谢"
+  },
+  {
+    "id": "f59f039c807c",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "公众号：小谢取证",
+    "title": "AI取证实战第39期：12G显存跑Qwen4-35B-A3B，Strata本地部署实操与测评",
+    "link": "https://mp.weixin.qq.com/s/BHbK00lkFBYdXJzB5Bx3kg",
+    "date": "2026-12-09",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/f59f039c807c.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/f59f039c807c.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:58+08:00",
+    "title_zh": "12G显存跑Qwen4-35B-A3B：Strata本地部署与E01镜像实测",
+    "author": "小谢"
+  },
+  {
+    "id": "bb483e718c75",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "公众号：小谢取证",
+    "title": "AI取证实战第38期：取证智能体赋能实战案例及比武检材分析",
+    "link": "https://mp.weixin.qq.com/s/Nf-CtFCSK9yi1DOV4U3WOQ",
+    "date": "2026-12-08",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/bb483e718c75.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/bb483e718c75.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:58+08:00",
+    "title_zh": "Qiko3.0关联分析与比武检材研判：AI取证智能体的两例实操",
+    "author": "小谢"
+  },
+  {
+    "id": "fc4f4872d2d2",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "arXiv cs.CR Digital Forensics",
+    "title": "Adversarial Anti-Forensics Against ML-Enabled NSFW Detection in Digital Forensic Triage: Poisoning and Evasion Attacks on IPED",
+    "link": "https://arxiv.org/abs/2612.13806v1",
+    "date": "2026-12-08",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/fc4f4872d2d2.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/fc4f4872d2d2.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/fc4f4872d2d2.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:10+08:00",
+    "title_zh": "IPED中NSFW分类器的对抗性反取证：标签投毒与推理逃逸攻击",
+    "author": "Matthew Ghaly, John Hastings"
+  },
+  {
+    "id": "c73d248e9c13",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "凤凰网 / 市场监管",
+    "title": "全国市场监管系统首台电子数据取证分析智能体装备在滨州启用",
+    "link": "https://feng.ifeng.com/c/8yjjMvYlgwB",
+    "date": "2026-12-07",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/c73d248e9c13.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/c73d248e9c13.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:10+08:00"
+  },
+  {
     "id": "fc4f52e3eec2",
     "kind": "curated",
     "type": "article",
@@ -265,6 +590,33 @@
     "title_zh": "本地部署大模型取证实战：从模型权重到会话日志的全证据面剖析"
   },
   {
+    "id": "fbeada70b42c",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "arXiv cs.CR Digital Forensics",
+    "title": "Beyond Artifact Fidelity: Measuring Epistemic Drift in LLM-Assisted Digital Forensics",
+    "link": "https://arxiv.org/abs/2612.04853v1",
+    "date": "2026-12-03",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/fbeada70b42c.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/fbeada70b42c.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/fbeada70b42c.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:10+08:00",
+    "title_zh": "超越工件保真度：衡量大语言模型辅助数字取证中的认知漂移",
+    "author": "Damodar Dhital, Himal Aryal, Abishek Pokhrel, Mukesh Mani Tripathi"
+  },
+  {
     "id": "77540d3373c7",
     "kind": "curated",
     "type": "article",
@@ -317,5 +669,32 @@
     "added_at": "2026-12-04T02:33+08:00",
     "title_zh": "Velociraptor 发布 0.77.4：新增 BitLocker、BITS、Recall 等取证组件并收紧多项权限",
     "author": "scudette"
+  },
+  {
+    "id": "319bc1d92ac4",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "GitHub Releases: Autopsy",
+    "title": "Autopsy 4.23.0",
+    "link": "https://github.com/sleuthkit/autopsy/releases/tag/autopsy-4.23.0",
+    "date": "2026-04-15",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/319bc1d92ac4.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/319bc1d92ac4.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/319bc1d92ac4.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T09:10+08:00",
+    "title_zh": "Autopsy 4.23.0 发布：新增 MCP over STDIO 服务、签名 EXE 与缩略图提取",
+    "author": "bcarrier"
   }
 ]

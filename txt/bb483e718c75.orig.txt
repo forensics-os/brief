@@ -1,0 +1,1589 @@
+你是否会碰到以下两个问题？
+
+在一个真实的AJ当中，往往这个AJ的检材数量会比较多，又涉及到不同人不同检材需要做关联分析，如某个文件在这个AJ的哪些检材出现过，哪些人的检材有共同好友。
+
+也可能会碰到另外一个问题：在比武的实操案例当中，特别是计算机或手机检材的加解密往往令人头大，主要找不到解密文件在哪阿。有时连加密文件在哪都不知道，一头雾水，还费时间还不一定解得出来。做完题之后还懵懵懂懂不知道这个比武案例到底是啥主题。
+
+针对上述的两个问题，话不多说，我们直接实操演示。
+
+实操环境：
+
+1.硬件：
+
+2.软件：
+
+（1）操作系统：Winodws 11 Pro
+
+（2）超级取证大师 Qiko3.0
+
+3.实操过程：
+
+先来演示如何使用的案件数据做关联分析。这里以2026年美亚杯资格赛的检材为例：
+
+1.使用超级取证大师加载好2026年美亚杯资格赛的检材：
+
+2.点击左下角的“Qiko3.0”按钮
+
+3.点击好之后即可看到默认写提示词与skill，还有自动关联案例数据。
+
+4.除此之外，还需要选择好myos的MCP工具：
+
+5.如果数据怕出外网，可以选择“美亚VPN大模型”
+
+6.选择好大模型与MCP工具之后直接发送默认的提示词即可。可以看到自己启用了5哥子Agent进行分析：
+
+以下是.html取证报告的内容（说实话，效果不错，有助于案情的梳理）：
+
+一、案件事实与检材构成
+
+检材
+
+形态 / 系统
+
+入口身份
+
+在本案中的作用（证据落点）
+
+COM-01.e01
+
+Windows 11 Pro 工作站 DESKTOP-406H918
+
+时区 +08:00，安装 2026-07-28 10:21:23
+
+本地账号 Tronic_Office / Tronic_Guest / WONGKH / Wah
+
+团伙办公与作案主机：AI 换脸工具（Deep-Live-Cam）、诈骗 App（Tronic.apk）、时间戳篡改工具（TimeStamp Changer.exe）、WONGKH 桌面侧录包与 nmap 扫描结果。
+
+WKH-02.e01
+
+Kali Linux 树莓派（kali-raspberrypi）
+
+wlan0 192.168.68.75
+
+kali / root
+
+无线攻击机：解除认证攻击、捕获握手、tcpdump 抓包；SSH 被外部主机远程控制。
+
+WKH-03.e01
+
+Raspbian 树莓派
+
+AP 172.18.0.1/24
+
+johnnymoney1
+
+钓鱼站点与无线接入点：TronicData（Node.js + SQLite）强制门户、客户资料与投资记录、5 份侧录 pcap。
+
+FC-01.bin
+
+iPhone iOS 备份（400 MB）
+
+85246271189 / FUNG C
+
+冯程（Fung Ching）
+
+关键即时通讯证据：Tronic Working Group、IT Working Group、Ins part-time 群（332 条）及与陈立、张美的私聊（73 条）。
+
+VTM-1
+
+资料夹：4 张截图 + 2 段录屏
+
+受害人 POON Chi-ming
+
+受害视角：Telegram 与「KaHo」视频通话、Virtual Bank 扣款短信、设备 Apple 账号归属。
+
+VTM-2
+
+资料夹：1 段摄像头录像
+
+受害人 SIU Wai-shing
+
+受害视角：诈骗分子安排投资讲座的影像记录（讲座时段 10:00 / 14:00 见群聊）。
+
+说明：COM-01、WKH-02、WKH-03 已通过 MYOS 完成文件系统与插件解析；FC-01 为 iOS 备份解析（FSData + MApps）；VTM-1/VTM-2 为资料夹检材，仅有 7 / 1 个对象，按视觉证据使用。
+
+二、关键人物关系与身份对照
+
+同一自然人在多应用、多检材中的身份分开列示，未取得交叉证据者不合并。
+
+称呼 / 角色
+
+WhatsApp 标识
+
+检材账号
+
+联系方式
+
+证据与定位
+
+Lee Lik（大老板，资金/上层）
+
+279873054572776@lid，显示名 Lee Lik
+
+—
+
+tropic.leelik@outlook.com
+
+陈立称「My boss Lik」、「boss Lee Lik」；群内「I wanna report the progress to Lee Lik」。来源：FC-01 ChatStorage.sqlite（会话 3/5/12）
+
+LID-7243（群内实际指挥者，身份待核）
+
+72435378454669@lid（Tronic 群管理员）
+
+—
+
+被陈立、张美称「Boss」；下达搬场、讲座、收款指令。来源：FC-01 ZWAGROUPMEMBER(67) / ZWAMESSAGE
+
+Chan Lap 陈立（运营）
+
+46588214931558@lid，显示名 Chan Lap
+
+Wah（COM-01 RID 1006，待核）
+
++852 4629 2518 / 2519
+
+招募冯程、管理 agents、催促客户入金；自述「That's how we made money last time」。来源：FC-01 会话 5、12；COM-01 EVTX 登录记录
+
+Cheung Mei 张美（行政 / 推广）
+
+192252030808131@lid，显示名 Cheung Mei
+
+—
+
++852 4641 6065；tronic.cheungmei@outlook.com
+
+建立 IT Working Group；邀约客户、制作宣传素材、登记客户入金（「One 80,000hkd / Another one 500,000hkd」）。来源：FC-01 会话 4、7、12
+
+Fung Ching 冯程（技术）
+
+85246271189@s.whatsapp.net，显示名 FUNG C
+
+iPhone FC-01（IMEI 352978115584444）
+
++852 4627 1189
+
+交付 Tronic.apk、网站、admin 页面、AI 换脸样本；自述「I previously worked as IT staff at a school」。来源：FC-01 会话 4/5/7/12
+
+Johnny（技术 / 服务器）
+
+（群聊中被提及）
+
+WKH-03 账号 johnnymoney1
+
+—
+
+陈立：「I spoke to Fung Ching and Johnny about automation」；WKH-03 部署 TronicData 并抓包。来源：FC-01 会话 12；WKH-03 /home/johnnymoney1
+
+WONG KaHo 黄家豪（攻击执行）
+
+（Telegram 显示名 KaHo）
+
+WONGKH（COM-01 RID 1005）
+
+—
+
+WONGKH 桌面存有侧录包与 nmap 结果；在 Johnny 指导下对目标 AP 实施攻击。来源：COM-01 /Users/WONGKH/Desktop；VTM-1 截图
+
+办公 / 共用账号
+
+—
+
+Tronic_Office（RID 1001）、Tronic_Guest（RID 1004）
+
+—
+
+Tronic_Office 桌面有 TimeStamp Changer.exe、Downloads 有 Tronic.apk；Tronic_Guest 为共用客户录入账号（最后登录 2026-08-07 15:37:52）。来源：COM-01 SAM
+
+受害人
+
+—
+
+POON Chi-ming（VTM-1）、SIU Wai-shing（VTM-2）
+
+Poon 852 4627 7935（登记于交易表单）
+
+Poon 与「KaHo」Telegram 视频通话 0:44；收到 Virtual Bank 扣款 HK$500,000 短信。来源：VTM-1/Photo/*.png
+
+关系图（据群成员表、私聊与指令链绘制）
+
+招募 / 指令技术协作客户招揽 / 诈骗接触受害端
+
+关系边明细
+
+起点
+
+终点
+
+类型
+
+证据
+
+Lee Lik
+
+Chan Lap
+
+招募 / 指令
+
+「My boss Lik…introduced you」；「I will report this good news to Big boss Mr Lee」（FC-01 会话 5）
+
+Lee Lik
+
+Cheung Mei
+
+招募 / 指令
+
+「Lee lik may find you for new job」（FC-01 会话 4）
+
+LID-7243
+
+Chan Lap
+
+指挥
+
+「Ok. Lap follow him.」「Lap, you must go with me」（FC-01 会话 12）
+
+LID-7243
+
+Cheung Mei
+
+指挥
+
+「Mei, find the location」「Mei, you keep to invite the clients」（FC-01 会话 12）
+
+Chan Lap
+
+Fung Ching
+
+招募
+
+2026-07-27 19:56 首次联络，要求准备电脑与换脸工具（FC-01 会话 5）
+
+Cheung Mei
+
+Fung Ching
+
+引荐
+
+「I passed your phone number to him」（FC-01 会话 4）
+
+Johnny
+
+Fung Ching
+
+技术协作
+
+「I spoke to Fung Ching and Johnny about automation」（FC-01 会话 12，2026-07-29 10:04）
+
+Johnny
+
+WONG KaHo
+
+技术指导
+
+WONGKH 在 Johnny 指导下实施无线攻击；WKH-02 地址与侧录包落在 WONGKH 桌面
+
+Chan Lap
+
+Poon Chi-ming 等客户
+
+客户招揽 / 诈骗接触
+
+「informed the some agents about the cryptocurrency seminars on 4th August at 1000 hrs and 1400 hrs」（会话 12）；受害人交易表单见第三章
+
+三、资金与交易链条
+
+两条并行收款通道：① 客户在「真实 Tronic 站」（192.168.68.57）提交投资表单，明文 HTTP 被无线侧录；② 客户连入「tronic888」钓鱼热点后，在强制门户与仿冒站（172.18.0.1:3000）录入资料。
+
+3.1 真实站点明文交易（侧录所得，13 笔）
+
+#
+
+时间（HKT）
+
+姓名
+
+HKID
+
+卡号
+
+计划
+
+金额 HKD
+
+客户端 IP
+
+浏览器
+
+1
+
+2026-08-06 11:32:20
+
+Chan Siu Mei
+
+Y189456(6)
+
+4567890123457890
+
+3
+
+67,890
+
+172.18.0.94
+
+Safari
+
+2
+
+2026-08-06 11:34:41
+
+Wong Chun Kwei
+
+P987123(2)
+
+4624123498998877
+
+1
+
+100,000
+
+172.18.0.153
+
+Safari
+
+3
+
+2026-08-06 11:52:48
+
+Poon chi ming
+
+E7709770
+
+8888777766665555
+
+3
+
+4,000,000
+
+172.18.0.116
+
+Safari
+
+4
+
+2026-08-06 16:28:39
+
+Wong Si Fu
+
+R345789(0)
+
+4537 8906 6547 2345
+
+3
+
+999,999
+
+172.18.0.34
+
+Chrome
+
+5
+
+2026-08-06 16:28:46
+
+Ho sing
+
+A123321A
+
+2345897609881234
+
+2
+
+100,000
+
+172.18.0.171
+
+Safari
+
+6
+
+2026-08-06 16:28:50
+
+Chan Kin Kong
+
+Y135666(8)
+
+6372844416661234
+
+1
+
+80,000
+
+172.18.0.62
+
+Safari
+
+7
+
+2026-08-06 16:29:25
+
+HO Chi
+
+Z 663887(4)
+
+5588997733667788
+
+3
+
+100,000
+
+172.18.0.132
+
+Safari
+
+8
+
+2026-08-06 16:29:56
+
+Lei Wing Yee
+
+Y663097(4)
+
+2394 5634 6094 6343
+
+1
+
+10,000
+
+172.18.0.153
+
+Safari
+
+9
+
+2026-08-06 16:30:20
+
+Lee Sze Long
+
+H123888(8)
+
+4200748823458765
+
+2
+
+99,999
+
+172.18.0.62
+
+Safari
+
+10
+
+2026-08-06 16:30:31
+
+Bao Sing Lung
+
+Y 999123(4)
+
+9999 9999 9999 9999
+
+2
+
+200,000
+
+172.18.0.34
+
+Chrome
+
+11
+
+2026-08-06 16:31:17
+
+JIM Charles
+
+Y324887(8)
+
+9822 3744 7628 6612
+
+2
+
+650,000
+
+172.18.0.204
+
+Chrome
+
+12
+
+2026-08-06 16:33:26
+
+Ho sing（重复提交）
+
+A123321A
+
+2345897609881234
+
+2
+
+100,000
+
+172.18.0.171
+
+Safari
+
+13
+
+2026-08-06 16:36:03
+
+Lee kin
+
+Z 334897
+
+1269657834347788
+
+3
+
+100,000
+
+172.18.0.79
+
+Safari
+
+合计
+
+13 笔
+
+—
+
+6,607,888
+
+—
+
+口径：以 TCP 流按序号重组后去重，每笔 POST /transaction/submit 计 1 笔（Ho sing 为两次独立提交，端口不同）；金额取表单 paid_amount_hkd 原值。侧录源：WKH-03 /Partition1/home/johnnymoney1/Desktop/customer_AM_202608061136|1151|1154|1211.pcapng 与 customer_PM_202608061636.pcapng。
+
+3.2 金额分布（前 8 大）
+
+Poon chi ming4,000,000
+
+Wong Si Fu999,999
+
+JIM Charles650,000
+
+Bao Sing Lung200,000
+
+Ho sing100,000
+
+Wong Chun Kwei100,000
+
+HO Chi100,000
+
+Lee kin100,000
+
+3.3 钓鱼站点入账（2 笔）
+
+时间（UTC）
+
+客户
+
+HKID
+
+卡号
+
+金额 HKD / 计划
+
+2026-08-06 04:05:37
+
+CHEUNG Ho Fung（ufo@outlook.com）
+
+Z358932(6)
+
+5689 0280 2056 6705
+
+30,000 / advanced
+
+2026-08-06 04:10:20
+
+Calvin Chan（mynewemail@gmail.com）
+
+E206068(9)
+
+7038 2021 6038 2306
+
+20,000 / premium
+
+来源：WKH-03 /Partition1/home/johnnymoney1/Desktop/TronicData/data/tronic.json（transactions 数组，含明文密码 password_plain）；门户手机号登记见 data/portal-phone.log（14 条，含 67708014，与客户电话一致）。
+
+3.4 受害端资金线索
+
+证据
+
+内容
+
+与交易链的对应
+
+VTM-1/Photo/screencapture_260807114901.png
+
+Virtual Bank 短信：ABC TRADING 交易 HK$500,000.00，卡号尾 5555，2026-08-07
+
+卡尾 5555 与 Poon 提交卡号 8888777766665555 一致；金额 500,000 与群聊「Another one 500,000hkd」一致
+
+FC-01 会话 12（2026-08-04 13:52:34）
+
+「Two clients invested! One 80,000hkd / Another one 500,000hkd」
+
+与 08-04 讲座当日入金对应；说明团伙按客户数、金额逐笔上报
+
+FC-01 会话 12（2026-08-07 09:51:37）
+
+「up to now, we have already achieved a considerable amount of income」
+
+与 13 笔提交、扣款短信时间吻合，可作收入汇总的言词证据
+
+金额分级说明：13 笔为「客户提交的投资金额」（表单值），不等于既遂损失；Poon 提交 400 万而短信仅显示 50 万扣款，差额需银行/支付网关流水补证 待补证。
+
+四、技术作案链与跨检材碰撞
+
+作案主机无线攻击机钓鱼站 / 侧录真实站点 / 受害方
+
+说明：pcap 由 WKH-03 抓取后拷回 COM-01（WONGKH 桌面），5 个同名文件 MD5 完全一致；WKH-03 另留存最大一份 PM 侧录包（121 MB）未拷贝。
+
+4.1 跨检材一致文件（硬碰撞）
+
+文件
+
+COM-01 位置（WONGKH 桌面）
+
+WKH-03 位置（johnnymoney1 桌面） / MD5
+
+customer_AM_202608061136.pcapng
+
+/Partition0/Users/WONGKH/Desktop/
+
+同名文件；31d72f15…609b2 一致
+
+customer_AM_202608061151.pcapng
+
+/Partition0/Users/WONGKH/Desktop/
+
+同名文件；f72ee47d…0ef1c5 一致
+
+customer_AM_202608061154.pcapng
+
+/Partition0/Users/WONGKH/Desktop/
+
+同名文件；02acf09c…6e2bc 一致
+
+customer_AM_202608061211.pcapng
+
+/Partition0/Users/WONGKH/Desktop/
+
+同名文件；c179a65a…dad85b 一致
+
+test.pcap
+
+/Partition0/Users/WONGKH/Desktop/
+
+同名文件；98d6227c…b7ee7d 一致
+
+4.2 关键技术动作与出处
+
+动作
+
+证据内容
+
+出处
+
+钓鱼热点搭建
+
+nmcli 建 AP：SSID tronic888、WPA-PSK Tr0nicalltheBEST、ipv4 shared 172.18.0.1/24
+
+WKH-03 <base>/home/johnnymoney1/.bash_history
+
+钓鱼站点与门户
+
+Node.js + Express + SQLite；PORTAL_MODE=1、PORT 3000、HOST 0.0.0.0；/portal/allow 收手机号后跳转 /transaction；Admin admin/admin123
+
+TronicData/.env、server.js、.env.example
+
+无线解除认证攻击
+
+aireplay-ng --deauth -a 7C:F1:7E:51:69:82；iwconfig channel 3；bettercap wifi.deauth 同目标
+
+WKH-02 /root/.bash_history、/root/bettercap.history
+
+目标网络凭据
+
+SSID tronic，PSK Tr0nicalltheBEST（NetworkManager 配置明文）
+
+WKH-02 /etc/NetworkManager/system-connections/tronic.nmconnection
+
+远程控制来源
+
+SSH 首登 2026-08-03 05:41 UTC 来自 192.168.68.57；另见 .73/.54/.52；08-06 主要来自 192.168.68.62
+
+WKH-02 /var/log/auth.log.1、auth.log
+
+AI 换脸
+
+Deep-Live-Cam 源码与 run-cuda.bat；群内发送换脸样本，陈立称「so real! Your works must cheat all clients」
+
+COM-01 /Users/Tronic_Office/Documents/face/；FC-01 会话 7（2026-08-04 11:03）
+
+仿冒 App
+
+Tronic.apk（66.6 MB，React Native/Expo）；内置后端地址 http://192.168.68.57:19080；APK 由冯程发群并交 Lee Lik 生成二维码
+
+COM-01 /Users/Tronic_Office/Downloads/Tronic.apk；FC-01 会话 7（2026-08-04 11:49）
+
+反取证
+
+TimeStamp Changer.exe 位于 Tronic_Office 桌面（时间戳篡改）；Tronic 群指令「move all equipment and furniture to 1401」
+
+COM-01 /Users/Tronic_Office/Desktop/；FC-01 会话 12（2026-08-03 10:29）
+
+内网侦察
+
+nmap 扫描 192.168.68.1/24，识别 .57（HP，80/443/8000）、.62（本机，3389）、.64（Raspberry Pi:3000）、.75（Kali:22）
+
+COM-01 /Users/WONGKH/Desktop/nmap_result.txt
+
+强制明文访问
+
+「remind the agents to inform customers to visit our website using http:// instead of https://」
+
+FC-01 会话 7（2026-08-06 16:09:22）
+
+高价值 「改用 http:// 而非 https://」与 13 笔明文 POST 相互印证，是本案「为侧录而降低安全」的直接故意证据。
+
+五、核心证据清单（可定位）
+
+证据
+
+检材 / 库
+
+路径或查询位置
+
+三个工作群与全部消息（群 332 / 全库 422）
+
+FC-01
+
+/Partition0/var/mobile/Applications/group.net.whatsapp.WhatsApp.shared/ChatStorage.sqlite（ZWACHATSESSION / ZWAMESSAGE / ZWAGROUPMEMBER）
+
+群信息与联系人（IT / Tronic 群 JID、备注）
+
+FC-01
+
+data/MApps/WhatsApp{09AE5961-…}.mfs（TBL_PR_WHATSAPP_IM_GROUP / _ACCOUNT / _CONTACT）
+
+钓鱼站点源码与配置
+
+WKH-03
+
+/Partition1/home/johnnymoney1/Desktop/TronicData/{server.js, .env, .env.example, database.js}
+
+钓鱼客户与入账记录
+
+WKH-03
+
+TronicData/data/tronic.json；TronicData/data/tronic.db（users 空表）；TronicData/data/portal-phone.log
+
+13 笔真实站交易原始包
+
+WKH-03
+
+/Partition1/home/johnnymoney1/Desktop/customer_AM_202608061136|1151|1154|1211.pcapng、customer_PM_202608061636.pcapng
+
+攻击命令与目标
+
+WKH-02
+
+/Partition1/root/.bash_history、/Partition1/root/bettercap.history、/Partition1/root/terminal-logs/*_session.log
+
+SSH 登录来源
+
+WKH-02
+
+/Partition1/var/log/auth.log、auth.log.1、auth.log.2.gz、auth.log.3.gz（Accepted password for kali）
+
+AP 与 Wi-Fi 凭据
+
+WKH-02 / WKH-03
+
+WKH-02 /etc/NetworkManager/system-connections/tronic.nmconnection；WKH-03 home/johnnymoney1/.bash_history（nmcli ap0/ap1）
+
+换脸工具与诈骗 App
+
+COM-01
+
+/Partition0/Users/Tronic_Office/Documents/face/Deep-Live-Cam-main.zip（及解压目录）；/Partition0/Users/Tronic_Office/Downloads/Tronic.apk
+
+时间戳篡改工具
+
+COM-01
+
+/Partition0/Users/Tronic_Office/Desktop/TimeStamp Changer.exe（184,832 字节）
+
+侧录包与内网扫描
+
+COM-01
+
+/Partition0/Users/WONGKH/Desktop/{customer_AM_*.pcapng, test.pcap, nmap_result.txt}
+
+账号清单（RID/最后登录）
+
+COM-01
+
+IntegrateForensics/Win_SystemInfo.mfs → TBL_AF_WINSYSINFO_ST_USERACCOUNT
+
+受害人视觉证据
+
+VTM-1 / VTM-2
+
+VTM-1/Photo/screencapture_260807114853|114857|114901|114938.png；VTM-1/Video/screenrecord_260807114550.mp4、_114635.mp4；VTM-2/cameracapture_260807120403.mp4
+
+六、关键动作时间线
+
+时间（HKT）
+
+主体
+
+动作 / 证据要点
+
+2026-07-27 19:19
+
+冯程 → 张美
+
+自述「I previously worked as IT staff at a school」；张美称「I am quite tight on money this month」（FC-01 会话 4）
+
+2026-07-27 19:56
+
+陈立 → 冯程
+
+首次联络招募：「My boss Lik and Cheung Mei introduced you」（会话 5）
+
+2026-07-28 09:56
+
+陈立 → 冯程
+
+要求准备办公电脑、寻找 face swapping 工具；「I will give you a good salary」（会话 5）
+
+2026-07-28 09:13
+
+Tronic 群
+
+群建立（ZWACHATSESSION 创建事件，Z_PK 12）
+
+2026-07-29 10:04
+
+陈立 / Johnny
+
+「I spoke to Fung Ching and Johnny about automation」→ 采用 OpenClaw 处理 BTC/BNB 报表，复用旧服务器（会话 12）
+
+2026-07-29 13:54
+
+张美
+
+公布邮箱：tropic.leelik@outlook.com / tronic.chanlap@outlook.com / tronic.cheungmei@outlook.com
+
+2026-07-29 15:13
+
+陈立
+
+通知 agents：8 月 4 日 10:00 与 14:00 加密货币讲座，尽量多带客户
+
+2026-07-29 19:12
+
+冯程
+
+报告：办公桌面、web server、database server、OpenClaw 全部完成（会话 5）
+
+2026-07-30 09:54
+
+张美
+
+建立 IT Working Group；冯程展示管理后台、APK、网站
+
+2026-08-03 10:29
+
+LID-7243
+
+指令把全部设备与家具搬到 1401 室（搬迁 / 现场变更）
+
+2026-08-04 09:48:25
+
+Tronic 群
+
+群视频通话事件（type 59），与受害人 Telegram 视频通话时段吻合
+
+2026-08-04 11:03
+
+冯程
+
+提交换脸视频 / 照片样本；陈立「Your works must cheat all clients this time」
+
+2026-08-04 11:49
+
+冯程
+
+发送 Tronic.apk；陈立转交 Lee Lik 生成二维码
+
+2026-08-04 13:52
+
+张美
+
+「Two clients invested! One 80,000hkd / Another one 500,000hkd」
+
+2026-08-05 09:56–10:16
+
+张美
+
+「Today 36 clients, some new faces」→ 讲座开始 / 结束
+
+2026-08-06 11:32–11:52
+
+客户
+
+真实站 3 笔：67,890 / 100,000 / 4,000,000（Poon）
+
+2026-08-06 12:03–12:10
+
+客户
+
+钓鱼站 2 笔入账（30,000 / 20,000）；门户登记手机 67708014
+
+2026-08-06 16:28–16:36
+
+客户
+
+真实站 10 笔集中提交，合计 2,439,998
+
+2026-08-06 16:09
+
+冯程
+
+提醒全体改用 http:// 访问网站
+
+2026-08-07 09:47
+
+受害人
+
+Virtual Bank 短信：ABC TRADING HK$500,000，卡尾 5555
+
+2026-08-07 09:51
+
+陈立
+
+「up to now, we have already achieved a considerable amount of income」
+
+时间口径：FC-01 消息已按 UTC+8 换算（Core Data 时间戳 + 8h）；pcap 时间由 pcapng 时间戳换算为 HKT；WKH-02 日志为 UTC（已在文中标注）。
+
+七、待核查线索与风险
+
+#
+
+待核查项
+
+说明与下一步
+
+1
+
+LID-7243 真实身份
+
+72435378454669@lid 为 Tronic 群管理员、被称 Boss，但 LID.sqlite 的号码映射表为空，无法直接落地。建议 调取 WhatsApp 协查，或结合 1401 室现场人员与 Lee Lik 关系核实。
+
+2
+
+资金最终去向
+
+检材中未检出 BTC/BNB 钱包地址或交易所账号（群聊仅提「reporting」「distribute the crypto or money」）。建议 对 Tronic.apk 后端、真实站 192.168.68.57 与 Lee Lik 邮箱做进一步取证。
+
+3
+
+Poon 400 万 vs 短信 50 万
+
+表单提交额与银行扣款额差异 350 万，需银行流水/网关对账确认既遂金额与未遂部分。
+
+4
+
+真实站点主机未作为检材
+
+192.168.68.57（HP，80/443/8000/19080）仅由流量与 nmap 观察。建议 补充扣押，提取 admin 后台与客户库。
+
+5
+
+VTM-2 讲座时间
+
+12 MB 录像未逐帧核验，群聊显示讲座时段为 10:00 与 14:00。建议 抽帧 OCR 固定具体邀约时间。
+
+6
+
+COM-01 事件日志与远程执行
+
+已确证 TimeStamp Changer.exe 存在、3389 开放、nmap 指向 192.168.68.62；日志清除次数与 PsExec 失败细节需在 Win_SystemLog 中按 Security/Application 分通道复核。
+
+7
+
+WKH-02 攻击会话量化
+
+terminal-logs 含 370 MB 单文件会话；deauth 循环的实际信道序列与次数尚未逐行统计。
+
+8
+
+Apk 分发链
+
+Tronic.apk 通过群聊发送并生成二维码；受害人设备（VTM-1）未检出安装痕迹，分发对象需进一步排查。
+
+9
+
+账号 Wah / Tronic_Guest 归属
+
+Wah（RID 1006，仅 1 次登录）与 Tronic_Guest（共用客户录入）需与陈立/其他人员做同一性认定。
+
+附录 A · 检材 × 应用覆盖
+
+检材
+
+即时通讯
+
+浏览器
+
+系统日志
+
+文件/源码
+
+结论
+
+COM-01
+
+Telegram（Prefetch）
+
+Edge / Chrome 解析库
+
+Win_SystemLog（878 MB）
+
+APK / 换脸 / 时间戳工具
+
+作案主机，工具与侧录包齐全
+
+WKH-02
+
+—
+
+Firefox（0.43 MB）
+
+auth.log / syslog / terminal-logs
+
+攻击脚本、抓包
+
+攻击机，攻击链完整
+
+WKH-03
+
+IM 解析 1–2 项
+
+Firefox / Chromium
+
+journal / bash_history / live preservation
+
+钓鱼源码、SQLite、pcap
+
+钓鱼站 + 侧录节点
+
+FC-01
+
+WhatsApp（3 群 + 私聊）
+
+Safari
+
+iOS 备份文件
+
+照片/媒体
+
+人物关系与话术核心
+
+VTM-1
+
+Telegram（截图）
+
+—
+
+截图 4 / 录屏 2
+
+受害端视觉证据
+
+VTM-2
+
+—
+
+摄像头录像 1
+
+待逐帧核验
+
+附录 B · 口径与不确定性
+
+-
+
+交易笔数按 TCP 流重组、按 POST /transaction/submit 请求逐条计；同一客户重复提交分别计 1 笔。
+
+-
+
+pcapng 时间戳按写入方 64 位纳秒解析并与文件命名时点交叉验证（13 笔落在 11:32–16:36，与文件名 AM/PM 一致）。
+
+-
+
+WhatsApp 群发送者按 ZGROUPMEMBER 外键与私聊 LID 对照还原；LID-7243 未能映射到手机号，标为待核。
+
+-
+
+金额为表单原值，不等同既遂损失；paid_amount_hkd 与银行流水存在差异者已单列。
+
+-
+
+VTM 资料夹检材无完整文件系统，仅依据 7 / 1 个媒体对象与画面文字作辅助证据。
+
+-
+
+本报告为 AI 辅助研判，量化结论需由鉴定人复核并履行取证程序。
+
+接下来演示赋能比武检材分析。
+
+1.与上述的步骤一致，先是通过超级取证大师加载检材，再直接点击Qiko3.0，提示词和skill都是使用默认的进行询问。即可得到以下的结果，这里以一个某市的市赛的计算机检材案例为例：
+
+其他的一些线索：
+
+以下是生成的html报告：
+
+CASE EVIDENCE REPORT · 杀猪盘 · 引流 · 加密资产 · 反取证
+
+核心证据链
+
+链 A｜引流话术 → 目标名单 → WhatsApp 核心链
+
+硬动作：编排“加好友引流到 WhatsApp”话术并导出目标名单。
+
+证据内容（节选）
+
+来源
+
+“你加我的 Whatsapp 吧，用这个软件不会丢失你的消息”，冒充 Alice / 创意奢侈品公司
+
+Partition3[D]_新加卷\引流到WhatsAPP.doc
+
+网络交友、情感经营、人设维持话术（个人介绍 / 感情表达 / 午饭晚饭 等）
+
+Partition3[D]_新加卷\*.doc
+
+通讯录 179 条、短信 36 条（含 +84 境外号码）
+
+C:\Users\Administrator\Documents\HiSuite\…
+
+链 B｜平台运维 → 虚假理财服务器 平台链
+
+硬动作：保存并运行对“理财平台”服务器的 SSH root 会话。
+
+证据内容（节选）
+
+来源
+
+Host=39.102.232.161　Port=7536　Protocol=SSH　User=root（密码以 Xshell 加密串保存）
+
+…\NetSarang Computer\7\Xshell\Sessions\理财平台.xsh
+
+Xshell / Xmanager 家族程序于 2023-12-12~12-14 多次运行
+
+Win_Prefetch.mfs
+
+链 C｜虚拟货币 → 加密容器 → 资金隐藏 资金链
+
+硬动作：安装 MetaMask 建钱包、明文存放助记词、创建加密容器。
+
+证据内容（节选）
+
+来源
+
+明文助记词（12 词）grow flame bubble strike narrow rocket electric top fame twelve attack cross
+
+Partition3[D]_新加卷\VC密钥文件
+
+2023-12-12 16:02 安装 MetaMask 扩展，16:03–16:06 创建密码/备份/确认助记词
+
+Any_Chrome.mfs / HISTORY
+
+D:\work\important（100MB，随机头、整数大小，疑似 VeraCrypt 加密卷）
+
+Partition3[D]_新加卷\work\important
+
+回收站残留被删除文件内容：密码:lihh@123
+
+…\$RECYCLE.BIN\S-1-5-21-…-500\$RD59YSX.txt
+
+链 D｜反取证清理 反取证链
+
+硬动作：加密隐藏 + 擦除 + 隐写 + 清理多手段并用。
+
+证据内容（节选）
+
+来源
+
+VeraCrypt、Eraser（自启动 -hide）、无影无踪 WYWZ、ImageHide（隐写）、IObit/cleanmaster
+
+D:\、Program Files、NTUSER.DAT 自启动项
+
+Prefetch：ERASER.EXE 2023-12-14 16:50、WYWZ.EXE 2023-12-15 15:33 运行
+
+Win_Prefetch.mfs
+
+BitLocker 恢复密钥文件痕迹（恢复密钥 508678AF-…TXT）
+
+Recent / WebCache
+
+关系/资产图（作案主机为中心）
+
+操作主体平台 / 通道资金 / 资产目标 / 资料
+
+起点
+
+终点
+
+关系类型
+
+作案主机 lihh_PC
+
+理财平台服务器
+
+运维控制（SSH）
+
+作案主机 lihh_PC
+
+Xshell 会话「理财平台」
+
+凭据承载
+
+作案主机 lihh_PC
+
+MetaMask 钱包
+
+资产保管
+
+作案主机 lihh_PC
+
+WhatsApp 引流通道
+
+引流外联
+
+作案主机 lihh_PC
+
+通讯录名单 179 人
+
+目标数据
+
+作案主机 lihh_PC
+
+导出短信 36 条
+
+目标数据
+
+作案主机 lihh_PC
+
+话术脚本 6 份
+
+作案工具
+
+作案主机 lihh_PC
+
+VeraCrypt 容器
+
+数据隐藏
+
+各类证据条目规模
+
+通讯录（条）179
+
+短信（条）36
+
+Chrome 历史（条）32
+
+话术脚本（份）6
+
+反取证工具（类）5
+
+境外号码（个）3
+
+口径：通讯录/短信/历史来自 HiSuite 导出与 Chrome 库；工具类为按工具种别的归并计数。
+
+关键资产与服务明细
+
+类型
+
+标识
+
+来源路径
+
+涉诈平台服务器
+
+39.102.232.161:7536
+
+…\NetSarang Computer\7\Xshell\Sessions\理财平台.xsh
+
+远程控制
+
+ToDesk CLIENTID 210059708（v4.0.3）
+
+Win_ToDesk.mfs / TBL_TODESK_CONFIG
+
+虚拟货币钱包
+
+MetaMask 助记词（12 词）
+
+Partition3[D]_新加卷\VC密钥文件
+
+加密容器
+
+D:\work\important（100MB）
+
+Partition3[D]_新加卷\work\important
+
+邮箱账户
+
+lihh@virtual.com / postmaster@abcd.com
+
+Partition3[D]_新加卷\mail.vhd
+
+浏览器账户
+
+17859628390（bbs.xmfish.com）
+
+Any_Chrome.mfs / LOGINDATA
+
+名片/背书
+
+营业执照.bmp（注册号 902372692836）
+
+C:\Users\Administrator\Desktop\营业执照*.bmp
+
+图片隐写载体
+
+ImageHide.exe + photo.bmp
+
+Partition3[D]_新加卷\写入\
+
+关键时间线（仅硬动作）
+
+时间
+
+动作
+
+来源
+
+2023-12-12 16:01–16:06
+
+访问 MetaMask 官网、安装扩展、创建钱包（备份/确认助记词）
+
+Any_Chrome.mfs / HISTORY
+
+2023-12-12 19:07
+
+创建 D:\work\important（疑似加密容器）
+
+文件时间戳
+
+2023-12-12 19:33
+
+Chrome 登录厦门小鱼网（账号 17859628390）
+
+Any_Chrome.mfs / LOGINDATA
+
+2023-12-14 10:59
+
+华为手机助手（HUAWEI HiSuite）运行
+
+Win_Prefetch.mfs
+
+2023-12-14 13:46
+
+导出手机通讯录（179 条）
+
+HiSuite 导出文件
+
+2023-12-14 14:06
+
+导出手机短信（36 条）
+
+HiSuite 导出文件
+
+2023-12-14 14:14
+
+Eraser 安装并运行
+
+Win_Prefetch.mfs
+
+2023-12-14 15:00
+
+VeraCrypt 运行（加密/挂载卷）
+
+Win_Prefetch.mfs / NetUsage
+
+2023-12-14 16:40–16:50
+
+Eraser 反复运行擦除痕迹
+
+Win_Prefetch.mfs
+
+2023-12-15 15:31–15:33
+
+最后一次登录；关机；WYWZ 无影无踪运行
+
+Win_SystemInfo.mfs / Win_Prefetch.mfs
+
+待核查线索
+
+序号
+
+线索
+
+建议动作
+
+1
+
+39.102.232.161:7536 平台服务器
+
+落地查证归属/后台/数据库/资金通道，并解密 Xshell 加密口令支撑勘验
+
+2
+
+MetaMask 12 词助记词
+
+在授权范围内恢复钱包，梳理地址与资金去向
+
+3
+
+D:\work\important（100MB）
+
+用回收站残留口令 lihh@123 尝试解密 VeraCrypt 容器
+
+4
+
+mail.vhd（512MB，Foxmail 账户 lihh@virtual.com）
+
+提取邮件正文与附件
+
+5
+
+客户信息.docx / test001.zip / BitLocker 恢复密钥（已删除）
+
+对 NTFS 未分配空间做数据恢复
+
+6
+
+夜神模拟器 nox-disk2.vmdk（约 361MB）
+
+仿真或离线解析应用聊天数据
+
+7
+
+D:\写入\photo.bmp + ImageHide.exe
+
+图片隐写分析
+
+8
+
+人像照片素材（Desktop / D 盘系列）
+
+人工辨认是否为诈骗头像/业务照片
+
+附录：检材 × 应用/数据覆盖
+
+取证库/位置
+
+数据情况
+
+说明
+
+Win_SystemInfo.mfs
+
+有数据
+
+系统信息、账户、网络配置
+
+Win_Prefetch.mfs
+
+有数据（180 条）
+
+程序执行痕迹
+
+Any_Chrome.mfs
+
+有数据
+
+历史 32 条、登录数据、MetaMask 扩展
+
+Win_InternetExplorer.mfs
+
+有数据
+
+WebCache 历史
+
+Win_XShell.mfs
+
+有数据（1 条）
+
+理财平台会话
+
+Win_ToDesk.mfs
+
+有数据（1 条）
+
+远程控制 ID
+
+Any_AntiForensic.mfs
+
+有数据（3 条）
+
+VeraCrypt 相关文件
+
+Win_UsbInfo.mfs
+
+有数据
+
+含华为手机接入
+
+Win_RecycleBin.mfs
+
+有数据（1 条）
+
+被删除口令文件
+
+Win_SystemLog.mfs
+
+有数据（44,448 条）
+
+系统/安全日志
+
+Win_NetUsage.mfs
+
+有数据
+
+应用联网流量
+
+Win_QQ / Any_NTQQ / ALiWangWang / NetEasePopo / TelegramCache / Line
+
+空库
+
+未检出聊天数据
+
+Win_Navicat / OpenSSH / SunLogin / WinSCP / Putty / RemoteDesktopInfo
+
+空库
+
+未检出
+
+Qiko3.0免费使用资格大放送，只需要戳历史文章即可：
+
+AI取证实战第31期：把大模型装进不联网的办案电脑
+
+敬请各位大佬关注：小谢取证
+
+扫取二维码获取
+
+更多精彩
+
+小谢取证

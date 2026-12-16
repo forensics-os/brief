@@ -1,0 +1,7 @@
+Autopsy 4.23.0 于 2026 年 4 月 15 日发布，发布条目位于 sleuthkit/autopsy 仓库，版本标签为 autopsy-4.23.0。该版本列出五项新功能和十三项改进，并附有一条与 EDR 监控有关的性能提示。条目中部分内容标注了贡献者，分别为 Mark McKinnon 与 SKL。
+
+新增功能包括：MCP over STDIO 服务，该服务仅限 Windows；提供签名后的 EXE；新增缩略图提取功能，署名 Mark McKinnon；增加 PropertySheetEnrichment 扩展点；新增 RMM 工具列表，署名 Mark McKinnon。
+
+改进包括：在 ingest 阶段默认禁用关键字搜索模块和电子邮件（regexp）搜索，发布条目给出的原因是速度较慢；Solr 性能方面，使用 Bin Protocol 替代 XML，并减少 Tika 初始化次数，署名 SKL；iLeapp 在对象并非手机时更快退出，署名 SKL；regripper 升级到 v4，署名 Mark McKinnon；增加 zookeeper 超时时间，署名 Mark McKinnon；解析 thumbcache，署名 Mark McKinnon；为 Windows Subsystem 增加 lxss regripper，署名 Mark McKinnon；更新 SRU，署名 Mark McKinnon；更新 Prefetch，署名 Mark McKinnon；更新 Commons-lang 库，并更新 c3p0，署名 SKL；修复数据源模块进度条不重置的缺陷，署名 SKL；扩展 ContentProvider，使其支持版本和反馈消息，署名 SKL；Cyber Triage 错误会在树形视图的新节点中显示。
+
+该版本提示：当 EDR 同时监控案件文件夹和磁盘镜像时，会出现显著变慢，将相关文件夹排除后可改善性能。发布条目没有给出各项功能的具体参数、性能数字或修复缺陷的详细复现步骤。
