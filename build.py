@@ -27,15 +27,18 @@ if str(ROOT) not in sys.path:
 from lib.config import (
     DEFAULT_SITE_URL,
     SITE_DIR,
+    TRACES_DIR,
     curated_source_path,
     curated_summary_path,
     curated_transcript_path,
+    ensure_dirs,
     load_dotenv,
     now_iso,
     qc_original_path,
     sha256_file,
 )
 from lib.feishu import format_published_brief, send_markdown
+from lib.harness import GrantKey, RunStatus, ToolAccess, TraceRecorder
 from lib.site_template import SW_JS, render_index_html
 from lib.state import (
     delete_history_item,
@@ -264,6 +267,7 @@ def deploy_site_branch(site_dir: Path, *, remote: str = "origin", branch: str = 
 
 def main() -> int:
     load_dotenv()
+    ensure_dirs()
     p = argparse.ArgumentParser(description="【选刊发布】核验审稿哈希、生成 site/ 并可选部署至 GitHub Pages")
     p.add_argument("ids", nargs="*", help="可选指定发布条目 ID；留空发布所有合格条目")
     p.add_argument("--deploy", action="store_true", help="将 site/ 推送到 GitHub Pages 分支（默认 gh-pages）")
@@ -349,8 +353,20 @@ def main() -> int:
     site_url = os.environ.get("SITE_BASE_URL", DEFAULT_SITE_URL)
     print(f"[选刊] 静态站已构建：{index_path}（累计 {len(all_published)} 条，本次新增 {len(newly_published)} 条）")
 
+    granted: list[str] = []
     if args.deploy:
-        changed, sha = deploy_site_branch(SITE_DIR, remote=args.remote, branch=args.branch)
+        granted.append(GrantKey("deploy_gh_pages").key())
+    if args.push:
+        granted.append(GrantKey("feishu_push").key())
+    recorder = TraceRecorder(agent_name="build", prompt_version="v2", granted_keys=granted)
+
+    if args.deploy:
+        changed, sha = recorder.run_tool(
+            "deploy_gh_pages",
+            ToolAccess.WRITE,
+            lambda: deploy_site_branch(SITE_DIR, remote=args.remote, branch=args.branch),
+            arguments={"remote": args.remote, "branch": args.branch},
+        )
         if changed:
             print(f"[选刊] 已部署至 {args.remote}/{args.branch}（commit {sha}）| 网站：{site_url}")
         else:
@@ -361,16 +377,23 @@ def main() -> int:
             sum_text = curated_summary_path(entry["id"]).read_text(encoding="utf-8")
             md = format_published_brief(entry, sum_text)
             qc_hash = (qc_status["items"].get(entry["id"]) or entry.get("qc") or {}).get("summary_sha256", "")[:12]
-            res = send_markdown(
-                md,
-                chat_id=args.chat_id,
-                user_id=args.user_id,
-                identity=args.identity,
-                idempotency_seed=f"publish:{entry['id']}:{qc_hash}",
-                dry_run=args.dry_run,
+            res = recorder.run_tool(
+                "feishu_push",
+                ToolAccess.WRITE,
+                lambda text=md, eid=entry["id"], qh=qc_hash: send_markdown(
+                    text,
+                    chat_id=args.chat_id,
+                    user_id=args.user_id,
+                    identity=args.identity,
+                    idempotency_seed=f"publish:{eid}:{qh}",
+                    dry_run=args.dry_run,
+                ),
+                arguments={"id": entry["id"], "dry_run": args.dry_run},
             )
             mode = "演练(dry-run)" if args.dry_run else "已推送飞书"
             print(f"  - {entry['id']} {mode}: {json.dumps(res, ensure_ascii=False)[:180]}")
+
+    recorder.finalize(RunStatus.COMPLETED, save_dir=TRACES_DIR)
 
     if blocked:
         print(f"\n[选刊] 以下 {len(blocked)} 条因未通过质量门禁未发布（其余合格条目已照常发布）：")

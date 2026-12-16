@@ -20,7 +20,8 @@ brief/
 ├── curated/
 │   ├── <id>.txt              # 精读产出的中文总结
 │   ├── <id>.transcript.txt   # 外文完整中文译文（中文原文条目不生成）
-│   └── <id>.source.txt       # 清理页眉页脚后的完整原文
+│   ├── <id>.source.txt       # 完整原文正文
+│   └── <id>.images/          # 精读直读使用的完整原文配图
 ├── qc/
 │   ├── status.json           # 审稿主索引（结论、正文 SHA-256、审核方式、人工裁决）
 │   ├── reports/<id>.json     # 逐项审稿明细与被拦段落
@@ -37,8 +38,11 @@ brief/
 │       ├── <id>.zh.txt       # 译文（外文条目）
 │       └── <id>.orig.txt     # 原文
 ├── data/                     # 本地派生运行态（gitignored）
-│   └── history.db            # SQLite FTS5 历史脉络检索库
-├── lib/                      # 零依赖核心模块（config / llm / fetcher / wechat / state / site_template / feishu）
+│   ├── history.db            # SQLite FTS5 历史脉络检索库
+│   └── traces/               # Agent 运行轨迹与工具台账 JSON
+├── lib/                      # 零依赖核心模块（config / llm / fetcher / wechat / state / site_template / feishu / harness/）
+│   └── harness/              # L1 运行底座（JsonBoundary / Role&Prompt / DualGateQC / ToolLedger / PolicyGate / AgentLoop&TraceRecorder / GoldenRunner）
+├── tests/                    # 零网络离线单元测试与 Golden 评测集
 ├── selector.py               # 选刊：scan / list / pick / ingest / status
 ├── writer.py                 # 精读：run
 ├── qc.py                     # 审稿：pending / review / report / approve / reject / unpublish
@@ -54,8 +58,8 @@ brief/
 1. 条目 ID 由规范化链接的 `sha1[:12]` 唯一确定。
 2. 选刊执行 `selector.py scan` 扫描 `config/feeds.json`，去重后依据 `config/criteria.md` 打分写入 `inbox.json`；人工点选后执行 `selector.py pick <id>`（或直投 `selector.py ingest <url>`），在 `curated_meta.json` 标记 `ready`。
 3. 精读执行 `writer.py run`，抓取完整原文写入 `curated/<id>.source.txt`，检索本地 `data/history.db` 历史脉络，基于 `curated/<id>.source.txt` 产出 `curated/<id>.txt`（及外文 `curated/<id>.transcript.txt`），状态更新为 `drafted`。
-4. 审稿执行 `qc.py review <id>`（或 `qc.py review --all`），对照完整原文核查并留存原文副本至 `qc/originals/<id>.md`，将结论、审核方式与三个文件当时的 SHA-256 写入 `qc/status.json` 与 `qc/reports/<id>.json`。被拦条目通过 `qc.py report` 输出具体段落交由人工决定 `approve`、`reject` 或退回精读修正。
-5. 选刊执行 `build.py`（或 `build.py --deploy`），逐条校验 `qc/status.json` 状态为 `pass` 或 `approved_by_human` 且 `curated/` 文件实时 SHA-256 与审稿记录一致。部分条目被拦时，其余合格条目照常发布并明确报告阻塞项。`--deploy` 仅向 `gh-pages` 分支提交 `site/` 构建产物，不改写 `main` 分支历史。
+4. 审稿执行 `qc.py review <id>`（或 `qc.py review --all`），先通过 `DualGateQC` 确定性规则门禁（禁词、首部裸链接、元信息导语、动态字数与结构校验）拦截明确违规项并短路跳过大模型调用，通过后再对照完整原文与正文配图执行语义审计；原文副本完整留存至 `qc/originals/<id>.md`，结论、审核阶段、审核方式与三个文件当时的 SHA-256 写入 `qc/status.json` 与 `qc/reports/<id>.json`。被拦条目通过 `qc.py report` 输出具体段落交由人工决定 `approve`、`reject` 或退回精读修正。
+5. 选刊执行 `build.py`（或 `build.py --deploy`），逐条校验 `qc/status.json` 状态为 `pass` 或 `approved_by_human` 且 `curated/` 文件实时 SHA-256 与审稿记录一致。部署站点与推送飞书等外部写操作受 `PolicyGate` 与显式 `GrantKey` 约束；全角色调用均经 `JsonBoundary` 解析并由 `TraceRecorder` 生成通过 `validate_trace_schema` 校验的执行轨迹写入 `data/traces/`。部分条目被拦时，其余合格条目照常发布并明确报告阻塞项。`--deploy` 仅向 `gh-pages` 分支提交 `site/` 构建产物，不改写 `main` 分支历史。
 
 ## 网页与发布产物契约
 

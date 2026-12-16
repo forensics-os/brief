@@ -19,6 +19,7 @@ QC_REPORTS_DIR = QC_DIR / "reports"
 QC_ORIGINALS_DIR = QC_DIR / "originals"
 SITE_DIR = REPO_ROOT / "site"
 DATA_DIR = REPO_ROOT / "data"
+TRACES_DIR = DATA_DIR / "traces"
 
 FEEDS_PATH = CONFIG_DIR / "feeds.json"
 CRITERIA_PATH = CONFIG_DIR / "criteria.md"
@@ -59,6 +60,18 @@ def curated_transcript_path(item_id: str) -> Path:
 
 def curated_source_path(item_id: str) -> Path:
     return CURATED_DIR / f"{item_id}.source.txt"
+
+
+def curated_images_dir(item_id: str) -> Path:
+    return CURATED_DIR / f"{item_id}.images"
+
+
+def load_curated_images(item_id: str) -> list[Path]:
+    img_dir = curated_images_dir(item_id)
+    if not img_dir.is_dir():
+        return []
+    exts = {".png", ".jpg", ".jpeg", ".webp"}
+    return sorted(p for p in img_dir.iterdir() if p.is_file() and p.suffix.lower() in exts)
 
 
 def qc_report_path(item_id: str) -> Path:
@@ -128,6 +141,7 @@ def ensure_dirs() -> None:
     QC_REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     QC_ORIGINALS_DIR.mkdir(parents=True, exist_ok=True)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    TRACES_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def load_models_config() -> dict:

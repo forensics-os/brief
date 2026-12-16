@@ -22,30 +22,47 @@ if str(ROOT) not in sys.path:
 
 from lib.config import (
     CRITERIA_PATH,
+    TRACES_DIR,
     canonicalize_url,
+    ensure_dirs,
     load_dotenv,
     load_feeds_config,
     make_item_id,
     now_iso,
 )
 from lib.feishu import format_inbox_digest, send_markdown
-from lib.fetcher import FeedEntry, fetch_feed
+from lib.fetcher import FeedEntry, fetch_article_fulltext, fetch_feed
+from lib.harness import (
+    Role,
+    RunStatus,
+    ToolAccess,
+    TraceRecorder,
+    compose_prompt,
+)
 from lib.llm import OpenCodeGoClient
 from lib.state import load_inbox, load_meta, load_qc_status, save_inbox, save_meta
 
-SCORING_SYSTEM_PROMPT = """你是电子数据取证情报系统的【选刊】初筛打分器。
-严格依据用户提供的打分标准（criteria.md），对每条候选资讯打分、归类、提取核心实体并写一句客观中文看点（不超过 45 字）。
-使用简体中文，平实客观，不使用营销词、免责词、夸张修辞，避免单字动词（碰、落、跑、按、别、再），只陈述条目本身包含的事实主题。
-只输出严格 JSON 数组，不要输出任何额外文字或解释。格式如下：
-[
-  {
-    "id": "12位条目ID",
-    "score": 82,
-    "category": "厂商动态|技术研究|政策合规|招投标线索|低价值剔除",
-    "entities": ["实体1", "实体2"],
-    "reason": "一句话客观中文看点"
-  }
-]"""
+SCORING_ROLE = Role(
+    identity="你是电子数据取证情报系统的【选刊】初筛打分器。",
+    directives=(
+        "严格依据用户提供的打分标准（criteria.md），对每条候选资讯打分、归类、提取核心实体并写一句客观中文看点（不超过 45 字）。",
+        "质量判断必须看正文内容（content），不得只凭标题或摘要给高分：若 is_full_text 为 true 且正文空洞无技术参数、属于政务/品牌通稿、或核心实测结果依赖缺失图片（如仅有“如下图所示”或空白指标标签），必须压低至 45 分以下并归为“低价值剔除”。",
+        "使用简体中文，平实客观，不使用营销词、免责词、夸张修辞，避免单字动词（碰、落、跑、按、别、再），只陈述条目本身包含的事实主题。",
+    ),
+    output_contract=(
+        "只输出严格 JSON 数组，不要输出任何额外文字或解释。格式如下：\n"
+        "[\n"
+        "  {\n"
+        '    "id": "12位条目ID",\n'
+        '    "score": 82,\n'
+        '    "category": "厂商动态|技术研究|政策合规|招投标线索|低价值剔除",\n'
+        '    "entities": ["实体1", "实体2"],\n'
+        '    "reason": "一句话客观中文看点"\n'
+        "  }\n"
+        "]"
+    ),
+)
+SCORING_SYSTEM_PROMPT = compose_prompt(role=SCORING_ROLE)
 
 ALLOWED_CATEGORIES = ("厂商动态", "技术研究", "政策合规", "招投标线索", "低价值剔除")
 
@@ -88,6 +105,12 @@ def _round_robin_limit(items: list[dict], limit: int) -> list[dict]:
     return out
 
 
+def _content_window(text: str, head: int = 3000, tail: int = 1500) -> str:
+    if len(text) <= head + tail:
+        return text
+    return text[:head] + "\n...\n" + text[-tail:]
+
+
 def _score_batch(client: OpenCodeGoClient, criteria_text: str, batch: list[dict]) -> dict[str, dict]:
     compact = [
         {
@@ -97,7 +120,8 @@ def _score_batch(client: OpenCodeGoClient, criteria_text: str, batch: list[dict]
             "topic": x["category_hint"],
             "published": x["published"],
             "title": x["title"],
-            "snippet": x["summary_snippet"][:400],
+            "is_full_text": bool((x.get("feed_full_content") or "").strip()),
+            "content": _content_window((x.get("feed_full_content") or x["summary_snippet"]).strip()),
         }
         for x in batch
     ]
@@ -124,6 +148,7 @@ def _score_batch(client: OpenCodeGoClient, criteria_text: str, batch: list[dict]
 
 def cmd_scan(args: argparse.Namespace) -> int:
     load_dotenv()
+    ensure_dirs()
     feeds = load_feeds_config()
     only_ids = {x.strip() for x in (args.feeds or "").split(",") if x.strip()}
     active_feeds = [
@@ -135,6 +160,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
         print("没有启用的订阅源，请检查 config/feeds.json")
         return 1
 
+    recorder = TraceRecorder(agent_name="selector", prompt_version="v2")
     inbox = load_inbox()
     meta = load_meta()
     known_ids = set(inbox["items"].keys()) | set(meta["items"].keys())
@@ -144,7 +170,16 @@ def cmd_scan(args: argparse.Namespace) -> int:
     errors: list[tuple[str, str]] = []
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-        fut_map = {pool.submit(fetch_feed, f): f for f in active_feeds}
+        fut_map = {
+            pool.submit(
+                recorder.run_tool,
+                "fetch_feed",
+                ToolAccess.READ,
+                lambda feed=f: fetch_feed(feed),
+                arguments={"feed_id": f["id"], "type": f.get("type", "rss")},
+            ): f
+            for f in active_feeds
+        }
         for fut in concurrent.futures.as_completed(fut_map):
             feed = fut_map[fut]
             entries, err = fut.result()
@@ -193,7 +228,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
 
     if new_items and not args.no_score:
         criteria_text = CRITERIA_PATH.read_text(encoding="utf-8")
-        client = OpenCodeGoClient()
+        client = OpenCodeGoClient(recorder=recorder)
         batch_size = 12
         for idx in range(0, len(new_items), batch_size):
             batch = new_items[idx : idx + batch_size]
@@ -208,6 +243,58 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 item["reason"] = str(sc.get("reason") or item["summary_snippet"][:60]).strip()
                 if item["category"] == "低价值剔除":
                     item["status"] = "filtered"
+
+        # Fetch full original text for shortlisted candidates lacking feed_full_content and re-score on real originals
+        need_full = [
+            it
+            for it in new_items
+            if it.get("status") == "new"
+            and int(it.get("score", 0)) >= args.min_score
+            and it.get("category") != "低价值剔除"
+            and len((it.get("feed_full_content") or "").strip()) < 200
+        ]
+        if need_full:
+            print(f"[选刊] 对 {len(need_full)} 条高分候选补抓原文并按原文复评...")
+            rescored: list[dict] = []
+            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+                fut_map = {
+                    pool.submit(
+                        recorder.run_tool,
+                        "fetch_article_fulltext",
+                        ToolAccess.READ,
+                        lambda item=it: fetch_article_fulltext(item["url"], item.get("summary_snippet", "")),
+                        arguments={"id": it["id"], "url": it["url"]},
+                    ): it
+                    for it in need_full
+                }
+                for fut in concurrent.futures.as_completed(fut_map):
+                    it = fut_map[fut]
+                    try:
+                        fetched = fut.result()
+                    except Exception:
+                        continue
+                    txt = (fetched.get("text") or "").strip()
+                    method = fetched.get("method", "")
+                    if method == "wx_deleted":
+                        it["score"] = 20
+                        it["category"] = "低价值剔除"
+                        it["status"] = "filtered"
+                        continue
+                    if len(txt) >= 200 and method not in ("feed_fallback", "google_news_wrapper"):
+                        it["feed_full_content"] = txt
+                        rescored.append(it)
+            for idx in range(0, len(rescored), batch_size):
+                batch = rescored[idx : idx + batch_size]
+                scored_map = _score_batch(client, criteria_text, batch)
+                for item in batch:
+                    sc = scored_map.get(item["id"], {})
+                    item["score"] = int(sc.get("score", item["score"]))
+                    item["category"] = _normalize_category(sc.get("category"), item["category"])
+                    ents = sc.get("entities")
+                    if isinstance(ents, list) and ents:
+                        item["entities"] = [str(e) for e in ents]
+                    item["reason"] = str(sc.get("reason") or item["reason"]).strip()
+                    item["status"] = "filtered" if item["category"] == "低价值剔除" else "new"
     else:
         for item in new_items:
             item["score"] = 50
@@ -250,6 +337,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
         mode = "演练(dry-run)" if args.dry_run else "已发送"
         print(f"\n[选刊] 飞书候选清单{mode}：{json.dumps(res, ensure_ascii=False)[:240]}")
 
+    recorder.finalize(RunStatus.COMPLETED, save_dir=TRACES_DIR)
     return 0
 
 
