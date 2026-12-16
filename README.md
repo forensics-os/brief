@@ -20,7 +20,7 @@
 cp .env.example .env
 ```
 
-全流程统一使用 [config/models.json](config/models.json) 中的 `deepseek-v4.1-flash`。如需启用飞书群推送或微信公众号后台追踪，在 `.env` 补全对应变量即可；未配置公众号后台 Cookie 时，默认已启用免登录月度索引 `wx-sec-profile` 与单篇直抓工具 [wx.py](wx.py)。
+全流程统一使用 [config/models.json](config/models.json) 中的 `deepseek-v4.1-flash`。如需启用飞书群推送或微信公众号后台追踪，在 `.env` 补全对应变量即可；未配置公众号后台 Cookie 时，默认已启用基于 Ego Lite 的免登录公众号聚合 `wx-doonsec`、月度索引 `wx-sec-profile` 与单篇直抓工具 [wx.py](wx.py)。
 
 ## 常用命令
 

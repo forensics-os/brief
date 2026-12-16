@@ -235,6 +235,27 @@
       "max_items": 8
     },
     {
+      "id": "wx-doonsec",
+      "title": "微信公众号免登录聚合 (Ego Lite / Doonsec)",
+      "region": "domestic",
+      "topic": "技术研究",
+      "url": "https://wechat.doonsec.com/account/",
+      "type": "doonsec_ego",
+      "accounts": [
+        {"name": "小谢取证", "biz": "Mzg4MTcyMTc5Nw==", "topic": "技术研究"},
+        {"name": "Hunter取证", "biz": "MzI1NDMxOTkyNw==", "topic": "技术研究"},
+        {"name": "DFIR蘇小沐", "biz": "MzI2MTUwNjI4Mw==", "topic": "技术研究"},
+        {"name": "美亚柏科", "biz": "MjM5NTU4NjgzMg==", "topic": "厂商动态"},
+        {"name": "盘古石取证", "biz": "Mzg3MjE1NjQ0NA==", "topic": "厂商动态"},
+        {"name": "效率源", "biz": "MjM5ODQ3NjAwNQ==", "topic": "厂商动态"},
+        {"name": "取证者联盟", "biz": "Mzg4MzEwMDAyNw==", "topic": "技术研究"}
+      ],
+      "entities": ["小谢取证", "Hunter取证", "DFIR蘇小沐", "美亚柏科", "盘古石", "效率源", "取证者联盟"],
+      "lang": "zh",
+      "enabled": true,
+      "max_items": 5
+    },
+    {
       "id": "wx-sec-profile",
       "title": "免登录取证公众号索引 (sec_profile)",
       "region": "domestic",

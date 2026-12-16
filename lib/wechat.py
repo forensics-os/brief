@@ -36,7 +36,9 @@ import json
 import os
 import random
 import re
+import shutil
 import ssl
+import subprocess
 import time
 import urllib.error
 import urllib.parse
@@ -499,6 +501,125 @@ def fetch_sec_profile_wechat(
             if len(results) >= max_items:
                 return results
     return results
+
+
+# ---------------------------------------------------------------------------
+# Zero-login Doonsec WeChat index via Ego Lite (no user login / cookie)
+# ---------------------------------------------------------------------------
+
+def _normalize_doonsec_rows(
+    raw_rows: dict,
+    accounts: list[dict],
+    per_account: int,
+) -> list[dict]:
+    """Parse raw Doonsec JSON payloads into normalized article dicts."""
+    topic_by_biz = {a.get("biz", ""): a.get("topic", "") for a in accounts}
+    name_by_biz = {a.get("biz", ""): a.get("name", "") for a in accounts}
+    results: list[dict] = []
+    seen_urls: set[str] = set()
+
+    for biz, payload in (raw_rows or {}).items():
+        if not isinstance(payload, dict) or payload.get("code") != 0:
+            continue
+        acc_name = name_by_biz.get(biz) or biz
+        topic = topic_by_biz.get(biz) or ""
+        added = 0
+        for item in payload.get("data") or []:
+            if added >= per_account:
+                break
+            title = html_lib.unescape((item.get("title") or "").strip())
+            if not title:
+                continue
+            link = (item.get("short_url") or item.get("url") or "").strip()
+            if not link or link in seen_urls:
+                continue
+            seen_urls.add(link)
+            digest = html_lib.unescape((item.get("digest") or item.get("summary") or title).strip())
+            article_body = (item.get("article") or "").strip()
+            results.append(
+                {
+                    "title": title,
+                    "url": link,
+                    "account": (item.get("account") or acc_name).strip(),
+                    "author": (item.get("author") or acc_name).strip(),
+                    "published": (item.get("publish_time") or "").strip(),
+                    "digest": digest,
+                    "topic": topic,
+                    "article": article_body,
+                }
+            )
+            added += 1
+    return results
+
+
+def fetch_doonsec_wechat_via_ego(
+    accounts: list[dict],
+    *,
+    per_account: int = 5,
+    timeout: int = 60,
+) -> list[dict]:
+    """Query public Doonsec WeChat index through Ego Lite without any login or cookie."""
+    targets = [
+        {"name": (a.get("name") or "").strip(), "biz": (a.get("biz") or "").strip(), "topic": a.get("topic", "")}
+        for a in accounts
+        if (a.get("biz") or "").strip()
+    ]
+    if not targets:
+        return []
+    ego_bin = shutil.which("ego-browser")
+    if not ego_bin:
+        raise RuntimeError("未找到 ego-browser CLI，无法拉取免登录 Doonsec 公众号索引")
+
+    targets_json = json.dumps(targets, ensure_ascii=False)
+    node_script = f"""
+const targets = {targets_json};
+const task = await taskSpace("forensics-brief doonsec wechat");
+try {{
+  const page = task.page("p1");
+  await page.goto("https://wechat.doonsec.com/account/", {{ waitUntil: "domcontentloaded" }});
+  await page.waitForFunction(() => typeof window.get_token === "function", undefined, {{ timeout: 15000 }});
+  const payload = await page.evaluate(async (list) => {{
+    const out = {{}};
+    for (const acc of list) {{
+      try {{
+        const url = "/new/articles/?page=1&id=" + encodeURIComponent(acc.biz) + window.get_token();
+        const resp = await fetch(url);
+        out[acc.biz] = await resp.json();
+      }} catch (err) {{
+        out[acc.biz] = {{ code: -1, message: String(err), data: [] }};
+      }}
+    }}
+    return out;
+  }}, targets);
+  console.log("__DOONSEC_JSON_START__");
+  console.log(JSON.stringify(payload));
+  console.log("__DOONSEC_JSON_END__");
+}} finally {{
+  await task.finish({{ keep: [] }});
+}}
+""".strip()
+
+    proc = subprocess.run(
+        [ego_bin, "nodejs"],
+        input=node_script,
+        text=True,
+        capture_output=True,
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()[:300]
+        raise RuntimeError(f"ego-browser 执行失败 (rc={proc.returncode}): {detail}")
+
+    combined = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+    marker_start = "__DOONSEC_JSON_START__"
+    marker_end = "__DOONSEC_JSON_END__"
+    s_idx = combined.find(marker_start)
+    e_idx = combined.find(marker_end)
+    if s_idx < 0 or e_idx <= s_idx:
+        raise RuntimeError(f"ego-browser 未返回有效 Doonsec JSON: {combined.strip()[:200]}")
+
+    raw_json = combined[s_idx + len(marker_start) : e_idx].strip()
+    return _normalize_doonsec_rows(json.loads(raw_json), targets, per_account)
 
 
 # ---------------------------------------------------------------------------
