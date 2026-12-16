@@ -1,5 +1,59 @@
 [
   {
+    "id": "d5153e45b397",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "The DFIR Report",
+    "title": "Bissa Scanner Exposed: AI-Assisted Mass Exploitation and Credential Harvesting",
+    "link": "https://thedfirreport.com/2026/04/22/bissa-scanner-exposed-ai-assisted-mass-exploitation-and-credential-harvesting",
+    "date": "2026-12-16",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/d5153e45b397.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/d5153e45b397.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/d5153e45b397.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T17:49+08:00",
+    "title_zh": "暴露服务器还原 Bissa Scanner：AI 辅助的 React2Shell 大规模利用与凭据收割",
+    "author": "editor"
+  },
+  {
+    "id": "6c9cf81113fe",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "ElcomSoft Blog",
+    "title": "IoT Forensics on the Rise: Extracting More Apple Watch, Apple TV 4K Devices",
+    "link": "https://blog.elcomsoft.com/2026/09/iot-forensics-on-the-rise-extracting-more-apple-watch-apple-tv-and-homepod-models",
+    "date": "2026-12-16",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/6c9cf81113fe.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/6c9cf81113fe.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/6c9cf81113fe.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T17:49+08:00",
+    "title_zh": "iOS Forensic Toolkit 10.11 借 usbliter8 新增 Apple Watch S4/S5 与第二代 Apple TV 4K 提取",
+    "author": "Oleg Afonin"
+  },
+  {
     "id": "dec92c30bd15",
     "kind": "curated",
     "type": "article",
@@ -162,6 +216,33 @@
     "author": "Belkasoft"
   },
   {
+    "id": "020588660e32",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "arXiv cs.CR Digital Forensics",
+    "title": "Rethinking Capture for Security-Oriented Provenance",
+    "link": "https://arxiv.org/abs/2612.23988v1",
+    "date": "2026-12-15",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/020588660e32.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/020588660e32.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/020588660e32.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T17:49+08:00",
+    "title_zh": "重新思考面向安全溯源的捕获：Recap 的 LSM 捕获设计与评估",
+    "author": "Paul Houssel, Omar Anser, Léo Lavaur, Nicolas Dejon, Olivier Levillain"
+  },
+  {
     "id": "16969489897a",
     "kind": "curated",
     "type": "article",
@@ -181,8 +262,31 @@
       }
     ],
     "added_at": "2026-12-16T09:58+08:00",
-    "title_zh": "GPT-6.3 Astra 实测 2026 美亚杯资格赛：严格评分 325/375，道德审查致 5 题失 18 分",
+    "title_zh": "GPT-6.3 Astra 实测美亚杯资格赛：严格评分 325/375，安全审查使 5 题共失 18 分",
     "author": "小谢"
+  },
+  {
+    "id": "08682339675f",
+    "kind": "curated",
+    "type": "article",
+    "category": "政策合规",
+    "source": "公众号：DFIR蘇小沐",
+    "title": "【行业标准】GA∕T 1071-2021《法庭科学 电子物证 Windows操作系统日志检验技术规范》",
+    "link": "https://mp.weixin.qq.com/s/cw83kCxiLEFdRyosjIEiIg",
+    "date": "2026-12-12",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/08682339675f.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/08682339675f.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T17:49+08:00",
+    "title_zh": "GA/T 1071-2021《法庭科学 电子物证 Windows操作系统日志检验技术规范》",
+    "author": "蘇小沐"
   },
   {
     "id": "6a94bf3637df",
@@ -227,8 +331,35 @@
       }
     ],
     "added_at": "2026-12-16T09:58+08:00",
-    "title_zh": "Qiko3.0与苍穹AI同卷实测：343分对274分，差距集中于高价值综合题与选择题",
+    "title_zh": "Qiko3.0与苍穹AI同卷实测：美亚杯资格赛343分对274分",
     "author": "小谢"
+  },
+  {
+    "id": "ab45f08b6467",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "arXiv cs.CR Digital Forensics",
+    "title": "Which Tool Writes the Bytes? Measuring How AI Agents Produce PDF Documents",
+    "link": "https://arxiv.org/abs/2612.10139v3",
+    "date": "2026-12-10",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/ab45f08b6467.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/ab45f08b6467.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/ab45f08b6467.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T17:49+08:00",
+    "title_zh": "哪个工具写入字节：测量 AI 代理生成 PDF 文档的方式",
+    "author": "Xingyu Shen, Ankit Raj, Huaiyu Guo, Tommy Duong, Dennis Ng"
   },
   {
     "id": "f59f039c807c",
@@ -273,7 +404,7 @@
       }
     ],
     "added_at": "2026-12-16T09:58+08:00",
-    "title_zh": "Qiko3.0关联分析与比武检材研判：AI取证智能体的两例实操",
+    "title_zh": "Qiko3.0取证智能体实战：2026美亚杯资格赛多检材关联与某市市赛计算机检材研判",
     "author": "小谢"
   },
   {
@@ -566,7 +697,7 @@
       }
     ],
     "added_at": "2026-12-04T02:20+08:00",
-    "title_zh": "本地部署大模型取证实战：从模型权重到会话日志的全证据面剖析"
+    "title_zh": "本地大模型取证实战：五层证据面与 LM Studio、WorkBuddy 双案例"
   },
   {
     "id": "fbeada70b42c",
@@ -621,6 +752,33 @@
     "added_at": "2026-12-03T22:57+08:00",
     "title_zh": "谁为AI签发许可单？数字取证中的使用意愿与可验证信任",
     "author": "HaadiyaAli"
+  },
+  {
+    "id": "a001f7539b8e",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "arXiv cs.CR Digital Forensics",
+    "title": "Forensic Answerability: When Do AI Agent Records Support a Claim?",
+    "link": "https://arxiv.org/abs/2612.02531v1",
+    "date": "2026-12-01",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/a001f7539b8e.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/a001f7539b8e.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/a001f7539b8e.orig.txt"
+      }
+    ],
+    "added_at": "2026-12-16T17:49+08:00",
+    "title_zh": "取证可答性：AI Agent 记录何时能支撑一项主张",
+    "author": "Jinqian Zhang, Haojun Xia, Shujiang Wu, Chen Li, Jingkun Yue"
   },
   {
     "id": "2db337745e96",

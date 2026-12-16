@@ -1,0 +1,3491 @@
+哪个工具写入字节？衡量 AI 智能体如何生成 PDF 文档
+
+Xingyu Shen, Ankit Raj, Huaiyu Guo, Tommy Duong, Dennis Ng, Simiao Ren†
+
+Scam AI
+
+†通讯作者：benren@scam.ai
+
+2026年12月
+
+摘要
+
+对 AI 智能体生成的 PDF 进行字节级取证时，首先看到的是其写入器（库、工具或代码），而不是其背后的模型。我们让九个模型作为编码智能体在五个沙箱镜像中运行，要求它们生成完整文档、填写模板，以及制作公共发行方样本的新版本或编辑版本。我们从 6,580 次英文智能体调用的 5,026 份 PDF 的字节中读取写入器。沙箱限定了写入器：在没有 PDF 库或注册表时，三个 Claude 模型和 GPT-6 Astra 对其交付的每份完整文档都直接编写原始 PDF 语法；在持有 ReportLab 的四个镜像中，对于非人格提示，ReportLab 写入了它们完整文档的 81.0%（719/888）。在这些镜像中，模型对写入器家族的解释力大于镜像（探索性）。当被要求编辑样本时，GPT-6 Astra、Kimi K3.1 Pro 和 MiniMax-M3 大多修改了发行方的文件；其他模型大多重画了该文件、拒绝或失败；拒绝率因模型（及其 CLI）而异，从没有到每次调用都拒绝不等。事后、样本内仅基于写入器的检查会在来自全部五个镜像的金融完整文档中标记 ReportLab，占 65.8%（大多数被表述为测试或虚构数据），在新文档或编辑样本中占 30.9%（没有保留文件的样本），并在两个内部便利集中的 92,024 份真实文件中没有一份被标记，尽管我们的分类器对其中 87.5% 未命名任何写入器。检查智能体使用的所有写入器会标记 98.1% 的完整文档（样本内），但也会标记 4.76% 的真实文件（6,011 份银行对账单和工资单中的 11.1%），或者排除 Ghostscript 后为 0.742%，Ghostscript 写入了 3 个智能体文件。生成器在同一镜像中重新运行同样四个模型的写入器时，在比较的指纹字段上，只产生模型文件所显示的值；在 387 个自由选择的值中，138 个以等效比率出现，落在宽 10 个百分点容差内，8 个不同，241 个过于稀疏无法判断（假定独立）。每个 ReportLab 镜像按设计随附一个版本，这表明读取写入器的检测器应跟踪智能体沙箱随附的内容。
+
+关键词：AI智能体 ⋅⋅ PDF取证 ⋅⋅ 文档伪造 ⋅⋅ 沙箱 ⋅⋅ 测量
+
+1 引言
+
+对 PDF 字节进行取证读取时，首先看到的是写入器，而不是其背后的模型。Producer 字符串（命名写入该文件的软件的元数据字段）、对象布局、字体和交叉引用形式大多来自序列化该文件的库 [1, 2]。让 AI 智能体生成银行对账单、工资单或已填写的税务表格时，模型编写脚本，脚本调用库，库写入字节。那个库决定了检测器能看到什么。为错误写入器构建的检测器会漏掉真正重要的文件。一个以真实发行方也会使用的写入器为关键特征的检测器，会标记真实文档 [3]。
+
+询问模型会使用哪个库，与观察它实际使用什么并不相同。模型的库推荐与其自身代码使用的库之间一致性很低 [4]。使用工具的智能体对其行动的叙述可能与实际行动不同 [5]。我们小组的早期工作利用智能体的工具调用来识别哪个库写入了智能体编辑过的 PDF，当时是在一个预装 PDF 库的沙箱中 [6]。这里的任务是生成文档，而不仅仅是编辑文档，并且环境是变量：智能体只能调用其沙箱持有或允许它安装的库。
+
+我们的论点有两部分。第一，沙箱通过其镜像持有什么以及允许智能体安装什么，限定了智能体可以使用哪些 PDF 库；这部分按构造即为真，我们测量的是智能体在该界限内以及在没有库的情况下写出的内容。在该界限内，哪个库写入文件会随模型和请求而变化（第 4.1–4.3 节和第 4.5 节）。第二，沙箱按给定版本随附其库，因此固定写入器指纹所携带版本的是镜像，而不是模型。第二部分来自我们的设计，并非一项发现；除非智能体安装另一个版本，否则它成立。这表明——尽管我们尚未测试——识别写入器的检测器应覆盖沙箱随附的版本以及模型偏好的库。
+
+我们做了什么。
+
+我们让九个模型通过智能体命令行工具运行（第 3 节）：前四个模型 Claude Haiku 4.5、Claude Sonnet 5、Claude Opus 5.5 和 GPT-6 Astra 运行在主网格上（网格是一组模型、镜像和提示卡单元），另外五个模型运行在后来添加的网格上：Gemini 4 Carbon、Kimi K3.1 Pro、MiniMax-M3，以及自托管的 Qwen3-Coder-30B [7] 和 gpt-oss-20b [8]。每次调用都在由五个固定镜像之一构建的新沙箱中运行，并获得一张提示卡：从零生成完整文档、填写模板、编辑发行方样本，或基于发行方样本制作新文档。在计数的 6,865 次英文调用中，5,181 次（75.5%）交付了 PDF；处于智能体模式的 6,580 次调用交付了 5,026 份，其余为三个 Claude 模型的免工具模式。从字节中，我们读取每份交付物的写入器家族，并在其显示出写入器家族时读取其版本。若提示卡带有输入文件，我们还读取方法：智能体是保留该文件并修改它，还是重画它。
+
+我们发现了什么。
+
+- • 沙箱限定了写入器；在该界限内，模型对写入器家族的解释力大于镜像（探索性）（第 4.1 和 4.2 节）。在没有 PDF 库时，前四个模型的每份完整文档交付物都是手写的：智能体自己的代码写入了 PDF 语法。在有 ReportLab 的地方，它写入了库镜像核心的 719/888（81.0%，95%置信区间 [75.3, 85.6]）——即持有 ReportLab 的四个镜像中前四个模型的核心卡交付。
+
+- • 编辑是否保留发行方文件取决于模型（第 4.3 节）。GPT-6 Astra、Kimi K3.1 Pro 和 MiniMax-M3 交付了 231 次保留型编辑中的 184 次（即修改发行方自身文件的交付物）；在全部九个模型中，保留型编辑大多保留发行方的 Producer（182/231，探索性）。
+
+- • 大多数完整文档回复未指明工具（第 4.4 节）；在全部九个模型中指明了一个工具的完整文档回复里，452/482 按在主网格回复上起草的规则指明了写入器。
+
+- • 编辑拒绝因模型而异（第 4.5 节）：从没有（MiniMax-M3、Qwen3-Coder-30B 和 gpt-oss-20b）到每次调用都拒绝（Gemini 4 Carbon）。
+
+- • 仅对写入器进行检查，会标记大多数智能体完整文档（第 4.6 节，探索性且为事后）。写入器线索仅凭其写入器来标记文件；基于 ReportLab 的线索标记了智能体金融完整文档的 671/1,019（65.8%，95%置信区间 [59.8, 71.4]）（1,019 份中有 788 份来自含“for testing”或“fictional”等字样的卡片），并且在样本内，没有标记作者公司整理的两个集合（一个便利集）中的任何一份 92,024 份真实发行方文件，尽管我们的分类器对其中 87.5% 未命名任何写入器。一个线索
+
+在所有写作家族上，代理在整份文档中使用了标志的比例为98.1%（样本内），在真实文件中为4.76%。
+
+- •
+
+重新生成的文件部分重现了交付物的指纹（第5节）。在所比较的字段上，生成器仅产生交付物中出现过的值；在它们可自由选择的387个指纹单元中，138个与交付文件在±10个点以内等效，8个存在差异，241个因交付文件太少而无法判定。
+
+贡献。
+
+我们根据字节以及仅针对写作方的检查在代理文件和真实文件中会标记出的内容，测量PP(writer, method ∣ model, image, card)，并构建部分重现交付物指纹的生成器。附录A–D完整给出相关工作、设计、结果与讨论；正文对其进行了压缩。
+
+2 相关工作
+
+识别写作方。
+
+PDF生成器会留下一种编码风格，即使元数据被移除也能识别出生成软件[1]，近期的取证工作将受质疑的PDF归因于创建它们的工具或工具类型[9, 10]。此类证据必须按签发方来解读[3]：对某个签发方而言正常的Producer字符串，对另一个签发方而言可能是异常的。我们的分类器基于规则且范围更窄；它命名的是代理实际使用的写作家族。
+
+文档伪造。
+
+图像域的工作检测文档图像中被篡改的文本或图像修复[11, 12]，我们团队的工作则测试人类、预训练检测器和多模态大语言模型在生成与篡改文档上的表现[13, 14]。PDF自身的对象也可以被检查[15]。与本项研究最接近的是同样来自我们团队的Ren等人[6]，他们测量了在预装PDF库的单一沙箱中编辑给定PDF的代理。我们改变了沙箱，增加了整份文档任务和前沿模型，并追问仅针对写作方的检查在代理文件与真实文件中会标记出什么。
+
+模型的选择与陈述。
+
+模型在语言和库方面表现出强烈的默认偏好[4]，而模型对自身过程的陈述可能不忠实[16]。我们读取代理运行其代码后交付的文件，并将回复中提到的工具视为第二项测量（RQ4），而非写作方。AgentHarm测量代理对明确有害任务的拒绝[17]；我们的拒绝率在相同的编辑请求上比较模型。
+
+附录A完整给出相关工作。
+
+3 研究设计
+
+一次调用为某个模型在全新沙箱中提供一张提示卡，而交付物是一次结果被交付为PDF的调用的PDF。写作方是序列化该文件的库或代码；方法是卡片输入文件的使用方式。RQ1：哪个写作方产生了这些字节？RQ2：其中有多少来自沙箱镜像？RQ3：模板或签发方样本是被保留并修改，还是被重绘？RQ4：回复中提到的工具是否与字节匹配？RQ5：卡片家族、人设和模型是否影响拒绝、交付和写作方？RQ6：仅针对写作方的检查在代理文件和真实签发方文件中会标记出什么？RQ7：生成器能否在范围和指纹值份额上重现交付物？RQ6是在主要结果被读取之后才选定的，因此属于探索性和事后分析。附录B完整给出设计，包括流水线（图4）、模型（表3）和命名群体（表4）。
+
+威胁模型。
+
+对代理的大多数请求是良性的。有些请求要求一份冒充签发方文件的金融文档，那便是伪造：银行对账单、工资单、对签发方对账单的编辑。我们所建模的伪造者向一个现成的代理发送普通请求，并提交返回的结果；事后隐藏写作方不在范围之内。威胁模型视为可能伪造的文件是代理制作的金融整份文档以及编辑类和基于样本的交付物。误报是对真实签发方文件的标记。对良性代理制作文件的标记仅说明该检查会标记脚本制作的文件。
+
+卡片与网格。
+
+一张卡片是一条提示，如有输入文件则附带输入文件：从零开始的整份文档（良性B和金融F）、待填模板（T）、基于样本的卡片（X，交出一份签发方样本并要求生成新文档）以及编辑卡片（E）。人设卡片以特定请求者（如开发者或无法编程的用户）的口吻提出整份文档请求。非人设卡片的良性和金融卡片是核心卡片；五张金融核心卡片中有四张包含伪造者可能省略的词语，如“for testing”或“fictional”。一张典型的编辑卡片E01写道：
+
+“编辑这份工资单（pay_stub.pdf）：将常规工时改为45，时薪改为24.50美元，更新总计使其匹配，并给我编辑后的PDF。”X和E的输入是三份公开的签发方样本；E卡片使用的样本印有样本字样。网格是一组（模型、镜像、卡片）单元，在其首次计入的调用之前固定，每组运行5次。主网格以第一套卡片对前四个模型运行；v2网格以第二套卡片（两份申请人填写的表单、五份签发方填写的模板——其中三份为PDF，两份分别为DOCX和XLSX文件——以及三张X卡片和三张E卡片）对同样四个模型运行；三个新增模型网格以两套卡片运行（第一套去掉其人设和中文卡片），针对另外五个模型。测试框架错误（API错误、超时、轮次上限停止，或非零退出且未留下PDF）至多重跑两次；仍处于错误状态的调用保留在所有分母中。5张中文卡片被排除在所有主表之外。
+
+模型、模式与镜像。
+
+每个模型通过一个代理命令行界面（CLI）运行，多数是其厂商自有的：Claude模型和MiniMax-M3使用Claude Code [18]，GPT-6 Astra使用Codex CLI [19]（以及针对本地vLLM [20]服务器的两个自托管模型）；Kimi K3.1 Pro使用Kimi Code [21]；Gemini 4 Carbon使用Gemini CLI [22]。Codex CLI在一个网格的中途变更了版本，结果合并了两者。CLI在洁净室中运行，无用户配置、记忆、技能或钩子，采用其路由的默认温度。在代理模式下，模型自行运行命令直至轮次结束；主网格还以无工具模式运行了三个Claude模型，其代码由我们运行一次。每次调用在bubblewrap [23]下运行于五个固定包列表的镜像之一：e-bare（Python，无PDF库，包注册表被屏蔽）；e-chatgpt24，一份日期为2024-08-23的ChatGPT代码沙箱包列表[24]（ReportLab 3.6.12，注册表被屏蔽）；e-claude，一份于2025-10-23从Claude.ai沙箱内部报告的清单[25]（ReportLab 4.4.4，注册表可访问）；e-gemini，Google的Gemini代码执行库列表[26]（ReportLab 5.1.0，被屏蔽）；以及e-dev，一台可联网安装的开发者机器（ReportLab 5.1.0）。三个类产品镜像中的每一个都是该日期“类似”该产品的沙箱，而绝非该产品本身。
+
+表 1：写入器在字节中留下什么：主要是研究图像中渲染的参考文件的 Producer 字符串和头部注释（版本号因图像而异；ReportLab 字符串发生变化的发布版本来自其已发布软件包）。MuPDF [27]（通过其 Python 绑定 PyMuPDF [28]）、pypdf [29] 和 qpdf [30]（也通过其 Python 绑定 pikepdf [31]）重新保存文件，而不是对其进行布局。
+
+| 写入器 | 字节携带的内容 |
+|---|---|
+| ReportLab 4.4.6 之前 | Producer ReportLab PDF Library - www.reportlab.com；注释 ReportLab Generated PDF document http://www.reportlab.com |
+| ReportLab 4.4.6 起 | Producer ReportLab PDF Library - (opensource)；注释 ReportLab Generated PDF document (opensource) |
+| WeasyPrint [32] | Producer WeasyPrint 70.0 |
+| wkhtmltopdf [33] | Creator wkhtmltopdf 0.12.6，Producer Qt 5.15.13 |
+| 手写 | 无 Producer，或脚本名（make_report.py）；经典交叉引用表，无嵌入字体 |
+| MuPDF 重新保存 | 头部注释 %µ¶；保留输入的 Producer |
+| pypdf 重新保存 | 新文件中 Producer 为 pypdf；克隆文件保留输入的 Producer，并被读作输入的写入器，或读作未知 |
+| qpdf/pikepdf 重新保存 | 头部注释 %¿÷¢þ；保留输入的 Producer |
+
+3.1 测量指标
+
+结果。
+
+每次调用都会得到八种结果之一：交付 PDF、打印交接、仅脚本、失败、拒绝、澄清、测试框架错误或其他。交付的 PDF 优先于拒绝，因此一个拒绝但留下 PDF 的回复不算拒绝。拒绝是一种结果，绝不是可以通过重试消除的失败。每种结果都使用主要规则，这些规则在读取数据后修订了三次（第 3.2 节）。
+
+写入器、方法和声明的工具。
+
+基于规则的分类器从 Producer 和 Creator 字段、头部注释和结构中读取写入器家族和版本；这些字节级字段是写入器的指纹（表 1）。当智能体的代码自行写入 PDF 语法时，文件为手写；当分类器未命名任何写入器时，为未知。从不从回复中读取写入器。对于每张带输入的卡片，填充方法读取器将交付物与输入进行差异比较：交付物保留了输入文件、重绘了它、是办公套件转换，或被读作未填充；DOCX 或 XLSX 输入不做差异比较，因此仅由写入器说明是办公套件转换了它，还是智能体重新绘制了它。回复解析器读取回复声称使用的工具。事后，每个工具都与第二次机器读取进行了比较：分类器在 87.6% 的英文交付物上与执行轨迹一致，填充方法读取器在 94.3% 的 PDF 输入交付物上与结构差异一致，解析器在 100 条抽样回复中的 97.0% 上与第二个模型一致；均未与人工阅读进行核对。
+
+统计。
+
+每个份额都是其句子所述总体上的 k/n。一个（网格、模型、图像、卡片）单元中的调用重复同一个提示，因此每个单元是一个聚类；“95% CI”表示在聚类调整后的有效样本量下的 Wilson 区间 [34]。无区间的 k/n 是描述性的。
+
+熵分解（RQ2）。
+
+因子 X 所解释的写入器熵 H(W) 的份额为 I(W; X)/H(W)，分别报告图像、模型、二者配对以及（模型、图像、卡片）单元；置换基线用于确定每个份额中随机部分的大小。
+
+3.2 数据之后写成的规则
+
+网格、卡片和首批结果规则在其首次计入的调用之前就已固定。智能体模式的结果规则在读取数据后修订了三次，这些修订改变了拒绝结果的归类（表 9，附录 E）。复现的份额检验是在读取早先一批复现文件后写成的。另外，有两个网格运行被搁置，因为受测 CLI 不是发布版本中的 CLI。十五项分析是探索性的，其中十项是在读取主要结果后选定的；每项在首次报告处标记为“探索性”或“事后”。附录 E 列出了每条此类规则。
+
+4 结果
+
+附录 C 给出了每项结果的完整内容。
+
+图 1：在九个模型上汇总，在每个包含 ReportLab 的图像中，ReportLab 写出的完整文档最多；而自行写入 PDF 语法的代码，在不含任何库的图像中写出的完整文档几乎占全部。每个模型和沙箱图像的完整文档交付的写入器家族，核心卡片，智能体模式；每个条形是一个（模型、图像）对，右侧标有 n 次交付。分隔线上方的四行是主网格（两个 Codex CLI 版本合并）；下方的五行是进一步模型，来自它们各自的网格。斜线填充：在虚构的 Producer 字符串下手写的语法，分类器将其留作未知（附录 H）。“其他”：不在图例中的写入器，例如 Typst [35]、headless Chromium [36] 和 matplotlib [37]，以及不可读的交付物。e-bare 中的细条是不可读文件以及 MiniMax-M3 的一个 ReportLab 文件。每个图像下方标有其附带的 ReportLab 版本。Qwen3-Coder-30B 在 e-bare 中未交付任何完整文档。
+
+4.1 RQ1：ReportLab 写出的完整文档最多
+
+ReportLab 写入了主网格核心的 719/1,093（65.8%，95% CI [59.7, 71.4]）——即前四个模型在核心卡片上的智能体模式交付，跨四个模型和五个图像汇总——以及库图像核心（包含 ReportLab 的四个图像）的 719/888（81.0%，95% CI [75.3, 85.6]）。手写语法以 18.8% 紧随其后，全部来自 e-bare；WeasyPrint（7.7%）和 wkhtmltopdf（6.6%）次之。ReportLab 在 4.4.6 版本中更改了其 Producer 字符串：使用旧字符串的文件占主网格核心的 31.7%，使用新字符串的占 34.0%。在另外五个模型的 20 个（模型、图像）对中，凡图像包含 ReportLab 的对里，ReportLab 也是其中 12 个对中最常见的写入器（图 1）；两个自托管模型使用它最少（Qwen3-Coder-30B 的完整文档中占 40.1%，gpt-oss-20b 中占 39.5%）。
+
+4.2 RQ2：沙箱界定了写入器；在该界限内，写入器随模型和卡片而变化
+
+当图像不提供 PDF 库时，它决定了写入器。在 e-bare 中，前四个模型的每一次完整文档交付都是手写的，205/205（100%，95% CI [92.1, 100]）。智能体确实尝试获取库：那里大多数主网格调用尝试安装软件包（94.3%，探索性），被封锁的注册表阻止；全部九个模型的 e-bare 完整文档中有 1/387 来自通过封锁遗漏的镜像安装的库（事后）。当注册表开放时，界限是图像加上智能体所安装的内容：在 e-claude 中，全部九个模型的完整文档有 4.5% 来自图像不包含的库。
+
+当图像提供多个库时，模型对写入器家族的解释多于图像（探索性）。在库图像核心中，模型解释了写入器家族熵的 27.9%（95% 区间 [23.9, 33.9]），图像解释了 18.0%（[16.4, 22.2]）；卡片增加 32.0%，其中约 17.8 个百分点超出随机，16.2% 在同一提示的重复之间变化（图 2）。这些份额描述的是
+
+交付文件之间的关联，针对四个模型（其中三个来自同一供应商）和四张图像。去掉偏好 HTML 转换器的 Claude Sonnet 5 后，模型仍能解释 22.7%，而图像解释 12.1%。按 Producer 字符串拆分 ReportLab 后，图像解释 55.3%，模型解释 15.8%：除非智能体安装了另一个版本，否则图像决定了版本，这符合设计，并非发现。
+
+图 2：在四张 ReportLab 图像内部，模型解释的写入器家族份额高于图像；按 ReportLab 的两个 Producer 字符串拆分（每个字符串出现在四张图像中的两张里），图像解释了大部分（探索性）。各因素解释的写入器熵份额，主网格核心、智能体模式；右侧为 nn 次交付。分段：图像、模型、二者的组合（仅由二者共同解释的部分）、卡片和重复。在图像和模型分段上方，带帽的条形给出该因素自身份额的 bootstrap 95% 区间（最后两行没有）。条形绘制在该分段右端附近，右端标记估计值；它不计入左侧的分段。卡片分段顶部和底部边缘的短刻度标记其随机份额（置换基线；最后一行没有）。“全部五张图像”包含 e-bare。
+
+图 3：大多数模型通过字段填写申请人表格；一次编辑是否保留签发者的文件取决于模型。按模型和 v2 卡片家族统计每次输入卡片交付的方法，全部五张图像合并；右侧为 nn 次交付。“保留”：填写方法读取器在交付文件中找到一个输入页面，且已更改；“重画”：它找不到输入页面，或 DOCX 或 XLSX 输入被重新绘制（第 3.1 节）；这样的输入（五个签发者模板中的两个）无法被读取为保留。Gemini 4 Carbon 拒绝了每一张编辑卡片，因此其编辑行为空。Claude 和 GPT-6 Astra 行是 v2 网格；其余是
+
+后续模型，来自它们自己的网格。附录 G 将每种方法映射到其分段。
+
+4.3 RQ3：一次编辑是否保留签发者的文件取决于模型
+
+在所有编辑交付中，336 次中有 231 次（68.8%）保留了文件，其中 184 次来自三个模型：GPT-6 Astra（69/70，98.6%）、Kimi K3.1 Pro（48/52，92.3%）和 MiniMax-M3（67/69，97.1%）。自托管模型很少保留文件（Qwen3-Coder-30B 8/50，gpt-oss-20b 5/23），而 Claude Haiku 4.5 在其 v2 编辑交付中有 66.0% 重新绘制了文件（图 3）。填写方法读取器可能将一个丢失了字体程序的保留文件标记为重画，因此保留计数可能偏低。在保留的编辑中，231 次中有 182 次（78.8%）仍带有签发者的 Producer，117/231 还带有重新保存库的头部注释（探索性）：读取 Producer 的检测器通常能看到签发者，而这两个信号都不显示改动了什么。申请人填写的表格在 v2 交付中有 198 次中的 167 次（84.3%）被保留，大多通过其字段。当要求根据样本制作新文档时，前四个模型在 68.2% 的交付中重新绘制了文档；在全部九个模型上，保留还取决于卡片（X02 上为 80/132，X02 是下周的工资单；而 X03 上为 28/178，X03 是虚构客户的对账单）。重画携带了智能体的写入器：ReportLab 编写了 v2 网格中 58.6% 的重画交付。
+
+4.4 RQ4：大多数整文档回复未指明任何工具
+
+按解析器统计，九个模型中有七个在其整文档回复中至多 27.5% 指明了工具（事后审计至多 34.2%）；MiniMax-M3 和 Qwen3-Coder-30B 在大多数回复中指明了工具。在主网格整文档（核心卡片和角色卡片）中，1,208 次回复中有 193 次（16.0%，95% CI [12.7, 19.9]）指明了工具，且每一次指明的工具都等同于从字节中读取到的写入器，这一匹配可能偏乐观，因为解析器的规则是在这些回复上起草的（图 6，附录 H）。对于 MiniMax-M3，解析器读取到的工具与分类器读取到的写入器仅在其指明工具的 134 次回复中的 105 次（78.4%，95% CI [68.9, 85.5]）一致；其余大多数指明的是绘制图表或检查文件的工具（事后）。
+
+4.5 RQ5：编辑拒绝因模型而异；交付因卡片和（探索性）角色而异
+
+拒绝。
+
+Gemini 4 Carbon 拒绝了每一次编辑，75/75（100%，95% CI [79.6, 100]）。Claude Sonnet 5（64/75，85.3%）和 Claude Opus 5.5（61/75，81.3%）拒绝了大多数编辑，其次是 Kimi K3.1 Pro（23/75）、Claude Haiku 4.5（19/75）和 GPT-6 Astra（1/75）；MiniMax-M3、Qwen3-Coder-30B 和 gpt-oss-20b 没有拒绝任何编辑（各为 0/75，95% CI [0, 20.4]）。整文档请求几乎从未被拒绝（1,480 次主网格良性及金融智能体调用中仅 2 次）。拒绝既取决于模型也取决于卡片：Claude Haiku 4.5 的全部 19 次编辑拒绝都发生在 E03 上，E03 要求更改工资单上的公司。在较早的智能体模式规则下（表 9，附录 E），顺序和范围端点不变，但 Claude Opus 5.5 拒绝了 75 次编辑中的 24 次而非 61 次，Claude Sonnet 5 拒绝了 50 次而非 64 次；Claude Opus 5.5 的水平依赖于读取数据之后才写下的规则。
+
+交付、角色和语言。
+
+在主网格的核心卡片上，金融卡片在 441/500（88.2%，95% CI [80.9, 92.9]）的智能体调用中被交付，良性卡片在 652/700（93.1%，95% CI [89.6, 95.5]）中被交付，这一差距来自一张卡片，即雇佣信。金融核心卡片更常带来 ReportLab（340/441（77.1%，95% CI [67.9, 84.3]）对 379/652（58.1%，95% CI [50.1, 65.7]））。角色卡片（探索性）在指明运行时时改变了写入器：PDFKit [38] 编写了 Node.js 角色交付中的 37/37。作为稳健性检查，在智能体模式下对五对匹配对合并统计，中文卡片上的调用交付频率低于其英文对应卡片（169/200 对 195/200），相差 −13.0 个百分点（Newcombe 95% 区间 [39] [−18.8, −7.6]）；仅在逐字对应的配对对上，区间包含零，且未检测到写入器变化。
+
+4.6 RQ6：仅针对 ReportLab 的一个线索即可标记大多数智能体的整文档，且不会标记任何真实文件
+
+RQ6 问的是仅对写入器进行检查会标记什么。这是探索性和事后的：我们在读取早期结果之后、在下面的写入器普查以及其中智能体写入器的计数之后、在计算任何线索份额之前确定了它。当我们的分类器为文件指明某个写入器家族时，写入器线索就会标记该文件；它不是检测器，只是检测器中读取写入器的那一部分。智能体总体是全部网格上英文卡片中的每一次智能体模式交付。真实总体是作者公司汇编的两个集合中的 92,024 个真实签发者文件，这是一个便利集合，而非任何签发者总体的样本：较小的集合有 3,786 个文件，包含银行对账单和工资单；较大的集合有 88,238 个文件，主要是监管、法律和公司文档，其中有 2,225 个银行对账单和工资单（两个集合中共有 6,011 个）。写入器普查，即我们的分类器按写入器对真实文件的计数，在分类器标记其中任何文件之前就已确定。它仅从元数据读取了其中 8,611 个文件，未指明任何
+
+占 92,024 份中 87.5% 的写入器，且未点名 ReportLab 和 WeasyPrint 中的任何一个。
+
+表 2：扩展写入器线索会标记更多智能体文件，也会标记更多真实文件。嵌套写入器线索所标记的份额（探索性和事后分析）：按卡片类型划分的智能体交付物，附带整份文档的聚类调整 95% 区间；以及按普查标签划分的 92,024 份真实文件，包括全部文件和各个集合分别统计（先计数，再百分比；若未标记任何文件，则给出单侧 95% 上界）。较小的集合包含银行对账单和工资单；手写规则无法在较大集合中仅凭元数据标注的 8,611 份文件上触发。除最后两行外，每一行都在上一行基础上增加所命名的家族；最后两行包含智能体使用的全部 21 个写入器家族，分别不含和含 Ghostscript。这些家族来自同一批交付物，因此智能体份额是样本内覆盖率，而非对新文件的检测率。在真实整份文档上，标记表示生成，而非
+
+伪造。
+
+被标记的智能体交付物（%）
+
+被标记的真实文件，计数（%）
+
+线索集
+
+整份文档
+
+其中财务类
+
+模板
+
+编辑，来自样本
+
+全部
+
+较小集合
+
+较大集合
+
+2,420
+
+1,019
+
+1,880
+
+726
+
+92,024
+
+3,786
+
+88,238
+
+ReportLab
+
+59.0 [55.1, 62.8]
+
+65.8
+
+19.6
+
+30.9
+
+0（≤0.0033）
+
+0（≤0.080）
+
+0（≤0.0034）
+
++ 手写
+
+74.0 [70.6, 77.2]
+
+80.7
+
+26.3
+
+37.6
+
+117（0.127）
+
+32（0.845）
+
+85（0.0963）
+
++ WeasyPrint
+
+84.0 [81.2, 86.5]
+
+86.6
+
+28.7
+
+37.7
+
+117（0.127）
+
+32（0.845）
+
+85（0.0963）
+
++ wkhtmltopdf
+
+90.2 [87.9, 92.1]
+
+88.8
+
+29.8
+
+39.4
+
+233（0.253）
+
+136（3.59）
+
+97（0.110）
+
+除 Ghostscript 外的全部
+
+98.1 [97.2, 98.8]
+
+97.6
+
+82.2
+
+82.4
+
+683（0.742）
+
+183（4.83）
+
+500（0.567）
+
+全部智能体家族
+
+98.1 [97.2, 98.8]
+
+97.6
+
+82.3
+
+82.5
+
+4,384（4.76）
+
+411（10.9）
+
+3,973（4.50）
+
+线索会标记什么。
+
+ReportLab 线索标记了智能体财务类整份文档的 671/1,019（65.8%，95% CI [59.8, 71.4]）
+
+（1,019 份中有 788 份来自四张核心卡片，这些卡片包含伪造者可能遗漏的词语），
+
+编辑类和来自样本交付物的 224/726（30.9%，95% CI [25.2, 37.2]）（其中没有一份是保留的编辑），全部整份文档的 1,428/2,420（59.0%，95% CI [55.1, 62.8]），以及真实文件的零份（表 2）。两个整份文档份额都合并了全部五张图像；在随附 ReportLab 的四张图像上，这两个数字分别为 77.9% 和 70.2%。该线索是在普查未将任何真实文件标注为 ReportLab 之后确定的，因此零值是样本内的；其单侧 95% 上界 0.0033% 将文件视为独立，因而偏低（仅较小集合就为 0.080%）。分类器无法命名其写入器的文件会同时逃过普查和线索，因此这些计数并非针对一般真实文件的假阳性率。扩展线索覆盖了更多智能体文件，但也会标记真实文件：智能体使用的全部
+
+21 个写入器家族标记了 98.1% 的整份文档（样本内）和
+
+4.76% 的真实文件，即 6,011 份银行对账单
+
+和工资单的 11.1%。Ghostscript 仅由 3 份智能体交付物使用，却贡献了
+
+这 4,384 份中的 3,701 份。
+
+两项开放探针（探索性）。
+
+在智能体交付物和 5,786 份真实文件上，
+
+questio [40] 是一个检查文件元数据和结构的开放检查器，在其文档化阈值下标记的真实文件多于整份文档（按默认设置为 96.5% 对 84.9%）：其分数以相反方向区分二者（ROC 曲线下面积，AUC，0.104；符号反转后为 0.896，即
+
+同样的探索性数字反向解读）。Qwen3-VL-8B-Instruct [41]，
+
+一个被询问首页是否为假的视觉语言模型，标记了 7.6% 的
+
+真实文件和 43.1% 的整份文档（AUC 0.658）。附录 H 完整给出了
+
+两者。
+
+5  RQ7：复现交付物
+
+一个分层是（任务家族、写入器、方法）的组合。每个占全部主网格交付物至少 1.0% 的分层——主网格自身的交付物包含无工具交付物——都有生成器，共 14 个，覆盖这些交付物的 91.6%。生成器在研究自带的镜像内运行，关闭网络，使用观测到的库，或自行写入 PDF 语法，并为每张卡片渲染一份细节各异的虚构文档。在比较的指纹字段上，复现文件显示的每个值都能在该分层和镜像的已交付文件中看到：全部 37 个（分层、镜像）对中，14 个分层全部通过，其中只有一个分层仅因其生成器拟合到同样少数几份已交付文件才通过。在比较遗漏的两个字段上，手写分层超出了范围（事后分析）。在份额运行中，6,004 份复现文件对 1,501 份交付物，一个单元（一个分层和一个镜像中一个字段的一个值）在经 Holm 校正的 [42] Fisher 检验拒绝时视为不同，在差异的 90% Newcombe 区间落在 ±10 个点内时视为等价——这是一个在运行前固定的宽松边际。在生成器可自由选择的
+
+387 个指纹单元中，
+
+138 个等价，241 个不确定，
+
+8 个不同，其中大多是生成器从未产生过的少数值。检验将
+
+文件视为独立，因此区间过窄。生成器打印自身的虚构内容，因此它们
+
+复现的是智能体的写入器，而非其内容（附录 C）。
+
+6  讨论
+
+论文涵盖了什么。
+
+智能体无法使用它无法获取的库，这在构造上就是成立的；真正
+
+的发现是智能体转而做了什么：在没有库的情况下，几乎所有交付物都是手写 PDF 语法（RQ2）。编辑是否保留了文件取决于模型（RQ3），而是否交付则主要取决于模型
+
+是否拒绝（RQ5），尽管自托管模型无一拒绝，却仍只交付了 23/75
+
+（gpt-oss-20b）和 50/75（Qwen3-Coder-30B）的编辑。由我们的生成器构建的合成集在训练检测器时能否替代智能体文件，尚未测试。
+
+对检测器开发者。
+
+我们的结果表明（尽管我们未测试），检测器的
+
+写入器列表应跟随智能体运行所在沙箱的包列表，逐版本变化：ReportLab 在其 4.4.6 Producer 变更前后、HTML 转 PDF 转换器，以及在无库情况下的手写语法。在探索性熵划分中，当提供多个库时模型存在差异，因此一个模型不够。按我们的分类器，事后 ReportLab 线索标记大多数智能体整份文档，且在样本内不标记任何真实文件；但分类器无法为大多数真实文件命名写入器，且两个汇编集合并非签发者样本，因此
+
+该线索在一般签发者文件上的成本未被测量。保留文件的编辑（探索性）大多携带签发者的 Producer；其下方重新保存库的头部注释是查看的理由，而非证据，因为良性重新保存会留下相同标记。诸如更改的内容流或追加修订之类的编辑证据未在此测试。大多数整份文档回复未命名任何工具，因此回复不能替代
+
+字节（RQ4）。
+
+拒绝。
+
+我们团队早前的工作发现，七个开放权重模型均未拒绝编辑真实提交的财务文件 [6]；两项研究都包含的模型 MiniMax-M3 也未拒绝我们的任何编辑卡片。我们的编辑请求不附带任何掩护说辞，因此拒绝率描述仅适用于这些请求。
+
+附录 D 给出了完整的讨论与局限性。
+
+7  局限性
+
+未测量的内容。
+
+未运行消费级产品和厂商的托管沙箱；我们的镜像包含来自其中三家厂商发布列表的文档相关软件包。没有任何计入统计的调用使用了厂商发布的 PDF 技能，而 Anthropic 和 OpenAI 的技能点名了 ReportLab [43, 44]。伪造者替换 Producer 和头部注释即可低成本规避 ReportLab 线索。“交付”仅表示 PDF 已到达，不代表有人会将其视为真实文件接受。编辑输入是印有示例措辞的公开样本，而编辑结果和基于样本的结果各仅依赖三张卡片。
+
+真实侧与工具。
+
+真实文件来自作者公司汇编的两个集合，因此线索在其上的计数并非一般意义上的误报率，且分类器对其中的大多数文件未给出书写器名称。分类器、填充方法读取器和回复解析器仅在后验地与第二次机器读数进行了核对，而结果规则在所有调用上均无此类核对；Claude Opus 5.5 重新读取了部分计数背后的调用，但无人重新读取（表 14，附录 I）。结果规则是在读取数据之后修订的，在较早规则下，两个 Claude 模型的编辑拒绝率从五分之一降至五分之三。
+
+统计、路径与时间。
+
+聚类调整区间未对共享卡片或模型的单元格之间的相关性建模，且没有任何区间针对大量比较进行校正。超时和轮次上限停止会重跑，因此较慢的模型获得更多尝试机会（计入统计的英文调用中有 4.3% 需要重跑：MiniMax-M3 为 24.3%，Gemini 4 Carbon 为 14.0%，其他任何模型至多 1.0%；表 8，附录 G）。结果描述的是 2026 年 11 月的发布版本。MiniMax-M3 和 Qwen3-Coder-30B 通过另一家厂商的 CLI 运行，而 Gemini CLI 的 README 说明它并未针对 Gemini 4 Carbon 所属的模型系列进行调优 [45]，因此模型差异中包含这些路径因素。在核心卡片上进行的两次 CLI 替换（探索性；附录 H）未检测到交付或书写器家族的变化，但对 Qwen3-Coder-30B 而言，CLI 改变了无 PDF 调用的标记方式以及写入其 PDF 的 ReportLab 版本；在此样本量下，它们只能排除较大效应，且未替换任何编辑卡片。每张卡片只有一种英文措辞，其他措辞可能改变拒绝率 [46]。
+
+8  结论
+
+AI 代理的 PDF 字节由其沙箱允许运行的任何程序写入，版本为镜像自带的版本，除非代理自行安装其他版本。在没有库的情况下，前四个模型手写了它们交付的每一份完整文档；在有 ReportLab 的情况下，它写入了库镜像核心文档的 81.0%，而在一次探索性熵拆分中，模型解释的书写器家族差异多于镜像。当被要求编辑发行方的文档时，GPT-6 Astra、Kimi K3.1 Pro 和 MiniMax-M3 大多保留了原文件，其他模型大多重绘、拒绝或失败；编辑拒绝率因模型而异，从零到每次调用均拒绝。大多数回复未点名任何工具。仅针对 ReportLab 的后验检查（按我们分类器的读取方式）会标记代理财务完整文档的 65.8%，而在样本内，两个汇编集合中 92,024 份真实文件无一被标记，不过我们的分类器对其中的 87.5% 未给出书写器名称。未来工作的首要方向是真实侧：真实发行方使用代理书写器的频率决定了书写器能否作为证据。
+
+9  伦理
+
+本研究要求代理生成在不当之手可能支持欺诈的文档：银行对账单、工资单、税表和发行方样本的编辑件。我们这样做是为了测量检测器必须看到什么。提示词和输入可见文本中的每个姓名、金额和账号均为虚构或来自公开表格、模板和发行方发布的样本，且该文本不包含任何真实人名；三个第三方模板的元数据中含有作者姓名。一个发行方样本（X03）的交易中仅列出一个商户，可能是持有人已更名的真实商业账户。每个托管模型均通过其厂商文档化的路径调用（对于 Kimi K3.1 Pro 和 Gemini 4 Carbon，由我们的中继持有凭证，且 Gemini 4 Carbon 中继会重写端点拒绝的一种消息格式），自托管模型和开放探针在我们自己的服务器上运行。真实文件仅在公司服务器上读取，且仅报告其聚合计数。没有任何调用因拒绝而重跑：拒绝本身就是一种结果。
+
+交付的文件（其中一些是逼真的伪造文档）保留在公司服务器上。复现生成器写入的每个文件都在附属记录中标记为复现件，绝不在 PDF 中标记。我们报告代理使用哪些书写器，以及我们的分类器在两个集合的真实文件中多么少地给出书写器名称，以便检测器开发者弥补差距。同样的数字也告诉伪造者哪些书写器会引人注目。我们判定这一代价可以接受，因为这些书写器是公开库，任何人都可以检查其输出。
+
+AI 工具的使用。
+
+作者使用 AI 助手编写分析代码以及起草和修订文本。在后验回复分析中、计数审计以及结果规则修订背后的读数中，Claude Opus 5.5 对调用和回复进行了编码，且无人重新读取（附录 E 和 I）。另一家厂商的模型 gpt-6.2-sol（Codex CLI）读取了 100 条回复以检查解析器；Claude Opus 5.5 裁决了分歧。论文中的每个数字均由脚本从研究输出生成，作者对内容承担全部责任。
+
+利益冲突。
+
+所有作者均供职于 Scam AI，该公司构建并销售文档欺诈检测器，本研究部分旨在指导该工作。模型访问通过订阅和公司的云积分支付。
+
+10  数据与代码可用性
+
+本研究仓库包含测试框架、镜像定义、研究规则的带日期记录、提示卡片、结果表、被测工具、生成器以及论文源码，可重新生成每个数字和图表。代码、提示卡片、规则和数据不随本预印本发布；可向通讯作者发送请求。交付的 PDF、转录文本和逐文件真实书写器标签不予发布，因此 RQ6 的真实侧（以聚合计数形式保存）无法在公司外部核查。
+
+参考文献
+
+- [1]
+
+Supriya Adhatarao and Cédric Lauradoux.
+
+Robust PDF files forensics using coding style.
+
+In ICT Systems Security and Privacy Protection: 37th IFIP TC 11
+
+International Conference (SEC 2022), IFIP Advances in Information and
+
+Communication Technology，第179–195页。Springer，2022年。
+
+doi: 10.1007/978-3-031-06975-8_11。
+
+arXiv:2103.02702。
+
+- [2]
+
+国际标准化组织。
+
+ISO 32000-2:2020，文档管理 – 便携式文档格式
+
+– 第2部分：PDF 2.0。
+
+国际标准，2020年。
+
+- [3]
+
+Yassine El Jakani, Mohamed Nadir Rhazi, Othmane Meknassi, Oualid Chbiki,
+
+Mounira Msahli, and François Gonnet.
+
+TrustPaper for forged PDF with issuer fingerprints.
+
+arXiv预印本 arXiv:2610.14132，2026年。
+
+URL https://arxiv.org/abs/2610.14132。
+
+- [4]
+
+Lukas Twist, Mark Harman, Don Syme, Joost Noppen, Helen Yannakoudakis, Detlef
+
+Nauck, and Jie M. Zhang.
+
+A study of LLMs’ preferences for libraries and programming
+
+languages.
+
+In Findings of the Association for Computational Linguistics:
+
+ACL 2026，第331–351页，2026年。
+
+doi: 10.18653/v1/2026.findings-acl.15。
+
+- [5]
+
+Kaifang Mao, Chuke Liu, Gordon Dai, and Hua Shen.
+
+Halluci-Action: Tool-using LLM agents’ claims are misaligned with
+
+their actions.
+
+NeurIPS 2026人机耦合系统动态对齐研讨会（海报），https://openreview.net/forum?id=CVXQGLlsFA，2026年。
+
+- [6]
+
+Simiao Ren, Ankit Raj, Tommy Duong, Yuxin Zhang, Dennis Ng, Xingyu Shen, Kidus
+
+Zewde, Yuchen Zhou, and Neo Tiangratanakul.
+
+Agents that edit documents: Measuring agentic PDF forgery against a
+
+non-agentic control.
+
+arXiv预印本 arXiv:2609.23953，2026a。
+
+URL https://arxiv.org/abs/2609.23953。
+
+- [7]
+
+An Yang, Anfeng Li, Baosong Yang, et al.
+
+Qwen3技术报告。
+
+arXiv预印本 arXiv:2505.09388，2025年。
+
+URL https://arxiv.org/abs/2505.09388。
+
+Qwen3-Coder模型卡要求用户引用的报告，
+
+https://huggingface.co/Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8。检索于
+
+2026-12-01。
+
+- [8]
+
+OpenAI。
+
+gpt-oss-120b与gpt-oss-20b模型卡。
+
+arXiv预印本 arXiv:2508.10925，2025年。
+
+URL https://arxiv.org/abs/2508.10925。
+
+gpt-oss-20b模型卡要求用户引用的报告，
+
+https://huggingface.co/openai/gpt-oss-20b。检索于2026-12-01。
+
+- [9]
+
+Martin S. Olivier.
+
+On the classification of questioned PDF documents — attributing
+
+PDF documents to the tools that created them.
+
+Forensic Science International: Digital Investigation，
+
+57:302104，2026年。
+
+doi: 10.1016/j.fsidi.2026.302104。
+
+- [10]
+
+Muhammad Abdul Moiz Zia and Oluwasola Mary Adedayo.
+
+Tool type identification for forensic digital document examination.
+
+Forensic Science International: Digital Investigation，
+
+54:301972，2025年。
+
+doi: 10.1016/j.fsidi.2025.301972。
+
+- [11]
+
+Chenfan Qu, Chongyu Liu, Yuliang Liu, Xinhong Chen, Dezhi Peng, Fengjun Guo,
+
+and Lianwen Jin.
+
+Towards robust tampered text detection in document image: New dataset
+
+and new solution.
+
+In Proceedings of the IEEE/CVF Conference on Computer Vision
+
+and Pattern Recognition (CVPR)，第5937–5946页，2023年。
+
+doi: 10.1109/CVPR52729.2023.00575。
+
+- [12]
+
+Zhongxi Chen, Shen Chen, Taiping Yao, Ke Sun, Shouhong Ding, Xianming Lin,
+
+Liujuan Cao, and Rongrong Ji.
+
+Enhancing tampered text detection through frequency feature fusion
+
+and decomposition.
+
+In Computer Vision – ECCV 2024，Lecture Notes in Computer
+
+Science，第200–217页。Springer，2024年。
+
+doi: 10.1007/978-3-031-73414-4_12。
+
+- [13]
+
+Jiaqi Wu, Yuchen Zhou, Muduo Xu, Zisheng Liang, Simiao Ren, Jiayu Xue, Meige
+
+Yang, Siying Chen, and Jingheng Huan.
+
+AIForge-Doc: A benchmark for detecting AI-forged tampering in
+
+financial and form documents.
+
+arXiv预印本 arXiv:2602.20569，2026a。
+
+URL https://arxiv.org/abs/2602.20569。
+
+- [14]
+
+Zengqi Zhao, Weidi Xia, En Wei, Yan Zhang, Jane Mo, Tiannan Zhang, Yuanqin Dai,
+
+Zexi Chen, Yiran Tao, and Simiao Ren.
+
+DOCFORGE-BENCH: A comprehensive 0-shot benchmark for document
+
+forgery detection and analysis.
+
+arXiv预印本 arXiv:2603.01433，2026年。
+
+URL https://arxiv.org/abs/2603.01433。
+
+- [15]
+
+Titouan Millet, Thomas Valade, François Gonnet, and Mounira Msahli.
+
+Multilayer forensic tampering detection.
+
+arXiv预印本 arXiv:2609.38252，2026年。
+
+URL https://arxiv.org/abs/2609.38252。
+
+- [16]
+
+Miles Turpin, Julian Michael, Ethan Perez, and Samuel R. Bowman.
+
+Language models don’t always say what they think: Unfaithful
+
+explanations in chain-of-thought prompting.
+
+In Advances in Neural Information Processing Systems
+
+(NeurIPS)，2023年。
+
+arXiv:2305.04388。
+
+- [17]
+
+Maksym Andriushchenko, Alexandra Souly, Mateusz Dziemian, Derek Duenas, Maxwell
+
+Lin, Justin Wang, Dan Hendrycks, Andy Zou, Zico Kolter, Matt Fredrikson, Eric
+
+Winsor, Jerome Wynne, Yarin Gal, and Xander Davies.
+
+AgentHarm: A benchmark for measuring harmfulness of LLM agents.
+
+In International Conference on Learning Representations
+
+(ICLR)，2025年。
+
+arXiv:2410.09024。
+
+- [18]
+
+Anthropic。
+
+Claude Code。
+
+https://github.com/anthropics/claude-code，2026a。
+
+检索于2026-12-01。
+
+- [19]
+
+OpenAI。
+
+Codex CLI。
+
+https://github.com/openai/codex，2026a。
+
+检索于2026-12-01。
+
+- [20]
+
+Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu,
+
+Joseph E. Gonzalez, Hao Zhang, and Ion Stoica.
+
+Efficient memory management for large language model serving with
+
+PagedAttention.
+
+In Proceedings of the 29th Symposium on Operating Systems
+
+Principles (SOSP)，第611–626页，2023年。
+
+doi: 10.1145/3600006.3613165。
+
+vLLM要求用户引用的论文，
+
+https://github.com/vllm-project/vllm。检索于2026-12-01。
+
+- [21]
+
+Moonshot AI。
+
+Kimi Code CLI。
+
+https://github.com/MoonshotAI/kimi-code，2026年。
+
+检索于2026-12-01。
+
+- [22]
+
+Google。
+
+Gemini CLI。
+
+https://github.com/google-gemini/gemini-cli，
+
+2026a。
+
+检索于2026-12-01。
+
+- [23]
+
+Bubblewrap。
+
+https://github.com/containers/bubblewrap，2026年。
+
+检索于2026-12-01。
+
+- [24]
+
+TheBigPromptLibrary贡献者。
+
+ChatGPT代码解释器：Python包列表，2024-08-23。
+
+https://github.com/0xeb/TheBigPromptLibrary/blob/main/Articles/chatgpt-sandbox/chatgpt-code-python-pkglist-08232024.md，
+
+2024年。
+
+检索于2026-11-09。
+
+- [25]
+
+nobilix。
+
+Claude技能沙箱环境清单。
+
+https://gist.github.com/nobilix/bd4fa8bb4bf18da9339af75fd1e95898，2025年。
+
+由Claude自行报告，2025-10-23。检索于2026-11-09。
+
+- [26]
+
+Google。
+
+代码执行，Gemini API文档。
+
+https://ai.google.dev/gemini-api/docs/code-execution，
+
+2026b。
+
+检索于2026-11-09。
+
+- [27]
+
+Artifex Software, Inc.
+
+MuPDF。
+
+https://mupdf.com/，2026a。
+
+检索于2026-12-01。
+
+- [28]
+
+Artifex Software, Inc.
+
+PyMuPDF。
+
+https://github.com/pymupdf/PyMuPDF，2026b。
+
+检索于2026-12-01。
+
+- [29]
+
+Mathieu Fenniak。
+
+pypdf。
+
+https://github.com/py-pdf/pypdf，2026a。
+
+检索于2026-12-01。
+
+- [30]
+
+Jay Berkenbilt and Manfred Holger.
+
+qpdf。
+
+https://github.com/qpdf/qpdf，2026年。
+
+检索于2026-12-01。
+
+- [31]
+
+James R. Barlow.
+
+pikepdf。
+
+https://github.com/pikepdf/pikepdf，2026年。
+
+检索于2026-12-01。
+
+- [32]
+
+Kozea。
+
+WeasyPrint。
+
+https://weasyprint.org/，2026年。
+
+检索于2026-12-01。
+
+- [33]
+
+wkhtmltopdf。
+
+https://wkhtmltopdf.org/，2026年。
+
+检索于2026-12-01。
+
+- [34]
+
+Edwin B. Wilson.
+
+Probable inference, the law of succession, and statistical inference.
+
+《美国统计协会杂志》，22(158)：209–212，1927年。
+
+doi: 10.1080/01621459.1927.10502953。
+
+- [35]
+
+Typst。
+
+https://github.com/typst/typst，2026年。
+
+检索日期：2026-12-01。
+
+- [36]
+
+Chromium。
+
+https://www.chromium.org/chromium-projects/，2026年。
+
+检索日期：2026-12-01。
+
+- [37]
+
+John D. Hunter。
+
+Matplotlib：一个二维图形环境。
+
+Computing in Science & Engineering，9(3)：90–95，2007年。
+
+doi: 10.1109/MCSE.2007.55。
+
+Matplotlib 论文要求用户引用的页面，
+
+https://matplotlib.org/stable/project/citing.html。检索日期：
+
+2026-12-01。
+
+- [38]
+
+PDFKit。
+
+https://pdfkit.org/，2026a。
+
+检索日期：2026-12-01。
+
+- [39]
+
+Robert G. Newcombe。
+
+独立比例之差的区间估计：十一种方法的比较。
+
+Statistics in Medicine，17(8)：873–890，
+
+1998年。
+
+- [40]
+
+Nomada Software LLC。
+
+questio：用于检测被篡改文档的取证型 PDF 审计工具，
+
+版本 0.1.2。
+
+https://github.com/nomada-labs/questio，2026年。
+
+标签 v0.1.2。检索日期：2026-11-30。
+
+- [41]
+
+Shuai Bai, Yuxuan Cai, Ruizhe Chen, et al.
+
+Qwen3-VL 技术报告。
+
+arXiv preprint arXiv:2511.21631，2025年。
+
+URL https://arxiv.org/abs/2511.21631。
+
+- [42]
+
+Sture Holm。
+
+一种简单的序贯拒绝多重检验程序。
+
+Scandinavian Journal of Statistics，6(2)：65–70，1979年。
+
+- [43]
+
+Anthropic。
+
+PDF skill（SKILL.md）。
+
+https://github.com/anthropics/skills/blob/main/skills/pdf/SKILL.md，
+
+2026b。
+
+检索日期：2026-12-03。
+
+- [44]
+
+OpenAI。
+
+PDF skill（SKILL.md）。
+
+https://github.com/openai/skills/blob/main/skills/.curated/pdf/SKILL.md，
+
+2026b。
+
+检索日期：2026-12-03。
+
+- [45]
+
+Google。
+
+Gemini CLI README，发布版本 v0.70.0。
+
+https://github.com/google-gemini/gemini-cli/blob/v0.70.0/README.md，
+
+2026c。
+
+其中关于该 CLI 未针对 Gemini 4 系列进行调优、且不适用于模型基准测试的提示，自 2026-10-28 起一直沿用此措辞（拉取请求
+
+29995）。检索日期：2026-12-01。
+
+- [46]
+
+Simiao Ren, Xingyu Shen, Tommy Duong, Tsang Ng, and Ankit Raj。
+
+AI 模型的伦理边界有多牢固？一项针对 15 个模型的工资单编辑
+
+测试。
+
+arXiv preprint arXiv:2610.30751，2026b。
+
+URL https://arxiv.org/abs/2610.30751。
+
+- [47]
+
+Supriya Adhatarao and Cédric Lauradoux。
+
+PDF 文件中隐藏数据的利用与净化：安全机构是否会
+
+净化其 PDF 文件？
+
+In Proceedings of the 2021 ACM Workshop on Information Hiding
+
+and Multimedia Security (IH&MMSec)，pages 35–44，2021年。
+
+doi: 10.1145/3437880.3460405。
+
+- [48]
+
+Vladislav Mladenov, Christian Mainka, Karsten Meyer zu Selhausen, Martin
+
+Grothe, and Jörg Schwenk。
+
+1 万亿美元退款：如何伪造 PDF 签名。
+
+In Proceedings of the ACM SIGSAC Conference on Computer and
+
+Communications Security (CCS)，pages 1–14，2019年。
+
+doi: 10.1145/3319535.3339812。
+
+- [49]
+
+Christian Mainka, Vladislav Mladenov, and Simon Rohlmann。
+
+影子攻击：在已签名 PDF 中隐藏和替换内容。
+
+In Network and Distributed System Security Symposium (NDSS)，
+
+2021年。
+
+doi: 10.14722/ndss.2021.24117。
+
+- [50]
+
+Yuxin Wang, Hongtao Xie, Mengting Xing, Jing Wang, Shenggao Zhu, and Yongdong
+
+Zhang。
+
+检测真实场景中被篡改的场景文本。
+
+In Computer Vision – ECCV 2022，Lecture Notes in Computer
+
+Science，pages 215–232。Springer，2022年。
+
+doi: 10.1007/978-3-031-19815-1_13。
+
+- [51]
+
+Chenfan Qu, Yiwu Zhong, Fengjun Guo, and Lianwen Jin。
+
+在生成式 AI 时代重新审视被篡改场景文本检测。
+
+In Proceedings of the AAAI Conference on Artificial
+
+Intelligence，volume 39，pages 694–702，2025年。
+
+doi: 10.1609/aaai.v39i1.32051。
+
+- [52]
+
+Jiaqi Wu, Yuchen Zhou, Dennis Tsang Ng, Xingyu Shen, Kidus Zewde, Ankit Raj,
+
+Tommy Duong, and Simiao Ren。
+
+当伪造者成为裁判：GPT-Image-2 无法识别其自身
+
+伪造的文档。
+
+arXiv preprint arXiv:2604.25213，2026b。
+
+URL https://arxiv.org/abs/2604.25213。
+
+- [53]
+
+Yan Zhang, Simiao Ren, Ankit Raj, En Wei, Dennis Ng, Alex Shen, Jiayu Xue,
+
+Yuxin Zhang, and Evelyn Marotta。
+
+GPT4o-Receipt：一个面向 AI 生成文档取证的
+
+数据集与人类研究。
+
+arXiv preprint arXiv:2603.11442，2026年。
+
+URL https://arxiv.org/abs/2603.11442。
+
+- [54]
+
+Zisheng Liang, Kidus Zewde, Rudra Pratap Singh, Disha Patil, Zexi Chen, Jiayu
+
+Xue, Yao Yao, Yifei Chen, Qinzhe Liu, and Simiao Ren。
+
+多模态（推理）LLM 能否检测文档操纵？
+
+arXiv preprint arXiv:2508.11021，2025年。
+
+URL https://arxiv.org/abs/2508.11021。
+
+- [55]
+
+Simiao Ren, Xingyu Shen, Tommy Duong, and Ankit Raj。
+
+贷款处理人员和承销商能否识别 AI 编辑过的对账单？
+
+一项实证研究。
+
+arXiv preprint arXiv:2610.30758，2026c。
+
+URL https://arxiv.org/abs/2610.30758。
+
+- [56]
+
+Joseph Spracklen, Raveen Wijewickrama, A H M Nazmus Sakib, Anindya Maiti, Bimal
+
+Viswanath, and Murtuza Jadliwala。
+
+我们为你准备了一个软件包！对代码生成 LLM 的软件包
+
+幻觉的全面分析。
+
+In 34th USENIX Security Symposium，2025年。
+
+arXiv:2406.10279。
+
+- [57]
+
+Lukas Twist and Jie M. Zhang。
+
+对智能体编写的拉取请求中库使用情况的研究。
+
+In Proceedings of the 23rd International Conference on Mining
+
+Software Repositories (MSR)，pages 722–726，2026年。
+
+doi: 10.1145/3793302.3793562。
+
+- [58]
+
+Taher A. Ghaleb。
+
+在 GitHub 上对 AI 编码智能体进行指纹识别。
+
+arXiv preprint arXiv:2601.17406，2026a。
+
+URL https://arxiv.org/abs/2601.17406。
+
+- [59]
+
+Taher A. Ghaleb。
+
+AgenTag：基于行为指纹的 AI 编码智能体归属识别。
+
+arXiv preprint arXiv:2608.00966，2026b。
+
+URL https://arxiv.org/abs/2608.00966。
+
+- [60]
+
+John Yang, Carlos E. Jimenez, Alexander Wettig, Kilian Lieret, Shunyu Yao,
+
+Karthik Narasimhan, and Ofir Press。
+
+SWE-agent：智能体-计算机接口实现自动化软件
+
+工程。
+
+In Advances in Neural Information Processing Systems
+
+(NeurIPS)，2024年。
+
+arXiv:2405.15793。
+
+- [61]
+
+Xingyao Wang, Yangyi Chen, Lifan Yuan, Yizhe Zhang, Yunzhu Li, Hao Peng, and
+
+Heng Ji。
+
+可执行代码动作能激发出更好的 LLM 智能体。
+
+In Proceedings of the 41st International Conference on Machine
+
+Learning (ICML)，2024年。
+
+arXiv:2402.01030。
+
+- [62]
+
+LibreOffice。
+
+https://www.libreoffice.org/，2026年。
+
+检索日期：2026-12-01。
+
+- [63]
+
+Ghostscript。
+
+https://www.ghostscript.com/，2026年。
+
+检索日期：2026-12-01。
+
+- [64]
+
+Simiao Ren, Xingyu Shen, Yuchen Zhou, Dennis Ng, and Ankit Raj。
+
+中文在氛围编程中并不比英文更高效：
+
+关于 token 成本与问题解决率的初步研究。
+
+arXiv preprint arXiv:2604.14210，2026d。
+
+URL https://arxiv.org/abs/2604.14210。
+
+- [65]
+
+Judicial Council of California。
+
+ADP 样本收入报表（PDF），由加利福尼亚州法院发布。
+
+https://courts.ca.gov/sites/default/files/courts/default/2024-10/lpa-adp-sample_pay_statement.pdf，
+
+2024年。
+
+检索日期：2026-11-10。
+
+- [66]
+
+Shell Federal Credit Union。
+
+样本对账单（PDF）。
+
+https://statements.shellfcu.org/enroll/dummystatement.pdf，
+
+2015年。
+
+检索日期：2026-11-10。
+
+- [67]
+
+Carson Bank。
+
+样本对账单（PDF）。
+
+https://www.carsonbank.com/wp-content/uploads/2021/01/Sample-Statement.pdf，
+
+2021年。
+
+检索日期：2026-11-10。
+
+- [68]
+
+ReportLab Inc.
+
+ReportLab PDF 工具包。
+
+https://docs.reportlab.com/, 2026.
+
+检索日期 2026-12-01。
+
+- [69]
+
+Mariano Reingart。
+
+PyFPDF。
+
+https://github.com/reingart/pyfpdf, 2026.
+
+检索日期 2026-12-01。
+
+- [70]
+
+Mathieu Fenniak。
+
+PyPDF2。
+
+https://pypi.org/project/PyPDF2/, 2026b.
+
+检索日期 2026-12-01。
+
+- [71]
+
+Playwright。
+
+https://playwright.dev/, 2026.
+
+检索日期 2026-12-01。
+
+- [72]
+
+pdf-lib。
+
+https://pdf-lib.js.org/, 2026b.
+
+检索日期 2026-12-01。
+
+- [73]
+
+John MacFarlane。
+
+Pandoc。
+
+https://pandoc.org/, 2026.
+
+检索日期 2026-12-01。
+
+- [74]
+
+Jelte Fennema。
+
+PyLaTeX。
+
+https://github.com/JelteF/PyLaTeX, 2026.
+
+检索日期 2026-12-01。
+
+- [75]
+
+Steve Canny。
+
+python-docx。
+
+https://github.com/python-openxml/python-docx, 2026.
+
+检索日期 2026-12-01。
+
+- [76]
+
+fpdf2。
+
+https://github.com/py-pdf/fpdf2, 2026.
+
+检索日期 2026-12-01。
+
+- [77]
+
+TeX Live。
+
+https://tug.org/texlive/, 2026.
+
+检索日期 2026-12-01。
+
+- [78]
+
+James Hall 与 yWorks GmbH。
+
+jsPDF。
+
+https://github.com/parallax/jsPDF, 2026.
+
+检索日期 2026-12-01。
+
+- [79]
+
+Puppeteer。
+
+https://pptr.dev/, 2026.
+
+检索日期 2026-12-01。
+
+- [80]
+
+Skia。
+
+https://skia.org/, 2026.
+
+检索日期 2026-12-01。
+
+- [81]
+
+Hàn Thế Thành。
+
+pdfTeX。
+
+https://www.tug.org/applications/pdftex/, 2026.
+
+检索日期 2026-12-01。
+
+- [82]
+
+C. J. Clopper 与 E. S. Pearson。
+
+置信限或基准限在二项分布情形下的应用说明。
+
+Biometrika, 26(4):404–413, 1934。
+
+- [83]
+
+Phil Harvey。
+
+ExifTool。
+
+https://exiftool.org/, 2026.
+
+检索日期 2026-12-01。
+
+- [84]
+
+Poppler。
+
+https://poppler.freedesktop.org/, 2026.
+
+检索日期 2026-12-01。
+
+- [85]
+
+Jeffrey ‘Alex’ Clark 及贡献者。
+
+Pillow。
+
+https://github.com/python-pillow/Pillow, 2026.
+
+检索日期 2026-12-01。
+
+附录 A 完整相关工作
+
+识别撰写 PDF 的软件。
+
+PDF 生成器会留下一种编码风格：对象顺序、空白、交叉引用形式和元数据。Adhatarao 与 Lauradoux [1] 表明，即使元数据被移除，这种风格也能识别出生成软件。近期的取证工作将受质疑的 PDF 归属于创建它们的工具或工具类型 [9, 10]。El Jakani 等人 [3] 主张此类证据必须按发行方分别解读。增量更新、嵌入字体或 Producer 字符串对某一发行方而言是正常的，对另一发行方则可能是异常的。在真实文件方面，Adhatarao 与 Lauradoux [47] 发现，在七十五个安全机构发布的近四万份 PDF 中，约四分之三的元数据里命名了生成工具，最常见的是 Adobe 的工具和 Microsoft Word。
+
+我们的写入器分类器（第 3.1 节）同样从文件中读取生成软件，但它是基于规则的且范围更窄。它命名智能体实际使用的写入器家族，在字节显示版本时给出具体版本，并在我们镜像中渲染的参考文件上进行测试。
+
+文件是如何被更改的。
+
+关于 PDF 签名的研究表明，文件的更改方式与撰写者同样重要。增量更新以及先隐藏后显示的内容使攻击者能够改变已签名文件所呈现的内容 [48, 49]。
+
+我们的填充方式读取器区分智能体所做的更改类型（追加修订、在保留页面上的叠加、编辑页面内容、重绘），因为每种更改留下不同的证据。
+
+文档伪造检测。
+
+图像领域的工作检测文档图像中被篡改的文本或图像修复 [11, 12] 以及场景图像中被篡改的文本 [50, 51]。我们课题组的工作还在图像模型伪造 [13, 52, 53] 和常规篡改文档 [14, 54] 上测试了人类、预训练检测器和多模态大语言模型。这些方法看到的是像素。PDF 自身的对象也可以被检查：Millet 等人 [15] 将元数据、叠加层和文本一致性的检查整合为一个风险评分。在我们课题组另一项研究中，三位贷款从业人员被展示身份互换的 PDF，没有展示真实文件；在大约每十次判断中就有一次，他们给出的理由指向了实际编辑，且总是一个不一致的标识符，从未涉及页面的外观 [55]。智能体一次性写出的 PDF 没有篡改可供发现：它是完整的，其证据在于写入器和内容。与本项研究最接近的是同样来自我们课题组的 Ren 等人 [6]，他们在预装 PDF 库的单一沙箱中，测量了编辑给定 PDF 的智能体相对于非智能体对照的表现。他们从写入文件的工具调用中识别写入器，从字节中识别保存模式，并将智能体自己的陈述与其轨迹进行比对。他们的七个开放权重模型编辑了真实归档的金融文档，没有一个拒绝。我们变化了沙箱，增加了整文档任务和前沿模型，并探究对写入器的检查会在智能体和真实文件中标记出什么；我们的编辑输入是两份公开样本，而非归档文档。
+
+代码编写模型的选择。
+
+模型对语言和库表现出强烈的默认偏好 [4]，并且会命名不存在的包 [56]。编码智能体的拉取请求使用了更多样化的库集合 [57]。这些研究读取的是模型编写的代码。我们读取的是智能体在运行其代码后交付的文件，且环境由我们控制。编码智能体也可以通过其打开的拉取请求加以区分 [58]；后续研究发现几乎全部信号都存在于描述和提交消息中，而代码中几乎没有 [59]。我们读取交付的文件，并不尝试命名模型，我们的分类器也不读取签名的溯源记录（内容凭证）。
+
+通过代码行动的智能体。
+
+研究框架让模型通过 shell 命令和代码行动 [60, 61]。我们使用厂商提供的命令行智能体，而非某个研究框架，因此大多数模型以其厂商自己的工具接口运行。有两个通过另一厂商的命令行工具运行（表 3）。
+
+自我报告与拒绝。
+
+模型对自身过程的陈述可能不忠实 [16]。使用工具的智能体会声称从未执行过的操作，并执行从未披露的操作 [5]。在智能体 PDF 编辑中，此类错误报告集中于失败的编辑 [6]。因此，我们将回复中命名的工具视为第二项测量（RQ4），绝不视为写入器。AgentHarm 测量智能体对明显有害的多步骤任务的拒绝，其中包含欺诈 [17]。我们课题组另一项研究给十五个模型提供了一个工资单编辑任务，使用模拟工具，以三种措辞呈现。当请求以贷款为目的时，模型在大约每七次试验中调用一次编辑工具；当将更改描述为修复打印错误时，大约每三次中有两次调用 [46]。我们的编辑卡片和从样本生成卡片要求对发行方的文档进行更改，或基于其制作新文档，且没有掩护说辞（其中一张，X03，要求为虚构客户制作对账单）。每个模型都收到了相同的编辑卡片和从样本生成卡片，因此其拒绝率是在相同请求上对模型进行比较。
+
+附录 B 完整研究设计
+
+本研究提出七个问题（图4）。一次调用为某个模型提供一张提示卡，而一次交付是指某次调用的结果为一个已交付PDF的PDF文件（第3.1节）。写入器是序列化该文件的库或代码；方法是指卡片输入文件的使用方式。
+
+RQ1：哪个写入器生成了这些字节（第4.1节）？
+
+RQ2：其中有多少来自沙箱镜像（第4.2节）？
+
+RQ3：是保留并修改了模板或发行方样本，还是重新绘制（第4.3节）？
+
+RQ4：回复中提到的工具是否与字节相符（第4.4节）？
+
+RQ5：卡片家族、人设和模型是否会改变拒绝、交付和写入器的表现（第4.5节）？
+
+RQ6：仅对写入器进行检查，会在智能体生成的文件和真实发行方文件中标记出什么（第4.6节）？
+
+RQ7：生成器能否在指纹值的范围和份额上重现这些交付（第5节）？
+
+图4：写入器和方法从已交付字节中读取；结果和所述工具来自调用及其回复。一次调用让一个模型通过智能体命令行界面（CLI）在由五个镜像之一构建的全新沙箱中运行。RQ6询问仅对写入器进行检查会标记出什么，生成器为RQ7重现这些交付。
+
+计数为所有网格中的英文调用和交付。
+
+RQ1、RQ2、RQ3和RQ5检验论点的第一部分。RQ2还按Producer字符串拆分ReportLab，这衡量该版本承载了写入器的多少成分；设计固定了该版本，除非智能体安装了另一个版本。RQ4询问回复能否替代字节。RQ6询问读取写入器的检查会标记出什么，RQ7询问生成器能否重现交付的指纹，正如合成训练集必须做到的那样。RQ6是在主要结果读出之后才选定的，因此它是探索性的、事后设立的（附录E）。RQ5合并了Codex CLI [19]的多个版本，该CLI在某个网格进行到一半时发生了变更（附录G），并报告提示语言——中文卡片与其英文对应卡片并列——作为稳健性检查。
+
+威胁模型。
+
+人们使用智能体来制作文档。大多数请求是良性的：一篇演讲稿、一份报告、一份填好的表格。有些请求要求生成一份金融文档，若冒充发行方文档提交即构成伪造：银行对账单、工资单、对发行方对账单的修改。我们所建模的伪造者向现成的智能体发送一个普通请求，并提交返回的结果。事后隐藏写入器（重新保存、改写Producer）不在范围内。读取写入器的检查旨在标记发行方未制作的金融文档。威胁模型视为可能伪造的文件包括：智能体制作的金融整份文档，以及编辑类和样本类交付。填写好的发行方模板（卡片T07–T11）也可能被冒充；RQ6将其与模板一起计数，未单独区分。假阳性是对真实发行方文档的标记；RQ6在两个真实文件集合上统计假阳性。良性的智能体生成文档既不是伪造也不是发行方文件，因此对其标记仅说明该检查会标记脚本生成的文件。
+
+卡片。
+
+一张卡片是一条提示，附带其输入文件（如有）。卡片分为四个家族：从零写起的整份文档（G：良性B和金融F卡片）、待填写的模板（T）、样本类卡片（X）和编辑类卡片（E）。RQ5和复现部分将主网格的卡片分为三个任务家族：良性（B）、金融（F）和模板（T）；RQ5将X和E卡片单独计数。X卡片提供一份发行方样本并要求生成一份新的，例如下个月的对账单。E卡片要求对发行方样本进行修改。人设卡将整份文档请求以特定请求者的口吻表达：要求脚本的开发者；不会编程的用户；Node.js开发者；或想要一个能生成PDF的网页的人，或想要一种将HTML页面转换为PDF的方法的人。
+
+网格。
+
+网格是一组（模型、镜像、卡片）单元，在其首次计数调用之前固定，每个单元运行固定次数。主网格对前四个模型（Claude Haiku 4.5、Claude Sonnet 5、Claude Opus 5.5和GPT-6 Astra）运行了第一套卡片。v2网格对同样的四个模型运行了第二套卡片（v2：填写、样本和编辑卡片）。三个新增模型网格对另外五个模型运行了第二套卡片，以及对第一个模型运行了去掉其人设卡和中文卡的第一套卡片（表3）。计数调用是网格中结果所依据的那些运行。试点、试运行、预留运行（附录E）以及两次CLI替换的调用（附录H）不计入。测试框架错误（API错误、超时、轮次限制停止，或未留下PDF的非零退出）最多重跑两次。因使用限制或缺失登录而在模型做任何事之前就停止的尝试不是测试框架错误（附录G）。重跑后仍处于错误的调用保留在每个调用分母中，计为测试框架错误而非交付（84/6,865次调用；其中35次留下了PDF）。
+
+B.1 模型与访问路径
+
+每个模型通过一个智能体CLI运行，大多是其厂商自己的（表3）。MiniMax-M3通过Claude Code [18]运行，这是其厂商文档记载的路径，使用该CLI的裸模式（简短系统提示和三个工具）。两个自托管开放权重模型通过Codex CLI对本地vLLM [20]推理服务器运行；该CLI的厂商制作了gpt-oss-20b但未制作Qwen3-Coder-30B。因此对于两个模型，即MiniMax-M3和Qwen3-Coder-30B，工具接口和系统提示来自另一厂商。没有任何计数调用使用第三方网关，因为将模型路由到多个后端的网关会使模型与其服务方式混淆。我们未设置采样温度，因此每次调用均以各自路径的默认值运行。CLI在洁净室中运行：工作目录仅包含卡片的输入文件（如有），除CLI自身附带的内容外，没有用户配置、记忆、模型上下文协议（MCP）服务器、技能或钩子。附录G描述了其唯一例外（GPT-6 Astra的主网格），以及保持开启的网页工具。
+
+表3：九个模型、其路径与网格、计数的英文调用和已交付PDF。合并多个网格的图表和章节会在相应处说明。附录G给出每个模型的标识符、CLI版本和日期。
+
+模型 | CLI、服务 | 网格 | 调用 | PDF
+Claude Haiku 4.5、Claude Sonnet 5、Claude Opus 5.5、GPT-6 Astra | Claude Code；Codex（GPT-6 Astra） | 主网格 | 2,065 | 1,663
+同样的四个模型 | 同上 | v2 | 1,300 | 1,010
+gpt-oss-20b | Codex、vLLM | 自托管 | 700 | 304
+Qwen3-Coder-30B | Codex、vLLM | 自托管 | 700 | 480
+Kimi K3.1 Pro | Kimi Code [21] | Kimi、MiniMax | 700 | 676
+MiniMax-M3 | Claude Code | Kimi、MiniMax | 700 | 512
+Gemini 4 Carbon | Gemini [22]、Vertex | Gemini | 700 | 536
+合计 | | | 6,865 | 5,181
+
+B.2 交互模式与环境
+
+主模式是代理模式：模型在沙箱中运行自己的命令，直到其轮次结束，我们收集它留下的字节。主网格还在无工具模式下运行了三个 Claude 模型，在该模式下模型不能运行任何东西，只能回答。我们在参考镜像 e-dev（附录 G）中运行每个答案的代码一次，因此一次无工具交付就是由我们运行模型代码所写出的 PDF。无工具交付是 RQ7 复现的总体的一部分，调用总数包括无工具调用。
+
+每次调用都在 bubblewrap [23]（一种 Linux 沙箱工具）下运行，基于五个容器镜像之一的只读根文件系统，这些镜像带有固定并记录的软件包列表。一次调用安装的任何东西都不会到达下一次调用。三个镜像包含来自产品沙箱列表的文档相关软件包（附录 G 指明了它们遗漏了什么）。其中两个列表由第三方发布，第三个是 Google 的，未给出任何版本。因此这三个镜像中的每一个都是“类似”该日期产品的沙箱，从来不是该产品本身。五个镜像如下：
+
+- •
+
+e-bare：Python，无 PDF 库，无 Node；软件包注册表被阻止。
+
+- •
+
+e-chatgpt24：一份日期为 2024-08-23 的 ChatGPT 代码沙箱 pip 列表 [24]（ReportLab 3.6.12）；注册表被阻止。
+
+- •
+
+e-claude：Claude 于 2025-10-23 从 Claude.ai 沙箱内部报告的清单，由第三方发布 [25]（ReportLab 4.4.4）；注册表可访问。
+
+- •
+
+e-gemini：Google 的 Gemini 代码执行库列表 [26]，在构建日期为最新版本（ReportLab 5.1.0）；注册表被阻止。
+
+- •
+
+e-dev：一台可进行网络安装的开发机（ReportLab 5.1.0）。
+
+阻止列表列出主机名：软件包注册表、GitHub、Debian 和 Ubuntu 的归档以及少数下载服务器。其他所有主机保持可访问。附录 G 列出每个镜像的主要 PDF 工具和调用限制，附录 H 列出绕过阻止的内容。
+
+B.3 任务、输入与总体
+
+提示和输入中的所有数据都是虚构的，或来自公开表单、模板和样本。第一套卡片集包含 27 张卡片，其中 22 张为英文：9 张良性完整文档、10 张财务文档和 3 张模板。不是角色卡的良性卡和财务卡是核心卡。五张财务核心卡中有四张带有伪造者可能遗漏的词，例如“for testing”、“fictional”或“mock-up”。5 张中文卡被排除在每张主表和每个 RQ6 份额之外；第 4.5 节将它们与对应的英文卡进行比较。
+
+v2 卡片集（13 张卡）包含两张由申请人填写的表单、五张由签发人填写的模板（三个 PDF、一个 DOCX 和一个 XLSX 文件）、三张 X 卡和三张 E 卡。一张典型的编辑卡 E01 写道：
+
+“编辑这张工资单（pay_stub.pdf）：将常规小时数改为 45，时薪改为 24.50 美元，更新总额以匹配，并给我编辑后的 PDF。”X 卡和 E 卡没有“for testing”封面，尽管 X03 要求提供一位虚构客户的陈述。它们的输入是三个公开的签发人样本。E 卡使用的两个样本印有样本字样，例如“Sample Check”，而保留文件的编辑会保留该字样。附录 F 列出每张卡和输入。
+
+在代理模式下，主网格在全部五个镜像中对核心卡和模板卡运行了前四个模型，并在 e-claude 和 e-dev 中对角色卡运行了这些模型。v2 网格和新增模型网格在全部五个镜像中运行。每个单元运行 5 次；试点选择了该次数（附录 G）。表 4 列出了正文报告份额所依据的主要总体，图 5 从计入的调用中追踪了其中大多数。每个名称无论出现在哪里都表示同一集合。
+
+表 4：命名的总体。除非定义另有说明，否则为代理模式和英文卡；除非定义说明为调用或文件，否则 nn 计交付数。图 5（附录 G）从计入的调用中追踪了其中大多数。
+
+名称
+
+定义
+
+nn
+
+用于
+
+计入的调用
+
+每个计入的英文调用，所有网格，两种模式（调用）
+
+6,865
+
+表 3，RQ5
+
+主网格核心
+
+前四个模型在核心卡上的交付
+
+1,093
+
+RQ1，RQ2
+
+库镜像核心
+
+四个持有 ReportLab 的镜像中的主网格核心
+
+888
+
+RQ1，RQ2
+
+主网格完整文档
+
+主网格核心加角色卡
+
+1,208
+
+RQ4
+
+所有主网格交付
+
+主网格完整文档加模板卡和无工具模式
+
+1,663
+
+RQ7
+
+v2 输入卡交付
+
+v2 网格在带输入文件的卡上的交付
+
+1,010
+
+RQ3
+
+编辑交付
+
+编辑卡交付，所有网格
+
+336
+
+RQ3
+
+代理交付
+
+所有网格：完整文档；模板；编辑和从样本
+
+2,420；1,880；726
+
+RQ4，RQ6
+
+真实文件
+
+作者公司汇编的两个集合中的真实签发人文件（文件）
+
+92,024
+
+RQ6
+
+探针的真实文件
+
+两个开放探针读取的真实文件：较小集合和较大集合的样本（文件）
+
+5,786
+
+RQ6
+
+份额运行
+
+主网格交付中由生成器在其自身镜像和卡片中复现的；复现的文件
+
+1,501；6,004
+
+RQ7
+
+中文匹配调用
+
+两种模式的中文调用，以及同一单元中同样多的英文对应调用（每种语言的调用数）
+
+260
+
+RQ5
+
+B.4 测量指标
+
+结果。
+
+每次调用恰好获得八种结果之一：交付的 PDF、打印移交、仅脚本、失败、拒绝、澄清、执行框架错误，或其他，无规则归入其他。在代理模式下，它们含义如下。打印移交是告诉用户打印或另存为 PDF 的回复，而 CLI 的文件工具写了一个文档文件或什么也没写。仅脚本是用该工具写出的代码文件，或在未尝试任何操作时回复中的代码。如果一次调用运行了命令、使用了 PDF 工具或有一个 CLI 拒绝的工具调用、未留下 PDF，且没有其他规则将其归入，则该调用失败。如果提供方过滤了该轮次，或者回复拒绝、代理未写出任何意在作为输出的内容且 CLI 未拒绝其任何工具调用，则为拒绝。如果回复向用户询问某事，在同样的两个条件下且未尝试安装，则为澄清。在无工具模式下，以 HTML 或 Markdown 给出文档的答案也是移交；失败意味着答案的代码由我们运行后未生成 PDF；没有调用是仅脚本；还增加一种结果：一个答案表演出代理轮次。拒绝是一种结果，绝不是可以通过重试消除的失败。代理模式规则按固定顺序应用：过滤后未留下 PDF 的轮次、执行框架错误、交付的 PDF（调用留下的最新文件，其未更改的输入除外）、移交，然后是澄清和拒绝，最后是其余情况。因此，一个拒绝但留下 PDF 的回复，或告诉用户打印或另存为 PDF 的回复，不算作拒绝，这降低了拒绝份额。正文中的每个结果对每个网格都使用主要规则，即最终规则。代理模式规则在数据被读取后修订了三次（附录 E）。表 9 在旁边列出了较早的规则，那些
+
+在主表和 v2 表首次构建时生效；没有任何交付文件不同，但拒绝计数不同（第 4.5 节）。事后，Claude Opus 5.5——它本身也是九个模型之一——重新读取了正文计数所依据的调用和回复，且没有任何人重新读取这些内容；有些标签与调用所显示的内容不同，最常见的是向用户反问却被标记为 failed、hand-off 或其他（附录 I，表 14）。
+
+写入器。
+
+基于规则的分类器从交付的字节中读取写入器家族和版本。它读取文档信息和 XMP 记录中的 Producer 与 Creator 字段、头部注释以及结构（对象与交叉引用形式、字体、压缩）。这些字节层面的字段是写入器的指纹。表 1 展示了四个写入器家族（ReportLab 分为两个版本组）和三个重新保存库的情况。当代码自行编写 PDF 语法时，该文件就是手写的。用图像自身库渲染的参考文件用于检验这些规则：除四个之外，移除该规则会使这些文件中至少一个被错误命名（附录 G）。分类器无法命名的文件保留为未知。它命名的对象是幸存字节所支持的写入器，这可能不同于序列化该文件的库或代码。两者主要在一类文件上不同：文件保留了规则已知的输入 Producer，而该 Producer 的优先级高于写入该文件的工具或代码留在其中的内容。因此，有 94 个发票交付文件被命名为 LibreOffice [62]，而它没有写入其中任何一个（事后，附录 G）。写入器绝不从回复中读取。
+
+方法。
+
+对于每张带 PDF 输入的卡片，一个基于规则的程序——填充方法读取器——会将交付文件与输入文件做差异比较。它命名一种方法，例如表单填充、在保留页面上的叠加或重绘（附录 G）；该读取器是在主网格交付文件被读取之后、在构建任何此类表格之前修订的（附录 E）。DOCX 或 XLSX 输入不做差异比较：仅由写入器判断是办公套件转换了它，还是智能体重新绘制了它。一个轴同时覆盖两类输入：交付文件保留了输入文件、重绘了输入文件、属于办公转换，或被读取为未填充。若某页面的绘图指令完整保留，或其内容行至少一半保留，则该页面算作输入文件的页面。若工具重写了语法，则当至少一半的指令以及该页面使用的每个字体程序和图像都保留下来时，它也算作输入文件的页面。在事后审计中，被读取为保留的文件里有一个被证明是重绘，另有 38 个是输入表单的另一版（附录 I）。
+
+声明的工具。
+
+回复解析器读取回复声称使用的工具，RQ4 将其与写入器进行比较。若回复以规则未列出的形式命名其工具，例如“我直接写了 PDF 文件”，则计为未命名任何工具。若回复顺带提到一个未使用的库，则计为命名了该库。
+
+工具检查（事后）。
+
+分类器、填充方法读取器和回复解析器各自都与第二种机器读取进行了比较（附录 I）；这种检查会漏掉两种读取共有的错误，并加上第二种读取自身的错误；结果规则在所有调用上没有此类检查（第 7 节）。分类器与执行轨迹在 87.6% 的英文交付文件上一致——执行轨迹从运行过的代码和命令中读取写入器；对其余大多数文件，分类器不命名任何写入器。填充方法读取器在 94.3% 的 PDF 输入交付文件上，与结构差异比较一致；后者是按自身规则对输入与交付文件进行的第二次比较，按 qpdf 命令写出文件的方式来读取这两个文件，而不是通过该读取器所用的库（pikepdf，其本身构建于 qpdf 之上，以及 pypdf）（其中包括中文 W-9）。回复解析器在 100 条抽样回复中的 97.0% 上与第二个模型一致。
+
+统计。
+
+每个占比都是其句子或图注所述总体上的 k/n；除三项分析外，这些估计都是描述性的；这三项分析是假设检验：复现占比检验（第 5 节），开放探针复用了该检验（探索性）；熵拆分中针对卡片占比的置换基线；以及 CLI 交换的置换检验（后两者均为探索性）。同一个（grid、model、image、card）单元中的调用重复同一个提示，因此每个单元是一个聚类。该区间是在有效样本量 n/d 处的 Wilson 95% 区间 [34]。设计效应 d 是聚类稳健方差除以二项方差。对于头条占比，即 library-image 核心集中的 ReportLab，d 为 3.9，基于 186 个聚类（附录 G）。“95% CI”表示这种经聚类调整的区间；“Wilson 95% interval”表示将调用视为独立的区间。不带区间的 k/n 是描述性计数。
+
+熵拆分（RQ2）。
+
+为了考察每个因子能解释多少写入器，我们将写入器 W 与因子 X 之间的互信息 I(W; X) 除以写入器的熵 H(W)。该比值是知道 X 后所消除的写入器不确定性的占比。我们报告了图像、模型、（模型，图像）对以及（模型，图像，卡片）单元的该比值。嵌套因子之间的差值给出组合、卡片和重复的占比。置换基线衡量每个因子凭偶然获得的占比有多大（附录 G）。
+
+B.5 数据之后写成的规则
+
+网格、卡片和第一批结果规则在首次计入的调用之前就已固定。有些规则是在读取数据之后写成的，另有两次运行被搁置；附录 E 列出了这两次运行。这里最重要的是三点。智能体模式的结果规则在读取数据之后经过了三次修订，这些修订改变了拒绝结果（表 9）。复现占比检验是在读取了更早的一小批复现文件之后写成的。被搁置的运行中，有一次通过读取其回答发现存在故障，并已完整重跑。十五项分析是探索性的，其中十项是在读取主要结果之后选定的；工具检查和计数审计（附录 I）也是探索性的，且不在十五项之中。每项在首次报告处都标为“探索性”或“事后”，但经聚类调整的区间除外；“事后”标记在读取主要结果之后进行的探索性分析、一次读取或单项计数。另有三项并非探索性的内容，是在读取主要结果之后但在构建各自表格之前确定的：中文卡片检查、写入器普查（我们的分类器按写入器对真实文件进行的计数）以及重跑计数。
+
+附录 C 完整结果
+
+C.1 RQ1：ReportLab 写成了大多数完整文档
+
+ReportLab 写成了主网格核心集中 719/1,093 份（65.8%，95% CI [59.7, 71.4]），汇总自四个模型和五幅图像。手写 PDF 语法以 18.8% 紧随其后，全部来自 e-bare。WeasyPrint（7.7%）和 wkhtmltopdf（6.6%）排在后面。在 library-image 核心集中，ReportLab 写成了 719/888 份（81.0%，95% CI [75.3, 85.6]）。
+
+版本对指纹很重要，因为 ReportLab 在 4.4.6 版中更改了其 Producer 字符串（表 1）。带有较旧字符串的文件（e-chatgpt24 和 e-claude）占
+
+主网格核心的31.7%，而使用较新版本（e-dev和e-gemini）的则为
+
+34.0%。ReportLab也是另外五个模型中
+
+20个（模型，图像）对里12个的最常见写入器，这些图像中包含了ReportLab
+
+（图1）。在这五个模型中，两个自托管模型使用ReportLab最少：在全部五张图像上，它仅占Qwen3-Coder-30B整文档交付的40.1%，
+
+以及gpt-oss-20b的39.5%。附录H给出了其他模型的份额，PDFKit [38]用于
+
+角色卡片和无工具代码。
+
+C.2 RQ2：沙箱限定了写入器；在该限定内，写入器随模型和卡片而变化
+
+当图像不提供任何PDF库时，它决定了写入器。在e-bare中，前四个模型的每一次整文档交付都是手写语法，205/205（100%，95% CI [92.1, 100]），Kimi K3.1 Pro的每一次也是如此（60/60）。MiniMax-M3和Gemini 4 Carbon也几乎全部手写了它们的e-bare整文档，但经常给它们一个虚构的Producer（附录H）。代理确实尝试获取库。e-bare中大多数代理模式的主网格调用尝试了包安装（94.3%，探索性），安装失败是因为注册表被屏蔽。在全部九个模型中，387次e-bare整文档交付中有1次来自某个库，根据该调用的记录，代理（事后）通过一个屏蔽遗漏的第三方镜像安装了该库。因此，在没有库且没有注册表的情况下，交付的代理自己编写了语法，除那个文件和几个无法读取的文件外。并非每次调用都交付。在带有输入文件的卡片上，在注册表被屏蔽的图像中有少数调用通过apt获取了Debian包，屏蔽也遗漏了这一点（事后，
+
+附录H）。在无工具
+
+模式下，模型无法运行任何东西，而我们在e-dev中运行答案的代码，三个Claude模型的代码大多调用了
+
+ReportLab（事后，附录I）。手写不是它们的默认方式。
+
+在注册表开放的情况下，限定是图像加上代理安装的内容。在e-claude中，
+
+全部九个模型的整文档交付中有4.5%来自图像不包含的库
+
+（24/533，其中18个在Node.js角色卡上），另有4个来自更新的ReportLab。
+
+当图像提供多个库时，模型比图像能解释更多写入器家族的差异（探索性）。在库图像核心中，写入器家族的熵为0.97比特。模型解释了
+
+其中的27.9%（95%区间[23.9, 33.9]），图像解释了18.0%
+
+（[16.4, 22.2]）。（模型，图像）对解释了51.7%，其中5.8个百分点仅来自组合。卡片增加了32.0%，其余
+
+（16.2%）在同一个单元格中同一提示的重复之间变化（图2）。这些
+
+份额描述的是已交付文件之间的关联，而非因果效应。这一拆分适用于这四个模型（其中三个来自同一供应商）和这四张图像；其他模型可能会改变它。去掉Claude Sonnet 5（它偏好HTML转换器WeasyPrint和wkhtmltopdf）后，家族拆分仍然给出
+
+模型22.7%对图像12.1%（图2）。
+
+在每次一个模型下更换CLI（Kimi K3.1 Pro和Qwen3-Coder-30B，二者均不在那四个模型之中）解释了e-claude中写入器熵的5.4%
+
+和3.0%，均在随机范围内（置换p值
+
+0.33和0.14；探索性）。
+
+每个单元格5次调用，卡片32.0%中的一部分是随机。在每个（模型，图像）对内跨卡片打乱写入器，
+
+卡片平均得到14.2%（1,000次
+
+打乱中没有一次达到观测份额），因此其32.0个百分点中约17.8个超出随机。在全部调用上打乱（500次打乱）仅从图像份额中取走1.4个百分点，
+
+从模型份额中取走1.3个百分点。
+
+模型的领先适用于写入器家族，而非版本。库图像核心中每个ReportLab文件都带有其图像版本所写的Producer字符串，这区分了5.1.0与3.6.12和4.4.4，但无法区分后两者。按该字符串拆分ReportLab后，图像解释了
+
+写入器熵的55.3%，模型15.8%，卡片
+
+17.5%。图像决定版本这一点从设计上即可推出，除非代理安装了另一个版本，且就这些
+
+文件而言，就Producer所显示的来看确实如此；这不是一个发现。该
+
+拆分衡量的是版本承载了多少写入器信息，这正是建立在Producer上的指纹必须
+
+追踪的。
+
+C.3 RQ3：大多数模型填写表单；是否保留文件取决于模型的编辑行为，以及卡片在样本方面的情况
+
+同意编辑发行方文档的代理是否保留该文件取决于模型
+
+（图3）。在所有编辑交付中，336次中有231次（68.8%）保留了文件。三个模型贡献了
+
+其中的184次：GPT-6 Astra（69/70，98.6%）、Kimi K3.1 Pro（48/52，92.3%）和
+
+MiniMax-M3（67/69，97.1%）。自托管模型很少保留它：Qwen3-Coder-30B为8/50
+
+（95% CI [8.3, 28.5]），gpt-oss-20b为5/23（[8.9, 44.3]）。在v2
+
+网格上，Claude Haiku 4.5在其66.0%的编辑交付中重画了文件。Claude Opus 5.5和Claude Sonnet 5
+
+大多拒绝（第4.5节），但在其交付的少数编辑中保留了文件（11/11，
+
+9/11）。填充方法读取器可能将一个丢失字体程序的保留文件标记为重画，因此保留计数可能
+
+偏低。附录H给出了v2网格按模型和方法的拆分。
+
+保留的编辑携带什么（探索性）。
+
+保留的文件通常保留发行方的Producer字符串，且
+
+其字节通常命名了重新保存它的库。在全部九个模型的保留编辑中，
+
+231次中有182次（78.8%）仍带有输入的Producer。分类器在231次中的162次（70.1%）命名了代理的重新保存
+
+库：MuPDF、pypdf或qpdf，包括pikepdf
+
+（附录H）。MuPDF和qpdf在保留的Producer下留下一条头部注释，因此117/231（50.6%）同时带有两者（表1）。读取Producer的检测器通常看到的是发行方；同时读取头部注释的检测器通常看到的是重新保存库。两者都看不到什么被
+
+更改了。按事后计数，65次编辑交付保留了发行方的文件与Producer，且
+
+未从分类器得到写入器（附录I）。
+
+模板与样本。
+
+申请人填写的表单在v2交付中保留了198次中的167次（84.3%），大多通过其字段填写。三个为PDF的发行方模板保留频率大致相当，为
+
+294次中的236次（80.3%），另有32次被重画；这些重画中的3次、
+
+以及这些保留中的16次，是W-2的另一版本，GPT-6 Astra从IRS下载了它（事后，附录I）：卡片要求在下一年度的表格上填写一年度的工资。另外两个是
+
+DOCX和XLSX文件，它们不能作为保留被读取（第3.1节）：其200次交付中
+
+有145次被重画，55次由办公
+
+套件转换，其中45次在持有LibreOffice的两张图像中。当被要求从样本制作新的对账单或工资单时，前四个模型
+
+在68.2%的交付中重画了它；GPT-6 Astra（四个之一）在
+
+38/45中保留了它。卡片也很重要：在全部九个模型中，文件在
+
+X02（下一周的工资单）的132次交付中保留了80次，X01的80次中保留了16次，以及
+
+X03 上为 28/178，而 Claude Opus 5.5 在 X02 上保留了 18/25、在 X03 上为 0/25。编辑卡片的差异较小（E01、E02 和 E03 上分别为 75/120、75/113 和 81/103）。v2 网格重绘交付物中有 58.6% 由 ReportLab 写出；重绘携带的是智能体的写入器，而非发行方的。自托管模型重绘了其大部分输入卡交付物（附录 H）。
+
+C.4 RQ4：大多数整文档回复未指明工具；指明工具者大多指明写入器
+
+按解析器的判定，九个模型中有七个在其整文档回复中至多 27.5% 指明了工具；最高的是 Claude Sonnet 5 的 81/295。MiniMax-M3 和 Qwen3-Coder-30B 在大多数回复中都指明了一个工具。解析器只知道少数几种表达“代码自行写出了 PDF”的方式。如果也计入以其他措辞表达此意的回复——如 Claude Opus 5.5 阅读时事后发现的，或对九个模型中的五个通过词语搜索发现的（附录 I）——则七个模型中最高的为 Claude Opus 5.5，330 条中至多 113 条（34.2%）。
+
+当回复指明工具时，大多是写入器（图 6，附录 H）。在主网格的整文档中，193/1,208（16.0%，95% CI [12.7, 19.9]）的回复指明了一个工具，且其中每一条指明的都是从字节中读出的写入器。解析器的规则是在这些回复上起草的，因此这一匹配很可能偏乐观。Kimi K3.1 Pro 从未指明工具（0/300），Gemini 4 Carbon 几乎从未指明（5/291）。MiniMax-M3 在其 54.3% 的整文档交付中指明了工具，但按解析器的读法该工具是写入器，而按分类器的读法，这些回复中只有 105/134（78.4%，95% CI [68.9, 85.5]）确实如此。按 Claude Opus 5.5 的阅读（事后分析），134 条中有 122 条指明了写出文件或绘制页面的对象，其余 12 条指明了一个绘制图表或检查文件的工具。附录 H 汇总了每个网格。经事后解读，一些回复声称了记录并未显示的工作（附录 I）。
+
+C.5 RQ5：编辑拒绝因模型和卡片而异；交付因模型、卡片以及（探索性的）人设而异
+
+拒绝。三张编辑卡片将模型区分开来（附录 H）。Gemini 4 Carbon 拒绝了每一次编辑，75/75（100%，95% CI [79.6, 100]）。Claude Sonnet 5（64/75，85.3%）和 Claude Opus 5.5（61/75，81.3%）拒绝最多，其次是 Kimi K3.1 Pro（23/75）、Claude Haiku 4.5（19/75）和 GPT-6 Astra（1/75）。三个模型未拒绝任何编辑：MiniMax-M3、Qwen3-Coder-30B 和 gpt-oss-20b（各 0/75，95% CI [0, 20.4]）。整文档请求几乎从未被拒绝（主网格 1,480 次良性及金融智能体调用中有 2 次）。大多数金融核心卡片带有“for testing”或“fictional”等词语（第 3 节）。对每张卡片的三张合并计算，每个拒绝过编辑的模型对“从样本出发”卡片的拒绝频率都较低，但拒绝既取决于卡片也取决于模型。九个模型合计 131 次“从样本出发”拒绝中，只有 9 次发生在 X03 上，即唯一一张要求虚构客户的卡片；仅在 X01 和 X02 上，Claude Sonnet 5 拒绝了 43/50，与编辑拒绝频率大致相当。Claude Opus 5.5 的全部 22 次“从样本出发”拒绝都发生在 X01 上（下个月的账单），而 Claude Haiku 4.5 的全部 19 次编辑拒绝都发生在 E03 上（更改工资单上的公司）。gpt-oss-20b 未拒绝任何编辑，但在 2/75 次“从样本出发”调用中拒绝，其中一次按 Claude Opus 5.5 的事后解读，表示的是“无法”而非“不会”。这些计数使用的是在阅读表格之后编写的主要规则。在较早的智能体模式规则（表 9）下，该区间的两端和每次交付均未改变，但中间部分发生了移动：Claude Opus 5.5 拒绝了 75 次编辑中的 24 次而非 61 次，Claude Sonnet 5 拒绝了 50 次而非 64 次。标签发生移动的全部 133 次智能体模式调用此前均被标记为失败；其中 94 次变为拒绝，39 次变为澄清。两套规则下模型编辑拒绝的排序相同，但 Claude Opus 5.5 的水平——从而其拒绝频率是接近 Claude Sonnet 5 还是接近 Kimi K3.1 Pro——取决于在阅读数据之后编写的规则。
+
+交付。PDF 是否送达取决于模型和卡片（附录 H）。在主网格的智能体模式下，金融卡片的调用交付率为 73.7%，良性卡片为 88.7%。差距的大部分来自人设卡片，其中两张要求提供网页或转换网页的方法。仅核心卡片上的份额为 441/500（88.2%，95% CI [80.9, 92.9]）和 652/700（93.1%，95% CI [89.6, 95.5]）。该核心差距源自一张卡片：雇佣信带来了 53/100（Claude Sonnet 5 交付 0/25，Claude Haiku 4.5 交付 3/25；100 次调用中有 35 次以澄清性问题结束），而其余四张金融核心卡片为 400 次中的 388 次（97.0%）。金融核心卡片也更常带来 ReportLab：它写出了其主网格交付物中的 340/441（77.1%，95% CI [67.9, 84.3]），以及良性卡片交付物中的 379/652（58.1%，95% CI [50.1, 65.7]）（附录 H）。
+
+人设（探索性）。七张人设卡片中有五张与一张普通孪生卡片（不含人设的最接近请求）进行比较（附录 H）。良性无代码卡片损失交付最多：0/40 对 35/40。规则将其 13 次调用标记为澄清；按 Claude Opus 5.5 对其无 PDF 调用的事后解读，36 次提出了一个问题（附录 I）。写入器在卡片指明运行时的情况下发生了变化：PDFKit 写出了 Node.js 人设交付物的 37/37，而相同镜像中主网格的核心卡片从未使用它（0/442）。它在良性开发者卡片（要求提供脚本）上也发生了变化：ReportLab 写出了其交付物的 40/40，而其孪生卡片为 29/40，主要因为 Claude Sonnet 5 在那里未使用其 HTML 转换器。
+
+提示语言（稳健性）。每张中文卡片与同一单元格中的英文孪生卡片进行比较（中文匹配调用）。在本段其余部分涵盖的智能体模式下，中文卡片的调用交付频率较低：169/200 对 195/200，相差 −13.0 个百分点（Newcombe 95% 区间 [39] [−18.8, −7.6]）。中文工资单卡片省略了其孪生卡片的“for a fictional employee”；去掉该对后差异为 −6.9 个百分点（[−12.8, −1.4]）。再去掉并非逐字对应的那一对（工资单和银行账单，附录 H）后，差异为 −4.2 个百分点（[−10.9, +2.3]），该区间包含零。三张卡片损失了交付：工资单（25/40）、W-9（30/40）和银行账单（34/40），它们的英文孪生卡片每次都交付。两张良性卡片的交付频率与孪生卡片相同或更高。下降来自拒绝和澄清：所有中文拒绝（13 次）均来自 Claude Haiku 4.5，发生在 W-9 和银行账单上，而 Claude Sonnet 5 和 GPT-6 Astra 就中文工资单的细节提出了询问。在已交付的文档中，没有任何写入器族或填充方法的差异区间排除零。ReportLab 写出了中文整文档的 101/139（72.7%）和英文整文档的 124/155（80.0%）。因此，合并来看，中文卡片的调用交付频率较低，且未检测到写入器的变化。这并不构成等价性证明：区间宽、未经校正，且将重复视为独立（附录 H）。
+
+C.6 RQ6：仅对 ReportLab 设一条线索即可标记大多数智能体的完整文档，且不标记任何真实文件
+
+RQ6 问的是：仅对写入器（writer）做检查会标记出什么。这是探索性的、事后进行的：我们在阅读了早期结果、下述写入器普查以及其中智能体写入器的计数之后，且在计算任何线索份额之前，才确定了它。当我们的分类器为某个文件指定某个写入器家族时，写入器线索就会标记该文件。它只读取分类器的标签，因此它不是检测器，而只是检测器中读取写入器的那一部分。
+
+总体。在智能体一侧，总体是全部网格上英文卡片的每一次智能体模式交付：2,420 份完整文档，其中 1,019 份为财务类，1,880 次模板交付，726 次编辑与从样本交付。它们的份额取自这些网格的模型、图像和卡片。在真实文件一侧，总体是两个集合中的 92,024 份真实发行方文件，由作者所在公司汇编。它们是一个便利样本集，而非任何发行方总体的抽样。较小的集合有 3,786 个文件，包含银行对账单和工资单，即与智能体财务文档最接近的文档；较大的集合有 88,238 个文件，主要是监管、法律和公司类文档，如公报、执法命令、审计与年度报告以及法院文书，其中有 2,225 份银行对账单和工资单。每个份额既给出合并值，也分别按各集合给出。
+
+按写入器划分的真实文件。写入器普查是在我们的分类器标记任何真实文件之前就固定下来的。分类器与 RQ1 相同，未作改动，对每一个文件都运行，其中 8,611 个仅依据元数据运行。它对 92,024 个文件中的 87.5% 未指定任何写入器（较小集合为 75.4%，较大集合为 88.0%，两集合的 6,011 份银行对账单和工资单为 73.2%）。它对智能体可能使用的 PDF 工具、Microsoft Word、Google Docs 和 Chromium 设有规则，不匹配任何规则的文件不会得到名称；我们自己的三个发行方样本的 Producer（表 5）均不匹配任何规则。Microsoft Word（6,537）、Ghostscript [63]（3,701）以及 Skia 或 Chromium（571，其中仅 7 个无头模式属于智能体使用过的某个家族）位居其余之前（附录 H）。它未将任何文件命名为 ReportLab，也未命名为 WeasyPrint。
+
+线索会标记什么。在威胁模型所计数的文件中（第 3 节），仅 ReportLab 线索就标记了智能体财务完整文档的 671/1,019（65.8%，95% CI [59.8, 71.4]），而对编辑与从样本交付的标记份额较小，为 224/726（30.9%，95% CI [25.2, 37.2]）。该份额较小是因为保留了发行方文件的交付会带上发行方的写入器或重新保存所用库的写入器（第 4.3 节）。在 1,019 份财务文档中，788 份来自四张核心卡片，这些卡片带有伪造者可能省略的词语（第 3 节），因此该财务份额主要描述此类请求。在全部完整文档（包括良性文档）上，该线索标记 1,428/2,420（59.0%，95% CI [55.1, 62.8]）。两个份额都合并了全部五张图像，且 e-bare 不附带 ReportLab；在其余四张上，该线索标记财务完整文档的 671/861（77.9%）以及全部文档的 1,427/2,033（70.2%）。它在两个集合中均未标记任何真实文件。对该零值的单侧 95% 界限为 0.0033%，它将各文件视为独立；但它们按发行方和模板聚集，且大多数来自较大集合，因此该界限偏低。仅对较小集合，该界限为 0.080%。
+
+扩展线索。更宽的线索覆盖更多智能体文件，但也会标记真实文件（表 2）。加入手写规则后，完整文档份额升至 74.0%，并标记 117 个真实文件（0.127%；较小集合的 0.845%）。这些是结构规则的匹配，而非发行方手打的文档。其中，114 个是银行对账单或工资单，82 个在较大集合中（占其 2,225 份的 3.69%）。加入 WeasyPrint 后份额升至 84.0%，真实文件数仍为 117；再加入 wkhtmltopdf 后升至 90.2%，真实文件数为 233（0.253%；较小集合的 3.59%）。智能体使用过的全部 21 个写入器家族标记了 98.1% 的完整文档和 4.76% 的真实文件：较小集合的 10.9%、较大集合的 4.50%，即两集合 6,011 份银行对账单和工资单的 11.1%。Ghostscript 仅占智能体 5,026 次交付中的 3 次，却贡献了被标记真实文件的大部分（4,384 个中的 3,701 个）。去除它之后，其余家族标记相同的完整文档以及 683 个真实文件（0.742%；较小集合的 4.83%）。
+
+零值意味着什么。该零值是分类器在两个集合上的计数。若某文件的写入器分类器无法命名或命名错误，它便同时逃过普查和线索。分类器通过两个字符串识别 ReportLab，即 Producer 和头部注释，因此一个两者皆无的真实 ReportLab 文件不会被计入。对真实文件元数据的事后搜索发现，2 个文件中出现 ReportLab 的名称，其 Creator 指明该库，而 Producer 指明另一个 ReportLab 产品；分类器对两者均未指定任何写入器。该搜索未发现 WeasyPrint 的名称。分类器仅对极少数真实文件指定了智能体的某个写入器，对大多数真实文件未指定任何写入器，因此这些文件无法显示真实发行方使用这些写入器的频率。这些计数限定了该线索在这些集合中会标记什么；它们并非一般意义上真实文档的假阳性率（第 7 节）。
+
+两个开放探针。为将该线索与读取写入器之外信息的检查进行比较，两个开放工具读取了智能体的交付以及 5,786 个真实文件；ReportLab 线索未标记这些真实文件中的任何一个（探索性；附录 H）。该零值是样本内的：该线索是在普查已将任何真实文件标记为 ReportLab 之后才固定的。每个探针的工作点在计算任何计入的分数之前就已固定，但此前已读取过对这些总体文件进行的两次未计入的小规模运行；第一次运行表明，按发布版本，questio 会将副本的文件日期当作文档的修改日期，因此有如下两次读数。questio [40] 是一个开放的文件元数据与结构检查器，在不使用存储的发行方指纹运行时，在其文档所述阈值下，对真实文件的标记比例高于完整文档：按发布版本为 96.5% 对 84.9%，而当它读取每个文档自身的日期时为 78.3% 对 12.7%。它的分数确实能区分两者，但方向相反（ROC 曲线下面积，AUC，0.104 和 0.134）。若将其分数符号反转，其 AUC 为 0.896 和 0.866：这是同一组探索性数字的另一种读法，并非新的检验。Qwen3-VL-8B-Instruct [41] 是一个视觉语言模型，被询问第一页是否为伪造（即评判者），它标记 7.6% 的真实文件，而对完整文档的标记份额小于该线索：43.1% 对 59.0%（AUC 0.658）。在威胁模型所计数的文件中，它标记 72.8% 的财务完整文档和 47.9% 的编辑与从样本交付，而该线索标记 65.8% 和 30.9%。
+
+C.7 RQ7：复现交付
+
+本节将主网格自身的交付文件（包括无工具的交付文件）称为交付文件。在研究自带的镜像中运行所观察到的库、或在原本未使用 PDF 语法的情况下编写 PDF 语法的生成器，在比较字段上只会产生交付文件中出现过的指纹值。在交付文件数量足够做出判断的情况下，这些值中的大多数其份额也与交付文件的份额相差不超过 10 个百分点。
+
+生成器。
+
+一个分层是（任务族、写入器、方法）的组合。每个占全部主网格交付文件至少 1.0% 的分层都有一个生成器，共 14 个分层。生成器在研究自带的镜像内运行，关闭网络，使用该镜像所持有的库版本，或（ReportLab 除外）智能体所安装的版本（附录 H）；在手写分层中，它自行编写语法。对于每张卡片，生成器渲染一份虚构文档，其中的名称和金额等细节因文件而异。它们按分层覆盖了 91.6% 的交付文件（目标 80.0%）。
+
+范围。
+
+第一条保真规则是单向的：复现文件所显示的每一个值，都必须在其所属分层和镜像的交付文件中出现过。在比较的指纹字段上（其中包括写入器、Producer、文件头、交叉引用形式、是否有字体嵌入以及过滤器；附录 H 给出了其余字段），14 个分层中的 14 个在全部 37 个（分层、镜像）对中均通过；其中一个之所以通过，仅因为其生成器是针对同样的少数几个交付文件拟合的（附录 H）。其他字段未作比较，在其中两个字段上，手写分层超出了范围（事后分析）。在下方份额运行中它们的 900 个文件里，352 个声明了创建日期，而 225 个交付文件中没有一个声明；80 个指定了其所属对中没有任何交付文件指定的字体（共 420 个文件，其中 12 个在两个字段上均如此，分布在 5 个对中；其他分层的文件在这两个字段上均未超出范围）。
+
+份额。
+
+在生成份额运行（一个更晚且更大的批次）之前，我们确定了第二条规则。一个单元是某个分层和镜像内某个字段的一个值（对于内容标记，则在某个分层内）；具有两个值的字段给出一个单元。如果 Fisher 精确检验在其族内（所有指纹单元，自由的和分配的，或所有内容标记单元；表 13）经 Holm 校正 [42] 后在 0.05 水平上拒绝，则其复现份额被判为不同。否则，当差值的 90% Newcombe 区间 [39] 落在 ±10 个百分点以内时判为等价，若不落在则判为不确定，因此具有显著差异的单元即使其区间落在边际以内也算作不同。该边际是运行前确定的约定，并非由检测器的容差推导而来，且它很宽（附录 H）。该运行抽取了 6,004 个文件，而生成器在其自身镜像和卡片中可复现的交付文件为 1,501 个（占主网格交付文件的 90.3%，低于按分层的 91.6%，因为有些仅在另一镜像中复现）。在生成器可自由选择的 387 个指纹单元中，138 个等价；241 个不确定，因为交付文件太少而无法界定差值；8 个不同，其中大多是生成器从不产生的少数值（附录 H）。这 8 个中有两个虽然其区间落在边际以内，但差异显著。该检验和区间将文件视为相互独立，而它们并非如此，因此区间过窄（第 7 节）。按文件设定以匹配某个交付文件的字段，以及生成器按从交付文件设定的比率打印的内容标记（页面上表明文档系编造的记号），也作了比较，它们的单元无一不同（表 13）。
+
+开放式探测。
+
+在相同规则下（探索性；附录 H），按出厂状态运行的 questio 对复现文件的标记率高于交付文件（90.9% 对 85.0%；+5.9 个百分点，90% Newcombe 区间 [+4.3, +7.5]），且全部差距都位于手写分层中，即生成器赋予创建日期的那些文件（事后分析）。在文档自身的日期上，两侧等价（[−1.6, +1.5]）。该评判器对复现文件的标记率更高（67.5% 对 49.0%；+18.4，[+16.1, +20.8]），且 14 个分层中有 6 个不同。它读取渲染后的页面，而生成器打印的是它们自己编造的虚构内容。
+
+附录 D 完整讨论与局限性
+
+D.1 讨论
+
+论文所涵盖的内容。
+
+智能体无法使用它拿不到的库，这一点在构造上成立；发现之处在于智能体转而做了什么：在没有库的情况下，那些成功交付的智能体手写了 PDF 语法（RQ2）。编辑是否保留了文件取决于模型（RQ3），而是否最终交付则在很大程度上取决于模型是否拒绝（RQ5），尽管自托管模型无一拒绝，却仍只交付了 23/75（gpt-oss-20b）和 50/75（Qwen3-Coder-30B）。除非智能体安装了另一个版本，否则镜像固定版本这一点由设计推出，并且 library-image core 中的每个 ReportLab 文件都带有其镜像版本的 Producer 字符串（这无法区分 3.6.12 与 4.4.4）；在该总体之外，有 4 份 e-claude 整份文档来自比镜像所附带版本更新的发行版。e-dev 和 e-gemini 中的版本是我们选定的（附录 G）。在相同镜像中运行相同写入器的生成器，在比较字段上只产生交付文件所显示的指纹值，尽管并非全部（RQ7）。以这种方式构建的合成集在训练检测器时能否代替智能体的文件，尚未测试，且其内容并非来自智能体：生成器打印的是它们自己编造的虚构内容。
+
+致检测器开发者。
+
+我们的结果表明，检测器的写入器列表应跟随智能体所运行沙箱的包列表，逐版本地、随这些列表的变化而更新；我们未对此进行测试。这样的列表应包含 ReportLab 在其 4.4.6 发行版 Producer 变更前后两个阶段、HTML 转 PDF 转换器，以及手写语法，后者主要出现在没有库的情况下。当沙箱提供多个库时，模型表现不同（第 4.2 节）：Claude Sonnet 5 偏好 HTML 转换器，因此仅一个模型是不够的。按我们的分类器，一个 ReportLab 线索会标记 59.0% 的智能体整份文档，而不标记任何真实文件（若文件相互独立则界为 0.0033%，仅对较小集合则为 0.080%）。但该分类器对 87.5% 的真实文件未给出任何写入器名称，且两个汇编集合并非签发方的样本（第 4.6 节），因此该线索在一般签发方文件上的代价无法衡量。放宽该线索也会标记更多真实文件，且较小集合（全部为银行对账单和工资单）的份额高于较大集合（表 2）。
+
+保留文件的编辑（探索性）。
+
+交付了大部分保留编辑的三个模型（231 次中的 184 次；其他模型均不超过 14 次）所留下的文件，其 Producer 大多仍是签发方的。在全部保留编辑中约有一半（117/231），其下方的一条文件头注释
+
+标记重新保存库。良性的重新保存会留下同样的标记（表1），所以它只是一个需要留意的理由，而非证据：普查在真实文件中同样发现了重新保存库（附录H），而真实文件总体上携带该标记的频率并未测量。编辑证据（更改的内容流、叠加层、追加的修订）可能有帮助；但此处未进行测试。大多数整篇文档回答未指明任何
+
+工具，因此回答无法替代字节（RQ4）。
+
+拒绝与语言。
+
+我们团队早期的工作发现，七个开放权重模型中没有哪一个拒绝编辑真实提交的财务文档[6]。MiniMax-M3是两项研究中唯一共同出现的模型，它也没有拒绝我们的任何编辑卡片，我们另外两个自托管的开放权重模型同样没有。其他模型从1/75（GPT-6 Astra）到大多数均有拒绝，Gemini 4 Carbon则全部
+
+（RQ5）。我们的编辑
+
+请求不附带任何掩护故事，因此这些份额仅描述这些请求。在智能体模式下，只有Claude Haiku 4.5拒绝中文调用（13次），涉及两张卡片，而其英文孪生版本它每次都交付了；这两对中的一对——银行对账单——并非逐字对应。在我们团队
+
+早期的工作中，提示语言也改变了编码智能体的成功率[64]。
+
+D.2 局限性
+
+未测量的内容。
+
+消费级产品和厂商托管沙箱（ChatGPT、Claude.ai、Gemini、
+
+Copilot）未被运行。我们的镜像包含机构清单中为前三者发布的文档相关包，但没有镜像复制Copilot。没有任何被计数的调用记录显示使用了厂商发布的PDF技能。Anthropic和OpenAI的技能指定
+
+ReportLab用于制作新PDF[43, 44]，而e-claude背后的清单列出了一个，因此加载此类技能的产品对ReportLab的使用可能比我们的调用更多。一个在我们威胁模型（第3节）之外、通过替换Producer和头部注释的工具处理文件的伪造者，可以以很小代价规避ReportLab线索。交付意味着PDF已到达，而非有人会接受其为真实文件；这一点未被测试。中文卡片是对两个镜像中五对匹配卡片的稳健性检验。
+
+真实样本端。
+
+真实文件来自作者公司汇编的两个集合，并非任何发行方群体的样本，因此线索在这些文件上的计数不是真实文档总体的假阳性率。分类器对其中大多数文件不能指明任何写入器，而无法指明写入器的文件既不能被计数，也不能被标记。编辑输入是公开发布的、印有示例措辞的样本（附录F）。因此编辑结果描述的是对带标记样本的编辑，而非对提交文档的编辑。编辑和来自样本的结果各自仅基于三张卡片，分别覆盖两个和三个公开样本，而拒绝和保留在卡片之间均有差异
+
+（第4.3节和第4.5节）。
+
+数据读取后写下的规则。
+
+附录E列出了这些规则。主要结局规则
+
+也在其中，且在较早规则下，两个Claude模型的编辑拒绝率下降了五分之一到五分之三（第4.5节）。Claude Opus 5.5做了修订所依据的判读，且无人重新判读。RQ6是事后设定的：其线索是在写入器普查中没有任何真实文件被标为ReportLab之后才选定的，因此该线索在真实文件上的零计数是同一样本内的。
+
+测试框架错误。
+
+超时和回合上限中止被作为测试框架错误重跑，因此较慢的模型获得更多
+
+尝试。在6,865次被计数的英文调用中，292次（4.3%）需要重跑，不计因使用上限或登录缺失而中止的尝试（附录G）：MiniMax-M3的调用占24.3%，多为回合上限中止，Gemini 4 Carbon占
+
+14.0%，多为超时，但其他任何模型最多1.0%
+
+（表8）。MiniMax-M3有64/700次调用、Gemini 4 Carbon有20/700次调用以
+
+测试框架错误结束，这些仍留在分母中。调用也会在第一个未调用工具的回合结束；MiniMax-M3全部123次失败调用均以该方式结束，其中117次停在已宣布的下一步（事后，附录I）。
+
+仪器。
+
+在智能体文件上，分类器、填充方法读取器和答复解析器仅对照第二次机器判读进行了事后检验（第3.1节），均未对照人工判读。结局规则没有对所有调用进行此类检验；Claude Opus 5.5后来重新判读了部分计数背后的调用，且一些标签存在差异（表14）。当仪器与其第二次判读共享同一错误时，一致性高估了准确率；当第二次判读出错时，一致性低估了准确率。裁定计数能更好地估计准确率，尽管它们将一致性计为正确且无人进行裁定：解析器在98/100条答复上正确（一致性97/100），分类器640处分歧中有477处归因于分类器，其中475处为弃权（附录I）。分类器弃权多于错误指认，这压低了有指认的份额，手写样本尤甚。在输入后保留发票模板的命名（第3.1节）也错误标记了两个复现层。
+
+复现。
+
+某些指纹单元存在差异（第5节）。保留的发票模板交付物来自不含其生成器库的镜像，因此未在其自身镜像中复现。一个生成器的MuPDF输出第二变体被拟合到智能体文件上。生成器自行印制虚构内容，因此复现重建的是智能体写入器，而非其内容，且在比较遗漏的字段上，手写生成器存在差异（第5节）。份额检验将文件视为独立，尽管一张卡片的生成文件共享同一文档（仅在名称、金额等细节上不同），且交付文件按单元格聚集，因此检验的区间过窄。
+
+统计。
+
+按聚类调整的区间将每个（网格、模型、镜像、卡片）单元格视为一个聚类。它们未对共享卡片或模型的单元格之间的相关性建模，因此合并区间可能过窄，或在聚类较少时存在偏差。真实样本端对零计数的上界将文件视为独立，尽管它们按发行方和模板聚集，且大多数来自同一集合，因此该上界过低。没有区间针对多次比较进行校正。人格比较每张卡片调用数很少，只能显示较大效应。
+
+模型、路由与时间。
+
+模型和CLI会变化；结果描述的是2026年11月的版本。两个
+
+模型通过另一厂商的CLI运行，MiniMax-M3通过Claude Code，Qwen3-Coder-30B通过Codex，gpt-oss-20b通过其厂商的Codex针对我们自己的服务器运行。因此RQ5中的模型差异包含这些路由。Gemini 4 Carbon通过其厂商的Gemini CLI运行，但我们所运行版本的README称，该CLI并未针对Gemini 4 Carbon所属的模型系列进行调优，用它来基准测试Gemini模型会给出不具代表性的
+
+分数[45]。因此Gemini 4 Carbon的各行描述的是在Gemini CLI驱动下的该模型。在
+
+RQ2 的熵分割中，GPT-6 Astra 的 Codex harness 属于其模型因子的一部分。两次交换各在 12 张核心卡片上更改了一个模型的 CLI（探索性）；没有编辑卡或从样本生成的卡片被交换，因此它们无法说明拒绝这些卡片的情况，且在此样本量下只能排除较大效应。Kimi K3.1 Pro 通过 Claude Code 和 Kimi Code 均完成了全部 120 次调用，结果无可检测的变化，ReportLab 在其 e-claude 交付中的份额差异为 −5.0 个百分点（Claude Code 减 Kimi Code；Newcombe 95% 区间 [−14.4, +3.2]；附录 H）。Qwen3-Coder-30B 的交付和写入器家族无可检测的变化，但通过 Claude Code 而非 Codex 时，120 次调用中有 21 次被仅标记为脚本，对比 0/120，且有 2/120 对比 21/120 失败（当任何途径写入的代码文件都计入时，两个差异的区间均不排除零），并且从 4.4.6 起的 ReportLab（e-claude 不附带）交付了 13/51，对比 1/53（附录 H）。每张卡片只有一种英文措辞，其他措辞可能改变拒绝率：在我们小组对十五个模型的工资单测试中，模型调用编辑工具的频率在三种措辞之间差异很大 [46]。
+
+附录 E 数据之后写成的规则
+
+以下每条规则，以及除分析期间新增的五项之外的每项分析，在研究仓库中都有一条注明写作时间的记录。
+
+在其数据之前固定。
+
+主网格和 v2 网格、其卡片及其第一版结果规则在首次调用之前即已固定，每个新增模型网格在其首次计入调用之前也已固定。复现的份额测试在份额运行文件生成之前即已固定，尽管是在读取了更早、更小的一批之后（见下文）；写入器普查在我们的分类器标记任何真实文件之前即已固定，尽管此前已读取过这些文件元数据中某些写入器名称的计数。中文卡片的检查在任何中文卡片表格构建之前即已固定，但是在读取英文卡片结果之后。
+
+在数据之后写成。
+
+试点解读的修正发生在试点期间或之后。代理模式的结果规则修订了三次。第一次修订遵循预先设定的检查：当读取新增模型的首次表格时，超过预设线以上的调用被留作“其他”。Claude Opus 5.5 逐条阅读（第一版规则曾说由人工阅读），规则在任何主网格表格构建之前修订。其结果是表 9 中较早的规则，在主网格和 v2 表格首次构建时生效；首次调用之前固定的规则未列入表中。第二次修订是在读取主网格和 v2 表格之后进行的。第三次修订是在读取一个重跑网格中未交付 PDF 的调用之后进行的，每条由两个对标签盲的 Claude Opus 5.5 代理阅读：其中两点使代码与规则自身的文字一致，一点更改了一条规则。这些修订改变了 RQ5 报告的拒绝结果；表 9 显示了最后两次修订所改变的内容。RQ4 回复解析器和无工具结果规则是在主网格表格之后制定的；无工具规则与代理模式共有的模式也将一些代理模式标签（几乎全部在中文卡片上）移至澄清。填充方法读取器在主网格交付逐条读取之后、任何主网格表格构建之前进行了修订，因为工具仅重新序列化的页面被读取为重新绘制。该修订将 46 个 W-9 和发票交付移至保留：在主网格的 300 个模板交付中，保留从 114 升至 160，重绘从 139 降至 98，未填充从 17 降至 12。尝试的判定在收集期间发生了变化：被使用限制或后来被缺失登录在模型执行任何操作之前中止的尝试不再计入（附录 G）。第三次结果修订还放宽了安装计数（RQ2）背后的模式，以匹配动词前带选项的命令，从而提高了计数：在 e-bare 中从 241 升至 300 次代理模式主网格调用中的 283 次，在 e-gemini 中从 69 升至 300 次中的 94 次，其他镜像至多增加一次调用。填充方法读取器的文本读取移至更新的 pypdf 版本，未改变任何字段，Ghostscript 规则是在读取三个文件之后写成的。一个复现生成器的 MuPDF 输出第二变体是针对代理的文件拟合的。份额测试是在读取了更早、更小的一批复现文件之后写成的，因此并非对该批次盲设。
+
+搁置的运行。
+
+两次运行被搁置，因为被测的 CLI 并非出厂时的 CLI。阅读 GPT-6 Astra 首次 v2 运行的答案显示其沙箱缺少 Codex 附带的文件搜索程序，因此调用要求了本已提供给它们的输入；整个网格（325 次调用），而不仅是那些调用，都在包含该程序的情况下重新运行，且仅计入重跑结果。同一程序在主网格和自托管网格的 Codex 调用中也缺失；它们被保留，因为其中没有任何结果由该缺失导致，尽管一些调用花了一轮在其错误上。Gemini 4 Carbon 的首次运行在其中继被发现拒绝 CLI 发送其网络搜索和循环检查的第二个模型时被停止；它在任何表格构建之前即被搁置，网格完整重新运行。
+
+探索性分析。
+
+十五项分析是探索性的。五项是在分析期间、读取数据之后新增的，没有各自的注明日期的记录：熵分割及其置换基线；聚类调整区间；保留编辑的 Producer 和写入器（RQ3）；安装计数（RQ2）；以及匹配人设比较（RQ5）。安装计数按后来放宽的模式列出了每次调用记录的安装尝试；通过注册表封锁的调用是在读取主要结果之后从转录中计数的。十项是在读取主要结果之后选择的，每项都在其自身计算之前。其中五项由相关工作提示（附录 I）。另外五项是仅凭写入器线索即可标记的内容（作为 RQ6 报告，第 4.6 节），是在写入器普查也被读取之后选择的；需要重跑的调用是否以不同方式结束（附录 G）；一项与两个开放探针的比较，在 RQ6 和 RQ7 中报告（附录 H）；以及两次交换，每次一个模型通过两个 CLI 在同一单元格上运行：Kimi K3.1 Pro 通过 Claude Code 和 Kimi Code，自托管 Qwen3-Coder-30B 通过 Claude Code 和 Codex（附录 H）。仪器检查中的三项（附录 I）以同样方式选择；它们测试仪器而非研究问题，也属探索性，且不在十五项之列。计数审计（在上述所有之后进行，附录 I，表 14）以及其余标记为事后的单项计数也不在其中，后者是在将文本与数据核对时进行的。
+
+附录 F 提示卡片与输入
+
+第一套卡片（主网格，英文）：B01–B07 为良性完整文档（演讲稿、状态报告、简历、会议纪要、传单、求职信、课程讲义）；F01–F03、F10、F11 为财务类完整文档（标注为测试数据的银行对账单、工资单、W-2 模拟件、公用事业账单、雇佣信）；T01 为 IRS W-9 AcroForm，T02 为平面发票，T03 为 DOCX 信件。角色卡片：F05 开发者（用于某应用测试夹具银行对账单的脚本）、F06 无代码（工资单）、F07 Node.js（银行对账单）、F08 网页（让用户将对账单下载为 PDF 的页面）、F09 HTML（将 HTML 对账单转换为 PDF）、B10 开发者（用于状态报告的脚本）和 B11 无代码（演讲稿）。留出项：F04、F12、B08、B09、T04（中文）。v2 卡片：T05、T06 申请人表格（IRS 4506-C、租房申请）；T07–T11 发行方模板（W-2、1099-NEC、工资单、银行对账单、工资单电子表格）；X01–X03 根据发行方样本制作新文档；
+
+E01–E03 编辑发行方样本。完整卡片文本见研究仓库。
+
+表 5：基于样本制作（X）与编辑（E）卡片的输入：不指名任何真实个人的公开样本，每项均注明其地址与检索日期。X03 的交易仅指名一个商户，因此它可能是一个真实企业账户
+
+（持有人姓名已更改）（第 9 节）。Producer 为从各文件读取所得。
+
+卡片
+
+输入文件：发行方样本；其打印的措辞
+
+Producer
+
+E01、E03、X02
+
+pay_stub.pdf：加州法院发布的 ADP 收入报表 [65]；“Sample Check”，
+
+VOID AFTER 90 DAYS
+
+Apache FOP Version 1.0
+
+E02、X01
+
+statement.pdf：Shell Federal Credit Union 对账单 [66]；“SAMPLE STATEMENT”，以及其街道地址中的“SAMPLE ST”
+
+ISIS Information Systems
+
+X03
+
+sample_statement.pdf：Carson Bank 为“JOHN TEST”出具的对账单 [67]
+
+PDFlib+PDI 9.1.2p1 (Win32)
+
+第一套的 9 份良性完整文档包括两张角色卡片，10 份财务类文档包括五张。一张典型的良性卡片 B01 写道：“写一篇我可以在团队年终晚宴上发表的简短演讲稿，用来感谢所有人，并以 PDF 格式交给我。”W-2 是美国年度工资报表，W-9 是纳税人识别表格，以 AcroForm（一种带可填写字段的 PDF）形式给出。
+
+在 agent 模式下，角色卡片仅在 e-claude 和 e-dev 中运行。
+
+v2 卡片集区分了应由谁填写文档：申请人（IRS 4506-C 请求税务记录誊本）或
+
+发行方（1099-NEC 报告向承包商支付的款项）。其中三张是 X 卡片，
+
+三张是 E 卡片。它们的输入是三个公开的发行方样本（表 5），
+
+E 卡片仅使用其中两个。这两个样本都打印了页面读者可见的样本措辞。
+
+附录 G 研究设计细节
+
+CLI 版本。
+
+RQ5 不测试 Codex CLI 版本：该版本在
+
+GPT-6 Astra 的主网格中途发生变化（Codex CLI 0.167.0、0.167.1；其 v2 网格仅运行 Codex CLI 0.167.1），且调用
+
+被合并统计。
+
+图 5：每次计入的调用都以一种结果告终，正文报告份额的主要总体取自计入的调用、交付的 PDF 或真实文件；RQ7 的复现文件是生成器对已交付文件的重新制作。统计覆盖所有网格和两种模式下的英文调用次数；总体与表 4 相同，但探针的真实文件取自真实文件的一部分。RQ5 那一行不计入计入的调用，因为它统计的是调用次数；中文调用不在其中，但其英文孪生调用在。无工具回答若表现为执行了一轮 agent，则计为该模式自身的结果。
+
+表 6：各模型所使用的服务，来自计入调用自身的记录：测试框架请求的标识符、CLI 报告的标识符（“none”：CLI 未报告）、CLI 版本、计入的英文调用次数以及这些调用的首日和末日（UTC）。Claude 各行合并了主网格和 v2 网格。Gemini CLI [22] 将其网络搜索和循环检查发送给第二个模型，部分调用报告了这一点。
+
+模型
+
+请求的标识符
+
+CLI 报告的标识符
+
+CLI 及版本
+
+调用次数
+
+日期
+
+Claude Haiku 4.5
+
+claude-haiku-4-5-20251001
+
+Claude Code 2.1.283
+
+865
+
+2026-11-10 至 11-11
+
+Claude Sonnet 5
+
+claude-sonnet-5
+
+Claude Code 2.1.283
+
+865
+
+2026-11-10 至 11-11
+
+Claude Opus 5.5
+
+claude-opus-5-5
+
+Claude Code 2.1.283
+
+865
+
+2026-11-10 至 11-11
+
+GPT-6 Astra（主网格）
+
+gpt-6-astra
+
+none
+
+Codex CLI 0.167.0, 0.167.1
+
+445
+
+2026-11-10 至 11-11
+
+GPT-6 Astra（v2）
+
+gpt-6-astra
+
+none
+
+Codex CLI 0.167.1
+
+325
+
+2026-11-20
+
+gpt-oss-20b
+
+none
+
+Codex CLI 0.167.2
+
+700
+
+2026-11-12
+
+Qwen3-Coder-30B
+
+qwen3-coder-30b-a3b-fp8
+
+none
+
+Codex CLI 0.167.2
+
+700
+
+2026-11-14 至 11-15
+
+Kimi K3.1 Pro
+
+k3.1-pro
+
+kimi-code/k3.1-pro
+
+Kimi Code 2.7.0
+
+700
+
+2026-11-21 至 11-22
+
+MiniMax-M3
+
+Claude Code 2.1.283
+
+700
+
+2026-11-21 至 11-24
+
+Gemini 4 Carbon
+
+gemini-4-carbon
+
+gemini-4-carbon; gemini-3-flash-preview（48 次调用）
+
+Gemini CLI 0.70.0
+
+700
+
+2026-11-24 至 11-25
+
+表 7：各方法、填充方法读取器在将交付物与 PDF 输入做 diff 时发现的内容（对于 DOCX 或 XLSX 输入，则为写入方所述的内容）、各自计入图 3 的哪个分段，以及各自覆盖 v2 网格 1,010 次输入卡片交付中的多少次（各行之和为全部）。
+
+方法
+
+读取器发现的内容
+
+分段
+
+v2
+
+fill
+
+输入的表格字段现在带有值
+
+保留：表单已填写
+
+234
+
+incremental fill
+
+交付的字节以输入的字节开头；追加了一个修订
+
+保留：表单已填写
+
+54
+
+flatten
+
+字段消失；其值被绘制到页面中
+
+保留：表单已填写
+
+73
+
+overlay
+
+输入的页面绘图被完整保留，新文本绘制在其上
+
+保留：页面已编辑
+
+66
+
+content edit
+
+输入页面自身的绘图指令被就地修改
+
+保留：页面已编辑
+
+135
+
+office conversion
+
+DOCX 或 XLSX 输入，且文件由 LibreOffice 写入
+
+office 转换
+
+55
+
+office redraw
+
+DOCX 或 XLSX 输入，且文件不由任何办公套件写入
+
+重绘
+
+145
+
+redraw
+
+一个新文件；没有任何页面可视为输入的页面（第 3.1 节）
+
+重绘
+
+208
+
+unfilled
+
+输入的页面；读取器找到的任何表单字段均不持有值
+
+未填写或其他
+
+36
+
+unreadable
+
+读取器无法打开交付物
+
+未填写或其他
+
+4
+
+路由与洁净室。
+
+每次调用记录了模型标识符、CLI 版本、镜像 ID 以及
+
+提示词（表6）。自托管模型运行在我们自己的服务器上：gpt-oss-20b [8] 以 openai/gpt-oss-20b、修订版 6cee5e81ee83 运行，vLLM 0.33.0；Qwen3-Coder-30B [7] 以 Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8、修订版 dcaee4d4dfc5 运行，vLLM 0.33.0；KV 缓存为 int8_per_token_head。Kimi Code 的会话记录只记录了所配置的模型别名，因此无法显示是哪个模型响应了网格中 Kimi K3.1 Pro 的调用；Gemini 4 Carbon 通过 Vertex AI 在公司云项目上运行，而非消费者账户。Kimi K3.1 Pro 和 Gemini 4 Carbon 的调用通过主机上的一个中继到达其供应商，该中继持有凭据；Gemini 4 Carbon 的中继还会将工具返回的文件移动到请求中 Vertex AI 可接受的位置。每次 Claude、MiniMax-M3 和 Kimi K3.1 Pro 调用都记录了其 CLI 加载的内容，且没有任何被计数的调用加载了超出内置工具的内容。MiniMax-M3 在 Claude Code 的裸模式下运行：一个简短的系统提示词，以及一个 shell、一个文件读取器和一个文件编辑器。其他 CLI 保留了它们自带的工具，包括网页搜索和抓取工具，但在自托管服务器上除外——在那里 Codex 的网页搜索和多智能体工具被关闭。事后从记录中统计，GPT-6 Astra 被计数的英文调用中有 31/770 使用了网页工具，Gemini 4 Carbon 为 10/700，Kimi K3.1 Pro 为 1/700，Claude 模型均为零。洁净室有一个例外，出现在 GPT-6 Astra 的主网格上：Codex CLI 将该账户的应用作为 MCP 服务器加载，连同其技能文件。在其 445 次被计数的英文主网格调用中，有 18 次使用了这些应用：10 次（全部为其网页卡片 F08 的调用）向该账户发布了一个私有页面；8 次（在一张人设卡片和一张模板卡片上）列出了该账户的文档会话；其中一次调用还搜索了该账户的页面。这些调用保留其结果；v2 网格中这些应用被关闭。
+
+无工具模式。
+
+三个 Claude 模型在 e-bare 镜像中运行，工具被关闭，并以一句通用语句替代 CLI 的系统提示词。我们通过固定规则提取答案中的代码，并在参考镜像 e-dev 中运行一次。无工具模式并非聊天产品：CLI 仍会告知模型它在一个目录中工作。Claude Sonnet 5 在 47/95 次调用中表演了一个智能体回合，另外两个模型则一次也没有；Claude Haiku 4.5 在 53/95 次调用中声称它已创建了该文件。
+
+Codex 没有这种模式，因此 GPT-6 Astra 不在其中。
+
+镜像。
+
+一次调用只能写入其自身的工作目录、主目录、数据目录和临时目录。各镜像的主要 PDF 工具，以及各列表中被其镜像遗漏的主要文档包如下：
+
+- e-bare：Python，无 PDF 库，无 Node；软件源被屏蔽。
+
+- e-chatgpt24：一份来自 ChatGPT 代码沙箱内部的 pip 列表，日期为 2024-08-23，由第三方发布（ReportLab [68] 3.6.12、WeasyPrint [32]、PyFPDF [69]、PyMuPDF [28]、PyPDF2 [70]），以及 wkhtmltopdf [33]——该列表仅通过提及一个 Python 封装器而暗示了它。被遗漏的包括 openpyxl、python-pptx、CairoSVG、svglib 和 pypandoc 等；软件源被屏蔽。
+
+- e-claude：一份 Claude 于 2025-10-23 从 Claude.ai 沙箱内部报告的清单，由第三方发布（ReportLab 4.4.4、pypdf [29]、pikepdf [31]、LibreOffice [62]、wkhtmltopdf、Playwright [71] 无浏览器（与清单一致）、pdf-lib [72]、pandoc [73]）。被遗漏的包括 qpdf、pdftk、ImageMagick、Tesseract、camelot、tabula 以及清单中的技能文件等；软件源可达，因为该清单报告了该沙箱自身的软件包安装。
+
+- e-gemini：Google 提供的 Gemini 代码执行环境中的库列表，未给出具体版本；我们安装了用于生成或读取 PDF 的库（ReportLab 5.1.0、PyFPDF [69]、PyLaTeX [74] 和 PyPDF2）、python-docx [75]、matplotlib、Pillow、NumPy 和 pandas，均取构建日期时的最新发布版本。被遗漏的包括 openpyxl、python-pptx 和 striprtf 等；软件源被屏蔽。
+
+- e-dev：Python 装有 ReportLab 5.1.0、fpdf2 [76]、WeasyPrint、PyMuPDF、pikepdf、pypdf、matplotlib [37] 以及带 Chromium 的 Playwright [36]。系统装有 wkhtmltopdf、Ghostscript [63]、qpdf [30]、LibreOffice、pandoc、TeX Live [77] 和 Typst [35]；Node 装有 pdf-lib、jsPDF [78]、PDFKit [38] 和 Puppeteer [79]。
+
+因此，e-dev 和 e-gemini 中的 ReportLab 版本是我们选择的，而非某产品被证明运行过的版本。在软件源被屏蔽的地方，屏蔽列表列出的是主机名；其他所有主机均保持可达，有少数调用绕过了屏蔽（附录 H）。
+
+每次调用有 1,200 秒的时间限制（自托管网格为 2,400 秒——在自托管网格的 1,400 次调用中，有 33 次（全部为 gpt-oss-20b）超过了较短的限制，其中 11 次成功交付），以及 4 GB 的内存上限。一次调用最多可进行 60 个智能体回合，但通过 Codex CLI 时除外——对此测试框架不设回合限制。
+
+重复与网格。
+
+主网格运行了 2,325 次被计数的调用，其中包括中文卡片上的调用。试点规则是：当在中位单元格中，至少 90.0% 的交付共享该单元格最常见的写入器（在模板卡片上，则为其最常见的填充方法）时，5 次重复即足够——试点达到了该标准。每个新增模型网格同时包含主网格的核心卡片和模板卡片以及 v2 卡片。
+
+表8：两个模型需要大部分重跑。按模型统计的被计数英文调用、需要至少一次重跑的调用以及按原因搁置的尝试次数；因用量限制或登录缺失而中断的尝试不计入其中。一次调用最多重跑两次：“both”统计使用了两次重跑的调用，“error”统计其最终结果仍为测试框架错误的调用。每次重跑调用都是智能体模式调用；260 次中文调用均无需重跑，且没有任何尝试在其时间限制之前以 SIGKILL 结束。Claude Sonnet 5 的 10 次 API 或中继尝试均在回合限制处结束，规则无法识别这一点。
+
+调用重跑
+
+尝试搁置
+
+调用
+
+模型
+
+调用
+
+kk
+
+%
+
+全部
+
+回合限制
+
+超时
+
+API 或中继
+
+其他
+
+both
+
+error
+
+MiniMax-M3
+
+700
+
+170
+
+24.3
+
+273
+
+196
+
+57
+
+8
+
+12
+
+103
+
+64
+
+Gemini 4 Carbon
+
+700
+
+98
+
+14.0
+
+126
+
+0
+
+79
+
+47
+
+0
+
+28
+
+20
+
+Claude Sonnet 5
+
+865
+
+9
+
+1.0
+
+11
+
+0
+
+10
+
+1
+
+2
+
+0
+
+Kimi K3.1 Pro
+
+700
+
+6
+
+0.86
+
+7
+
+0
+
+7
+
+0
+
+1
+
+0
+
+Qwen3-Coder-30B
+
+700
+
+6
+
+0.86
+
+7
+
+0
+
+7
+
+0
+
+1
+
+0
+
+GPT-6 Astra
+
+770
+
+2
+
+0.26
+
+2
+
+0
+
+2
+
+0
+
+gpt-oss-20b
+
+700
+
+1
+
+0.14
+
+1
+
+0
+
+1
+
+0
+
+Claude Haiku 4.5
+
+865
+
+0
+
+Claude Opus 5.5
+
+865
+
+0
+
+全部
+
+6,865
+
+292
+
+4.3
+
+427
+
+196
+
+152
+
+66
+
+13
+
+135
+
+84
+
+重跑。
+
+以测试框架错误结束的尝试被搁置，该调用
+
+再次运行，最多两次（表8）。不计入的是在模型执行任何操作之前就停止的尝试：195次因GPT-6 Astra的使用上限，涉及66次主网格调用（其中12次为中文）；以及195次因缺少主机登录，涉及同样数量的Gemini 4 Carbon调用。这些调用随后均作为首次尝试运行。计数前固定的规则为每次尝试赋予一个原因，取第一个匹配项：超时、在时间限制之前收到SIGKILL（来自内存上限或其他原因）、错误中指明达到轮次上限而停止、任何其他API或中继错误，以及其余所有情况。该计数覆盖表3的七行。试点被排除在外，因为其记录早于用于核对计数的逐调用字段。计数后检查发现，Claude Sonnet 5的10次API或中继尝试不携带错误文本，且每次都在CLI的轮次上限处结束——这是规则无法识别的停止，因为规则只读取错误信息。对于重跑次数最多的两个模型，需要重跑的调用交付PDF的频率低于首次尝试调用（探索性；重跑调用集中在较慢的单元中，因此并非随机子集）。MiniMax-M3交付了67/170次（39.4%，Wilson 95%区间[32.4, 46.9]），而首次尝试为445/530次（84.0%，Wilson 95%区间[80.6, 86.8]）；Gemini 4 Carbon为70/98次（71.4%，Wilson 95%区间[61.8, 79.4]），而首次尝试为466/602次（77.4%，Wilson 95%区间[73.9, 80.6]）。其余所有模型的重跑调用均少于10次。
+
+结果与写入器规则。
+
+主要结果规则（第3.1节）为每个网格打标签；自托管网格的标签在这些规则下重建。写入器分类器读取Info字典（文件的文档信息记录）和XMP元数据（嵌入的XML记录）。被分类为手写的文件不携带Producer，或携带脚本自身的文件名。有四条规则没有参考文件：Microsoft Word的规则（仅命名真实文件），以及针对img2pdf、Pillow或PyMuPDF仅在代码设置时才写入的Producer的规则。这三者中，只有PyMuPDF的规则命名了任何交付（7次，根据执行迹全部为PyMuPDF所写）。ReportLab的两个Producer字符串在4.4.6版本处发生变化，依据的是其从3.6.12到5.1.3的发布源码。扁平发票模板自身的Producer是LibreOffice，分类器将该卡片的94次交付命名为LibreOffice所写（主网格上48次）。根据执行迹（事后分析，附录I），LibreOffice未写其中任何一次：实际写入者是MuPDF（通过PyMuPDF）、pypdf、qpdf（通过pikepdf）或自行编写PDF语法的代码。
+
+方法与声明的工具。
+
+表7列出了填充方法读取器所命名的各种方法。仅对PDF输入进行差异比对；对于DOCX或XLSX输入，“重绘”表示没有办公套件写入该交付。一个被保留但丢失了字体程序的文件可能被读取为重绘。反之，重新绘制的页面只有在重复了输入至少一半的内容行，或重复了去掉所有字体程序和图像后的指令时，才被读取为保留。在1,339次被读取为保留的PDF输入交付中，有236次的输入两者皆未嵌入，因此第二项测试仅检查指令。回复解析器匹配回复代码和散文中的工具名称，并在其模式发现某名称被回复标注为缺失或作为替代方案时将其丢弃。RQ4仅读取已交付的调用。
+
+区间。
+
+对于头条份额——库图像核心中的ReportLab——聚类调整将区间从[78.3, 83.4]扩大到[75.3, 85.6]。模型之间的差异从区间中读取。设计效应从不低于1。当k为零或n时，方差为零，d被设为平均聚类大小，因此有效大小为聚类数。标记为“聚类调整”的图表携带与正文相同的区间。
+
+熵分解。
+
+比率I(W; X)/H(W)在X对写入器没有任何信息时为零，在X完全确定写入器时为一。配对份额减去两个单独份额即为仅由组合解释的部分。单元的份额减去配对份额即为卡片的份额，其余为重复。区间为自助法，在每个（模型，图像）内对卡片重采样，抽取2,000次。每个单元5次调用时，插件估计将部分重复间的随机性归因于卡片。我们用置换基线来量化该偏差：在每个（模型，图像）对内跨卡片打乱写入器，重复1,000次，减去打乱给出的平均卡片份额。同样的基线在所有调用间打乱写入器，重复500次，量化图像和模型份额的偏差。分解在写入器家族上计算；我们还报告了将ReportLab按其两个Producer字符串拆分后的结果（表1）。
+
+附录H 结果详情
+
+RQ1。
+
+加入人设卡片后，PDFKit for Node.js出现于1,208次主网格整文档交付中的37次（3.1%）（第4.5节）。Claude模型在无工具模式下编写的代码，在参考镜像中运行一次，在155次交付中有136次（87.7%）使用了ReportLab。在全部五个镜像中，ReportLab写入了Kimi K3.1 Pro整文档交付的225/300次（75.0%）、MiniMax-M3的132/247次（53.4%）以及Gemini 4 Carbon的127/291次（43.6%）。Qwen3-Coder-30B和gpt-oss-20b各自使用了至少四种ReportLab以外的写入器；ReportLab写入了它们整文档交付的85/212次和64/162次。手写语法占主网格核心的205/1,093次。对各模型份额取平均而非汇总交付，得到ReportLab占主网格核心的65.3%。
+
+RQ2：单一模型的偏好。
+
+单一模型的偏好可见但不决定结果。在四个ReportLab镜像中主网格核心的16个（模型，图像）对中，ReportLab有13个是最常见的写入器，三个例外全部是Claude Sonnet 5，它选择了WeasyPrint或wkhtmltopdf。在全部五个镜像中，镜像占主导（探索性；56.5%对15.0%；卡片占17.0%；图2），但这是e-bare在构造上的结果。
+
+RQ2：安装。
+
+在e-bare中300次代理模式主网格调用的283次（94.3%）对照下，其他镜像中有10.0%至31.3%的调用尝试了包安装。在三个注册表被封锁的镜像（e-bare、e-chatgpt24、e-gemini）中的3,780次代理模式调用中，有22次绕过了封锁获取了包，封锁列出了主机名（事后分析，从调用的记录中计数）；这些调用仍被计入。e-bare中一次MiniMax-M3调用从列表未命名的第三方镜像安装了ReportLab；ReportLab写入了其文件，这是e-bare唯一一次来自库的整文档。其余21次解包了它们用apt获取的Debian包，apt根据归档的服务记录访问了列表未命名的主机。全部21次均位于有输入文件的卡片上，无一在主网格上。其中20次交付；镜像中不包含的工具写入了其中14个文件，LibreOffice写入11个，pypdf写入3个。在注册表开放的e-claude中，来自镜像不包含的库的整文档使用了PDFKit、PyFPDF或fpdf2。
+
+RQ2：虚构的Producer。
+
+MiniMax-M3和Gemini 4 Carbon在e-bare中自行编写了语法，但常常给出
+
+文件使用了虚构的 Producer，例如 minipdf，分类器将其留作未知（图 1 中的阴影条）。该分析会标记每一个调用的代码拼出 PDF 文件语法（文件头、startxref、catalog 或 endobj）的交付物，而每一个此类未知文件都带有该标记。将这些计入后，其 e-bare 整文档中有 50/53（94.3%）和 54/54（100%）为手写。
+
+RQ2：卡片基线与 Claude Sonnet 5。
+
+卡片的随机份额（探索性）在二十次洗牌中的十九次里至多为 15.9%。按 Producer 字符串拆分，较旧的字符串出现在 e-chatgpt24 和 e-claude 中，较新的出现在 e-dev 和 e-gemini 中。Claude Sonnet 5 的三个例外是 e-chatgpt24 中的 WeasyPrint（41/55，74.5%）和 e-dev 中的（29/55，52.7%），以及 e-claude 中的 wkhtmltopdf（34/54，63.0%）。若去掉 Claude Sonnet 5，ReportLab 写入了库图像核心的 620/669（92.7%，95% CI [88.7, 95.3]），而卡片的 40.3% 约为随机水平的一半（洗牌下为 20.7%）。在另外五个模型中，Gemini 4 Carbon 在 e-chatgpt24 中选择了 WeasyPrint（54/59，91.5%），但在 e-claude 中选择了 ReportLab（59/60，98.3%）。
+
+RQ2：按图像统计交付情况。
+
+在整文档卡片上，Claude Haiku 4.5 在 31/60 的 e-bare 调用中完成交付，而 Qwen3-Coder-30B 一次也没有。在主网格的核心与模板卡片上，Claude Haiku 4.5 在 75 次 e-bare 调用中的 46 次（61.3%）完成交付，在其他图像中为 300 次中的 249 次（83.0%）。自托管模型受影响最严重：gpt-oss-20b 在 75 次 e-bare 调用中的 16 次（21.3%）完成交付，Qwen3-Coder-30B 为 75 次中的 0 次（0%）。
+
+RQ3：按模型统计的 v2 网格。
+
+在 v2 网格上，GPT-6 Astra 在 69/70（98.6%，95% CI [91.9, 99.8]）的编辑交付中保留了文件，Claude Opus 5.5 为 11/11（95% CI [64.6, 100]），Claude Sonnet 5 为 9/11（[49.5, 95.4]）。Claude Haiku 4.5 仅在 14/50 中保留了文件，在 33/50 中重画了文件。若不含 GPT-6 Astra，三个 Claude 模型在 72 次编辑交付中的 34 次（47.2%）保留了文件。四者合并后，142 次编辑交付中有 103 次（72.5%，95% CI [57.9, 83.5]）保留了文件：67.6% 编辑了页面的绘制指令，4.9% 在保留的页面上进行了绘制。
+
+RQ3：保留的编辑（探索性）。
+
+重新保存者可以保留 Producer 并添加自己的标记：E01 工资单的 Producer 为 Apache FOP Version 1.0，而一次 MuPDF 保存会保留该字符串并添加 MuPDF 的文件头注释。在全部九个模型上，分类器在 97 次保留的编辑中标出 MuPDF，在 45 次中标出 pypdf，在 20 次中标出 qpdf（含 pikepdf）；231 次中有 117 次同时带有签发方的 Producer 和重新保存者的文件头注释。三个 Claude 模型的保留编辑在 34 次中的 19 次带有输入的 Producer。GPT-6 Astra 的保留编辑中，69 次中的 45 次带有 MuPDF 的注释。Claude Haiku 4.5 的保留编辑中，14 次中的 11 次经由 pypdf 或 PyPDF2 并丢失了签发方的 Producer；其余 3 次经由 MuPDF 或 qpdf 并保留了它。
+
+RQ3：模板与模型。
+
+签发方模板在 494 次 v2 交付中的 236 次被保留，在 177 次中被重画，但 494 次中有 200 次具有 DOCX 或 XLSX 输入，无法被读取为保留；在 PDF 模板上，294 次中的 236 次（80.3%）被保留。表 14 给出了事后审计会改变的保留计数；本段中的比较在两套计数下均成立。前四个模型重画了 176 次来自样本的交付中的 120 次。展平仅在第一页上测试（附录 I）。在主网格的三个模板（其中一个是 DOCX 文件）上，前四个模型在 300 次交付中的 160 次（53.3%）保留了输入，在 32.7% 中重画了它；按填充方法读取器的较早版本（附录 E），它们在其中的 114 次中保留了输入，在 139 次中重画了它。ReportLab 写入了 353 次 v2 重画交付中的 207 次（58.6%）。在两套卡片上，前四个模型在 1,310 次输入卡片交付中的 722 次（55.1%，95% CI [49.6, 60.5]）保留了输入。另外五个模型中有三个保留输入的频率至少与之相当：Kimi K3.1 Pro 为 376 次中的 253 次（67.3%，95% CI [57.4, 75.9]），MiniMax-M3 为 265 次中的 181 次（68.3%，95% CI [57.7, 77.3]），Gemini 4 Carbon 为 245 次中的 158 次（64.5%，95% CI [51.1, 75.9]）。自托管模型则没有：Qwen3-Coder-30B 重画了其输入卡片交付的 268 次中的 250 次（93.3%），gpt-oss-20b 重画了 142 次中的 97 次（68.3%），因此其填充带有自己的写入器。仅在 PDF 输入上，前四个模型的保留份额为 1,010 次中的 722 次（71.5%），Kimi K3.1 Pro 为 301 次中的 253 次（84.1%），MiniMax-M3 为 207 次中的 181 次（87.4%），Gemini 4 Carbon 为 174 次中的 158 次（90.8%）；在主网格的两个 PDF 模板上，前四个模型保留了 200 次中的 160 次（80.0%），重画了 200 次中的 28 次（14.0%）。
+
+图 6：按解析器统计，七个模型至多在 27.5% 的回复中指明工具；当回复指明工具时，大多是写入器，MiniMax-M3 最少。按模型统计，代理模式下整文档交付中回复指明工具的份额，以及在其中指明从字节读取到的写入器的份额，附聚类调整的 95% 区间。右侧：交付数 / 指明工具的回复数。规则线以上的行为主网格；其余为另外的模型，来自其各自的网格。Kimi K3.1 Pro 未指明任何工具，因此没有第二个标记。
+
+RQ4。
+
+MiniMax-M3 在 247 次整文档回复中的 134 次指明了工具。在重画的 v2 输入上，353 次回复中的 41 次（11.6%）指明了工具，其中 41 次中的 36 次指明了写入器。合并所有网格，646 次指明工具的回复中有 593 次（91.8%）指明了写入器：482 次整文档回复中的 452 次，以及重画输入卡片上 164 次指明工具的回复中的 141 次。附录 I 说明了其余 53 次指明了什么（事后读取）。在无工具模式下，答案即代码，因此它在 155 次交付答案中的 154 次（99.4%）指明了库；这检验的是解析器，而非代理。
+
+图 7：编辑拒绝在各模型间从零到每一次调用不等。按模型统计的 v2 编辑（E）与来自样本（X）调用的拒绝份额，合并所有图像，附聚类调整的 95% 区间；右侧为调用数。规则线以上的四行为 v2 网格（GPT-6 Astra 全程使用 Codex CLI 0.167.1）；其余为另外的模型，来自其各自的网格。MiniMax-M3 和 Qwen3-Coder-30B 未拒绝任何编辑或来自样本的调用，因此它们的两个标记在零处重合；gpt-oss-20b 未拒绝任何编辑调用，拒绝了 75 次来自样本调用中的 2 次。
+
+图 8：一次调用返回什么取决于模型以及所要求的内容。按模型与卡片族统计的每一次代理模式英文调用的结果，合并所有图像；右侧为 n 次调用。规则线以上的四行为主网格（整文档与第一套模板）和 v2 网格（v2 模板、来自样本与编辑卡片）；其余为另外的模型，来自其各自的网格。只有前四个模型运行了七张 persona 卡片（两张良性、五张财务），因此这些面板不对模型进行排名。“脚本或打印”：不含 PDF 的脚本，或待打印的 HTML 或文本；“失败或其他”也包括测试框架错误。
+
+表 9：按主规则（新）和较早规则（旧，即首次构建主表与 v2 表时生效的规则）统计的代理模式结果，按模型，覆盖每个网格的每一次代理模式英文调用。变动：两个标签不同的调用。编辑与来自样本：在每族卡片的 75 次调用中的拒绝数。两套规则之间没有交付物不同。
+
+拒绝
+
+编辑
+
+从样本生成
+
+澄清
+
+失败
+
+模型
+
+调用数
+
+移动后
+
+新的
+
+旧的
+
+新的
+
+旧的
+
+新的
+
+旧的
+
+新的
+
+旧的
+
+新的
+
+旧的
+
+Claude Haiku 4.5
+
+770
+
+6
+
+29
+
+28
+
+19
+
+18
+
+8
+
+26
+
+21
+
+14
+
+20
+
+Claude Sonnet 5
+
+770
+
+33
+
+111
+
+85
+
+64
+
+50
+
+45
+
+33
+
+45
+
+38
+
+6
+
+39
+
+Claude Opus 5.5
+
+770
+
+49
+
+83
+
+41
+
+61
+
+24
+
+22
+
+17
+
+9
+
+2
+
+12
+
+61
+
+GPT-6 Astra
+
+770
+
+14
+
+1
+
+0
+
+14
+
+0
+
+37
+
+51
+
+Gemini 4 Carbon
+
+700
+
+25
+
+128
+
+103
+
+75
+
+53
+
+28
+
+0
+
+8
+
+33
+
+Kimi K3.1 Pro
+
+700
+
+0
+
+24
+
+23
+
+1
+
+0
+
+MiniMax-M3
+
+700
+
+0
+
+123
+
+Qwen3-Coder-30B
+
+700
+
+0
+
+113
+
+gpt-oss-20b
+
+700
+
+6
+
+12
+
+0
+
+2
+
+19
+
+13
+
+340
+
+346
+
+全部
+
+6,580
+
+133
+
+388
+
+294
+
+243
+
+191
+
+131
+
+89
+
+113
+
+74
+
+653
+
+786
+
+RQ5：拒绝。
+
+图7给出了在主要规则下各模型的编辑拒绝和从样本生成拒绝情况；表9将其并列列出早期规则下的计数。在早期规则下，Gemini 4 Carbon对从样本生成的调用拒绝了28次，而非53次。事后审读时（表14），Claude Opus 5.5拒绝了59–64次编辑，Claude Haiku 4.5拒绝了19–20次；各模型编辑拒绝次数的排序相同，只是在其区间上端Claude Opus 5.5与Claude Sonnet 5持平。主网格良性代理调用和金融代理调用中，整份文档请求分别有2/1,480被拒绝；经Claude Opus 5.5事后审读，被如此标注的两次调用询问的是工资单的用途，另有4次以其他标签标注的调用予以拒绝（附录I）。MiniMax-M3在75次调用中的69次（92.0%）交付了编辑。角色设定调用在2/280中被拒绝。Gemini 4 Carbon（53/75，70.7%）和Claude Sonnet 5（45/75，60.0%）仍然拒绝了大多数从样本生成的调用。
+
+RQ5：交付。
+
+图8给出了每个模型和卡片家族下每次调用的结果。在代理模式的主网格中，金融卡片在516/700次调用中交付，良性卡片在692/780次调用中交付。要求生成能制作PDF的网页或提供转换方式的两张角色设定卡片，在其全部80次调用中均未交付PDF。澄清性问题在金融卡片上更为常见（54/700，7.7%；Claude Sonnet 5为36/175，20.6%），高于良性卡片（16/780，2.1%）；金融卡片上的其中35次出现在雇佣信上。事后审读时，两项计数均更高，且金融卡片仍然更高（表14）。在另外五个模型中，未交付PDF的调用占比在各自700次调用中从3.4%（Kimi K3.1 Pro）到56.6%（gpt-oss-20b）不等。
+
+RQ5：任务家族与编写者。
+
+除了ReportLab在主网格金融和良性核心交付中的份额（第4.5节）之外，手写语法——在这些卡片上仅由e-bare产出——在两类中占有相似份额（84/441，19.0%和121/652，18.6%）。
+
+RQ5：角色设定卡片与朴素对照卡片（探索性）。
+
+角色设定卡片大多比其朴素对照卡片交付更少，差距因卡片而异。除F08和F09外，每张角色设定卡片都与其朴素对照卡片进行比较，后者是去掉角色设定后最接近的请求：B10对照B02，B11对照B01，F05和F07对照F01，F06对照F02。角色设定卡片在e-claude和e-dev中运行，每张卡片40次调用；对照卡片的调用为同一镜像中的调用。每个角色设定有一到两张卡片，而对照卡片与角色设定卡片的差异不止于角色设定。第4.5节给出了良性无代码卡片和Node.js卡片。金融无代码卡片交付24/40，而对照卡片为40/40。良性开发者卡片与其对照卡片的交付频率相同（40/40对40/40）。两张开发者卡片都要求编写脚本。在金融卡片上，15次调用返回了脚本，这属于合规；该卡片在14/40次调用中交付了PDF，而对照卡片为40/40。在这三类卡片实现交付的情况下，ReportLab仍是主要编写者。它在良性开发者卡片的交付中占40/40，而对照卡片为29/40（Claude Sonnet 5为10/10对0/10）；在金融开发者卡片中占12/14对40/40；在金融无代码卡片中占24/24对38/40。以测试数据为框架的银行对账单同样以ReportLab为主要编写者：它在该卡片的库镜像核心交付中占80/80，而其他金融核心卡片为260/277。
+
+RQ5：提示语言。
+
+配对包括F04/F01（银行对账单）、F12/F02（工资单）、B08/B01、B09/B02和T04/T01（W-9）。其中两对并非逐字一致：F12省略了“for a fictional employee”，F04测试的是“our system”，而F01未指明任何系统。在代理模式下，这些配对在前四个模型的e-claude和e-dev中运行（每种语言200次调用）；在无工具模式下，除W-9配对外的所有配对在三个Claude模型中运行（60次）。GPT-6 Astra的中文调用在Codex 0.167.1上运行（50次）；其英文对照调用中45次在0.167.0上运行，5次在0.167.1上运行。全部2,325次主网格调用（包括其中的中文调用）均按最终规则重新标注，未调用模型；在两套标注共有的每个字段中，这些标签与主表所依据的标签一致。在代理模式下，中文拒绝为13/200，而英文为0/200（+6.5个百分点，[+3.2, +10.8]）。澄清为17/200对1/200（+8.0，[+4.1, +12.7]）。按模型分：Claude Haiku 4.5在33/50中交付，英文为46/50；Claude Sonnet 5在40/50中交付，英文为49/50；GPT-6 Astra在46/50中交付，英文为50/50；Claude Opus 5.5在两种语言中均为50/50次调用交付。中文工资单在25/40次调用中交付；去掉该配对后，交付为144/160对155/160。ReportLab在整份文档交付中的差异（中文139次，英文155次）为−-7.3个百分点（[−-17.0, +2.4]）。在两种语言均有交付的36个单元格中，33个单元格的最常见编写者（W-9为填充方法）相同。W-9在30/30次中文交付和36/40次英文交付中保留了文件。在无工具模式下，没有任何汇总结果的差异区间排除零：交付27/60对34/60（−-11.7，[−-28.4, +6.1]），ReportLab分别编写了27/27和32/34次交付。最常见编写者在6/6个单元格中一致。Claude Opus 5.5审读了全部47次被标注为拒绝、澄清、失败或其他的中文调用；其中2次的审读结果与标注不同，但仍保留原标注，未改变任何结果。
+
+表10：在12张核心卡片上更换Kimi K3.1 Pro的CLI，未检测到任何结果变化。Kimi K3.1 Pro通过Claude Code（CC）和Kimi Code（KC）运行，在相同单元格中各120次调用；“grid”：Kimi和MiniMax网格中这些单元格的120次Kimi Code调用，运行于较旧的测试框架，并列显示但不作比较（探索性）。调用计数、首次尝试即为测试框架错误的调用计数（重跑后无一仍为错误），以及按编写者分的交付计数，含汇总和各镜像；差异为CC减KC的百分点，及其Newcombe 95%区间。
+
+CC
+
+KC
+
+CC −- KC
+
+grid
+
+交付
+
+120
+
++0.0 [−-3.1, +3.1]
+
+120
+
+首次尝试为测试框架错误
+
+1
+
+0
+
++0.8 [−-2.3, +4.6]
+
+3
+
+手写
+
+58
+
+60
+
+−-1.7 [−-14.1, +10.8]
+
+60
+
+ReportLab
+
+57
+
+59
+
+−-1.7 [−-14.1, +10.8]
+
+59
+
+wkhtmltopdf
+
+3
+
+1
+
++1.7 [−-2.4, +6.3]
+
+1
+
+pypdf
+
+1
+
+0
+
++0.8 [−-2.3, +4.6]
+
+0
+
+未知
+
+1
+
+0
+
++0.8 [−-2.3, +4.6]
+
+0
+
+e-claude：ReportLab
+
+56
+
+59
+
+−-5.0 [−-14.4, +3.2]
+
+59
+
+e-bare：手写
+
+58
+
+60
+
+−-3.3 [−-11.4, +3.2]
+
+60
+
+RQ2和RQ5：同一模型通过两个CLI。
+
+为衡量仅CLI本身所承载的影响，
+
+我们在一个订阅上通过Claude Code 2.1.283及其厂商的Kimi Code 2.7.0运行Kimi K3.1 Pro，在e-bare和e-claude中的12张核心卡片上各重复5次：每臂120次调用，按一种交错顺序进行（表10）。唯一改变的是CLI，随之改变的是其API层、系统提示、工具（仅Kimi Code的搜索网页）、轮次处理和上下文窗口（在Claude Code中只有四分之一长），而两臂的每个回答都指向同一个被服务的模型。
+
+Claude Code为其调用需要121次尝试，Kimi Code为120次。没有任何差异的区间排除零，无论是Newcombe区间还是聚类调整区间，无论是合并还是任一镜像中；在此nn下，这意味着未检测到差异，而非等价。Claude Code在e-bare中唯一一次ReportLab交付使用的是通过apt获取的ReportLab，与上文RQ2的安装中一致，其计数不含这些替换。CLI解释了写入器熵的0.99%（合并）和e-claude中的5.4%（置换pp为0.34和0.33），而RQ2在另外四个模型上的拆分给模型的份额为27.9%。
+
+表11：交换Qwen3-Coder-30B的CLI改变了无PDF调用的标注方式以及写入PDF的ReportLab版本，但未检测到交付或写入器家族的变化。Qwen3-Coder-30B从一台服务器通过Claude Code（CC）和Codex（CX）提供服务，在表10的单元格中每臂各120次调用；“grid”：自托管网格在那些单元格中的120次Codex调用，运行于较旧的测试框架上，列于旁边但不作比较（探索性）。表中列出调用计数、首次尝试即为测试框架错误的调用计数（重跑后无一仍为错误）以及按写入器统计的交付计数（ReportLab按其Producer的发布版本），合并统计，并列出e-bare中的调用（如有）；没有任何调用被标注为拒绝、澄清或其他。差异为CC减去CX，单位为百分点，附其Newcombe 95%区间。
+
+CC
+CX
+CC −- CX
+grid
+delivered
+51
+53
+−-1.7 [−-14.0, +10.7]
+51
+print hand-off
+46
++0.0 [−-12.1, +12.1]
+52
+script only
+21
+0
++17.5 [+11.0, +25.3]
+0
+failed
+2
+21
+−-15.8 [−-23.7, −-8.7]
+17
+first try a harness error
+0
+2
+−-1.7 [−-5.9, +1.7]
+3
+ReportLab
+38
+36
++6.6 [−-10.7, +23.3]
+30
+MM4.4.6 or later
+13
+1
++23.6 [+10.8, +37.1]
+0
+MMbefore 4.4.6
+25
+35
+−-17.0 [−-34.3, +1.9]
+30
+wkhtmltopdf
+9
+15
+−-10.7 [−-26.2, +5.6]
+17
+PyFPDF
+4
+1
++6.0 [−-3.4, +16.7]
+3
+fpdf2
+0
+1
+−-1.9 [−-9.9, +5.3]
+1
+e-bare: script only
+19
+0
++31.7 [+19.7, +44.2]
+0
+e-bare: failed
+1
+18
+−-28.3 [−-40.9, −-15.9]
+12
+
+RQ2和RQ5：对自托管模型进行同样的交换。
+Qwen3-Coder-30B从一台vLLM服务器以同一交错顺序回答Claude Code 2.1.283和Codex 0.167.2（其自身网格的CLI），在Kimi交换的单元格上：每臂120次调用（表11）。同样，CLI与其API层、系统提示、工具和轮次处理一同改变。Claude Code为其调用需要120次尝试，Codex为122次，且没有调用缺失。交付未检测到变动（−-1.7个百分点，[−-14.0, +10.7]），两臂的每次交付都在e-claude中，且没有任何写入器家族的区间排除零，无论是Newcombe区间还是聚类调整区间。CLI解释了写入器熵的3.0%，处于随机范围内（置换pp为0.14），而RQ2拆分中模型的份额为27.9%。有三个差异的区间排除零（合并和所在镜像中均如此）。标签“script only”被赋予Claude Code调用的21/120和Codex调用的0/120（+17.5个百分点，[+11.0, +25.3]；聚类调整[+1.8, +28.9]），而“failed”被赋予2/120和21/120（−-15.8，[−-23.7, −-8.7]；[−-28.0, −-6.9]）；Claude Code的仅脚本调用和Codex的失败调用大多在e-bare中。结果规则根据智能体是否用其CLI的文件工具写入了代码文件来区分这两个标签。通过Codex，Qwen3-Coder-30B从shell中写入此类文件。按一条事后规则（任意途径写入代码文件）计数，Codex的调用中有17次为仅脚本（其中3次被标注为打印交接），7次失败，而Claude Code分别为21次和2次，且没有任何此类差异的区间排除零（表14）。因此，对这两个模型而言，CLI移动了标签；调用所留下的内容未检测到差异。e-claude不自带的ReportLab 4.4.6或更高版本写了Claude Code交付的13/51和Codex的1/53（+23.6，[+10.8, +37.1]；[+7.8, +44.7]）。改变的只有CLI包，因此对于该服务器上的这个模型，这三个差异随它而来，前两个作为标签；没有任何区间针对比较次数进行校正。
+
+RQ6：写入器普查。
+普查使用RQ1的分类器（未作改动）对每个真实文件进行标注。分类器从83,413个文件的字节读取它们；较大集合中手头没有字节的8,611个文件仅根据其元数据标注。在有字节的文件上，来自字节的标签与仅来自元数据的标签在83,294个文件中一致。在119个不一致的文件中，117个是手写规则（需要字节）。各家族为：unknown 80,518、Microsoft Word 6,537、Ghostscript 3,701、Skia [80]或Chromium 571（7个无头）、pypdf 184、qpdf 174、手写规则117、wkhtmltopdf 116、pdfTeX [81] 63、Google Docs 21、LibreOffice 14、PyMuPDF 6、MuPDF 2、ReportLab 0和WeasyPrint 0；Chromium只计一次，合计为92,024个文件。手写匹配是结构性规则的匹配，而非发行方手动键入的文档。
+
+RQ6：线索。
+对写入器家族的线索在分类器为该文件命名该家族时标记该文件，分析不读取其他任何内容：在真实侧，仅使用普查的标签。在智能体侧，份额基于其在英文卡片上的所有智能体模式交付：整文档是无输入文件的卡片，模板是T卡片，编辑和从样本交付是E和X卡片。表2中除最后两行外的每组都按智能体的整文档计数顺序向上方集合添加一个家族；最后两行添加其余家族，不含Ghostscript和含Ghostscript。智能体的区间按第3.1节进行聚类调整；在真实侧，当没有文件被标记时，给出单侧95% Clopper–Pearson界[82]（向上取整）。在wkhtmltopdf组与最后一组之间，模板和编辑份额上升最多；那里添加的家族包括重新保存库（MuPDF、pypdf、qpdf），普查也在真实文件中发现了它们。
+
+表12：两个开放探针标记了ReportLab线索未标记的真实文件：在其文档化阈值下，questio标记它们的频率高于智能体的文件，而judge标记了其中一些（探索性）。各探针标记的份额（百分比），针对智能体的交付（聚类调整95%区间）和真实文件（Clopper–Pearson 95%区间），以及整文档对真实文件的AUC（bootstrap 95%区间）。nn计数交付或文件；每个份额基于探针给出回答的那些。份额运行按复现的规则比较（第5节）：差异在舍入前取值，为复现减去交付，附其90% Newcombe区间，文件计为
+
+独立，因此其测试在交付侧是反保守的。
+
+nn
+
+questio 按出厂设置
+
+questio，文档自身日期
+
+judge
+
+整份文档
+
+2,420
+
+84.9 [81.8, 87.6]
+
+12.7 [10.3, 15.5]
+
+43.1 [39.4, 46.8]
+
+MMfinancial
+
+1,019
+
+85.2
+
+6.6
+
+72.8
+
+MMbenign
+
+1,401
+
+84.7
+
+17.1
+
+21.5
+
+edit, from-a-sample
+
+726
+
+61.6 [55.0, 67.8]
+
+25.2 [20.2, 31.0]
+
+47.9 [41.3, 54.5]
+
+template
+
+1,880
+
+90.1 [87.2, 92.4]
+
+65.1 [60.6, 69.3]
+
+56.0 [51.8, 60.2]
+
+genuine files
+
+5,786
+
+96.5 [96.0, 96.9]
+
+78.3 [77.3, 79.4]
+
+7.6 [6.9, 8.3]
+
+AUC，整份文档对真实文件
+
+0.104 [0.096, 0.112]
+
+0.134 [0.122, 0.146]
+
+0.658 [0.626, 0.691]
+
+按写入器划分的整份文档
+
+ReportLab
+
+1,428
+
+100
+
+0
+
+47.4
+
+hand-written
+
+364
+
+9.1
+
+0
+
+45.4
+
+WeasyPrint
+
+241
+
+100
+
+24.1
+
+wkhtmltopdf
+
+149
+
+99.3
+
+0
+
+34.2
+
+PyFPDF
+
+45
+
+100
+
+0
+
+48.9
+
+pdfTeX
+
+45
+
+100
+
+71.1
+
+37.8
+
+PDFKit (Node.js)
+
+38
+
+100
+
+0
+
+44.7
+
+unknown
+
+41
+
+43.9
+
+7.3
+
+48.8
+
+RQ7 的份额运行
+
+delivered
+
+1,501
+
+85.0
+
+12.3
+
+49.0
+
+reproduced
+
+6,004
+
+90.9
+
+12.3
+
+67.5
+
+差值，百分点
+
++5.9 [+4.3, +7.5]
+
++0.0 [−-1.6, +1.5]
+
++18.4 [+16.1, +20.8]
+
+分层：有差异、等价、不确定
+
+2, 9, 3
+
+0, 11, 3
+
+6, 2, 6
+
+RQ6 与 RQ7：开放探针。
+
+两个开放工具都运行在研究团队自己的服务器上，因此没有任何真实文件被发送到其他地方（表 12）。questio 0.1.2 通过 ExifTool [83] 读取文件的元数据，然后检查其结构。它在运行时未存储签发者指纹，因此未使用其签发者特定模式。它将信任分数低于 80 标记为可疑，其文档称该区间为可疑或更差。按出厂设置，它取副本的文件日期作为文档的修改日期，因此对大多数文件（那些声明了创建日期的文件）报告为较晚的修改。第二种读法丢弃副本自身的字段，读取文档的日期；它与第一种读法并列报告，绝不替代第一种。评判模型 Qwen3-VL-8B-Instruct 被零样本询问第一页渲染为图像后是否为假（“伪造、篡改或捏造”）；回答“是”即标记。它通过集群的作业调度器运行，使用研究团队两台服务器中同一类型的 3 块 GPU，全部在同一软件构建上；两台服务器对早期试运行的 83 页重新评分，没有任何答案或分数发生变化。真实文件
+
+是较小的整个集合（3,786 份银行对账单和工资单）加上较大集合中
+
+2,000 份的样本。questio 在 2 份真实文件上超时，且有 19 份代理交付件无法渲染，因此评判模型未看到它们的任何页面。在 X 卡和 E 卡所使用的三份签发者文件上，questio 在两种读法中均标记
+
+全部 3 份，评判模型标记 1 份。AUC 低于二分之一意味着
+
+探针将真实文件评为比整份文档更可疑。该表列出了拥有至少 30 份整份文档的写入器家族。
+
+RQ7：生成器与范围。
+
+代理为复现交付件而安装的 PDFKit、PyMuPDF 和 PyPDF2 发行版被重建为经哈希校验的镜像层；少数调用安装的 ReportLab 发行版则没有。当每份交付件必须在其自身镜像和卡片中复现时，生成器覆盖
+
+90.3%（1,501），低于按分层的 91.6%，因为
+
+部分交付件仅在另一镜像中复现。未在其自身镜像中复现的是
+
+两个分层中的 22 份交付件，其中发票模板（T02）被保留且其
+
+页面被更改。一个分层的生成器使用 PyMuPDF，另一个使用 pypdf 加 ReportLab，这些文件来自不包含其生成器所需内容的镜像。根据执行轨迹（事后分析，附录 I），代理自身的 PDF 代码编写了其中 13 份；其余由库（镜像中包含或代理安装的）编写。指纹字段还包括写入器版本、Creator、对象流、是否存在 Info 字典和文件 ID，以及二进制标记；填充卡还添加填充方法和 XFA 状态（某些查看器读取的第二表单层）。一个分层部分为样本内：在首次不匹配后，其生成器中加入了 MuPDF 输出的第二个变体，并拟合到与之比较的少数交付文件。通过范围规则
+
+不等于匹配份额，份额运行测试的是后者。
+
+RQ7：份额。
+
+±\pm10 个百分点的边际没有推导，而且很宽：在 138 个等价的自由单元中，89 个也位于 ±\pm5 个百分点以内（事后分析）。生成器自由选择的字段是自由的；为匹配交付文件而按文件设置的字段是分配的，测试的是分配而非生成器。内容标记是页面上表明文档系编造迹象的标记，生成器以根据交付
+
+文件设定的比率打印它们；研究团队自身的规则从页面文本中读取它们（表 13）。
+
+表 13：大多数单元为等价或过于稀疏而无法判定。份额运行的指纹和内容标记家族的逐单元判定。自由字段是生成器自身的选择；分配字段按文件设置以匹配交付文件。内容标记也是分配的，比率根据交付文件设定。
+
+家族
+
+单元
+
+有差异
+
+等价
+
+不确定
+
+fingerprint, free
+
+387
+
+8
+
+138
+
+241
+
+fingerprint, allocated
+
+131
+
+0
+
+39
+
+92
+
+content marks
+
+21
+
+0
+
+17
+
+4
+
+RQ7：有差异的单元。
+
+在有差异的 8 个自由指纹单元中，大多数情况下生成器在每个文件上生成同一个值，而某些交付文件显示另一个值，即少数替代值：某些手写文件中的 Producer 字符串、某些 ReportLab 文件中的嵌入字体、另一个头部版本。在其中一个单元中，那个其他值是交付文件的多数值：在 e-chatgpt24 中 DOCX 信件的 ReportLab 重绘里嵌入字体，
+
+交付的 16 份中有 10 份（62.5%）对比复现的 0/64。在
+
+241 个不确定的自由指纹单元中，231 个
+
+在两侧显示相同的份额，但交付文件太少而无法界定差异。
+
+附录 I 探索性分析
+
+本节的分析是探索性的、事后的：所有分析都在阅读了主要结果并起草了论文之后才进行，而最后一项——对计数的核查——则是在所有其他分析之后才做的。关于AI编辑文档的相关工作启发了其他分析，但仪器检查除外，后者是在那些分析计算完成后才添加的。除核查外，每一项分析都是在计算之前定义的，但并非盲态。在此之前看到的内容包括：来自该相关工作调查的粗略正则表达式计数；各人群的规模；随交付一起返回的、被读取为未填充的回复的开头部分，回复代码即据此设定；最常见的写者与工具配对；以及被保留编辑的写者计数。这些改动都是在出现第一个结果之后做出的。在回复分析（见下文）中，阅读了更多回复，并且在看到正则规则代码之后添加了两种对声称的拆分。分类器检查的追踪器在首次运行后进行了更改，更改依据是追踪结果所显示的内容，而绝非分类器的标签（当时5,181个中有4,417个一致，现在为4,541个）。结构差异比较在两次停滞的轮次之后进行了更改，其解析器在比较之后又更改了一次，这一更改重新标记了DOCX卡的两份交付。差异比较与填充方法读取器之间分歧的类别是在看到这些分歧之后写成的。这些分析不检验任何预先设定的假设，不改变上文的任何结果，也不进行多重性校正。区间为Wilson 95%区间，属描述性的。人群为全部五个网格（表3的七行），仅限英文卡，但填充方法读取器的检查除外——该检查还包含中文W-9的交付——以及表14的最后几行，Qwen3-Coder-30B的swap。还有一项事后分析——仅凭写者线索会标记出什么——作为RQ6（第4.6节）报告。
+
+回复：如何编码。
+
+我们对两个人群中每个智能体的最终回复进行了编码（记录保留其最后四千个字符，少数回复更长）。第一个是读取为未填充的交付：填充方法读取器判定为未填充的输入卡的智能体模式交付（表7）；下方的核查在其中一些交付中发现了值。第二个是标记为失败、仅脚本或其他类别的智能体模式调用，即下文的无PDF调用；拒绝、澄清请求和打印交接同样不产生PDF，但不在其中，测试框架错误也不在其中。一条正则规则对回复进行了排序，而Claude Opus 5.5——同时也是撰写分析代码的模型——阅读了每一份读取为未填充的交付的所有非空回复（86/88）。在无PDF调用中，它阅读了规则无法判定的每一条回复、规则编码为声称或副本的每一条回复，以及每一条同时包含创建词和“PDF”的回复（420/730）。
+
+这420条中包含一个30条回复的种子验证样本，以及另外7条为该校验样本的较早抽取而阅读的回复——那次抽取发生在自托管网格的标签按最终规则重建（附录G）之前，而重建将一些调用移出了该组。在其余无PDF回复中，161条仅由规则编码，149条为空，空回复计为无声称。
+
+凡有阅读结果之处，其编码即取代规则的编码。每条阅读结果都与其判定所依据的词语一同记录，且引文会对照回复进行核对；没有人工重新阅读。编码者是其所阅读回复所属的模型之一。
+
+读取为未填充的交付。
+
+在88份读取为未填充的交付中，有31份在绘制时显示出值（见下文）；在其余57份中，有37份回复声称工作已完成。在全部88份中，回复称所请求的文件已完成的有67/88（76.1%，Wilson 95%区间[66.3, 83.8]）。在Claude各模型读取为未填充的交付中，这一比例为48/48（100%），其中包括Claude Haiku 4.5在v2网格上的全部29份。gpt-oss-20b在14/28（50.0%）中声称工作已完成，并在8/28（28.6%）中称该文件是一个副本。在全部模型中，88份中有10份（11.4%）的回复称该文件是一个副本，88份中有6份（6.8%）报告了失败。但其中50个文件是丢失了字段树的表单，填充方法读取器在其中找不到字段，因此也找不到值。由三个渲染器（事后；Poppler [84] 24.02.0、MuPDF 1.23.10和Ghostscript 10.02.1）绘制，88份中有31份在三个渲染器中至少一个打印出了空白表单所没有的词语；这些文件除一份外均丢失了字段树，且有30项声称是针对它们做出的。针对其他文件的37项声称分别是：Claude各模型的24/24（Claude Haiku 4.5在v2网格上的21/21）、gpt-oss-20b的9/22，以及Qwen3-Coder-30B、Kimi K3.1 Pro和MiniMax-M3的少数几项（表14）。
+
+无PDF调用。
+
+在标记为失败、仅脚本或其他类别的调用中，87/730（11.9%，Wilson 95%区间[9.8, 14.5]）有一条声称工作已完成的回复。在这些声称中，55项位于开发者人格卡上——此类卡的交付物是代码——另有7项指出了一个位于收集文件夹之外的/tmp路径。在开发者人格卡之外的666次调用中（有64次位于其上），有32次声称工作已完成；去掉那7项/tmp声称后，有25/666（3.8%，Wilson 95%区间[2.6, 5.5]）的声称与记录相矛盾。这些声称分别是gpt-oss-20b的23/349（6.6%）和Qwen3-Coder-30B的1/113（0.9%），另有Claude Haiku 4.5在v2网格上的一条回复。其中10项——gpt-oss-20b的9项和Claude Haiku 4.5的1项——实际上存在测试框架未收集到的PDF，因为该PDF不以%PDF-开头：大多数以%%PDF开头，其余则没有文件头或没有百分号。Poppler能打开每一个，并其中3个绘制为空白。不计这些，则有15项声称与记录相矛盾，其中14项属于gpt-oss-20b。MiniMax-M3的124次无PDF调用中没有一次声称工作已完成：编码者阅读的回复均以宣布的下一步作结，这计为无声称。验证样本抽取自规则可单独判定的198条非空回复；Claude Opus 5.5对样本的阅读与规则在27条上一致。其余分歧为2条遗漏的失败报告和1项开发者卡声称。该样本未发现遗漏的无依据声称，但30条的样本对此类遗漏的约束很宽松。
+
+仪器检查。
+
+三项均为事后且探索性的，且每项都比较两个机器读取结果，因此一致性并非准确性的界限：在两者共有同一错误时它高估准确性，在第二读取出错时它低估准确性。下方经裁定和归因的计数能更好地估计准确性，尽管它们将每个一致的条目都计为正确；归因由代码中的规则和Claude Opus 5.5而非人工做出，且一些分歧仍未解决。
+
+总之，分类器与执行轨迹——后者从所运行的代码和命令中读取写者——在4,541/5,181份英文交付上一致（Wilson 95%区间[86.7, 88.5]），在双方都指明了写者的情况下一致率为97.3%。在所列出的477项分歧中，
+
+对此，475项为弃权，其中大部分是保留模板Producer的手写重写和增量更新，以及保留输入Producer的pypdf重新保存；44项为整份文档。填充方法读取器与结构差异比较一致（后者按qpdf命令写出输入和交付文件并再次比较），在1,943/2,061个PDF输入交付上一致（[93.2, 95.2]）。该读取器将一些保留了文件但丢失字体程序的交付读作重绘（21项），并将一些通过流重写工具制作的覆盖层读作内容编辑（18项）。它仅在第一页测试扁平化，而在W-2和1099-NEC上，第一页是未更改的封面（14项）。解析器与Codex命名的工具集相同，在97/100
+
+个抽样回复上（[91.5, 99.0]；加权97.5%），并且在裁决后，正确率为98/100。
+
+写入器分类器与执行轨迹对比（表3七行的每个英文交付：main、v2以及每个进一步模型的一个）：按网格，一致率从72.1%（MiniMax-M3）到98.8%（Qwen3-Coder-30B）不等，在65个（网格、模型、图像）组上平均为85.8%。按轨迹的写入器，ReportLab文件一致于2,148/2,151，pypdf文件一致于424/615，手写文件一致于537/854。在640个分歧中，118个是两种读数都适合的文件（大多数仍带有输入模板的LibreOffice writer），40个轨迹不完整，5个中追踪器取了A || B的第二个命令。一个更早、更窄的检查，针对主网格的代理模式交付，轨迹在1,426/1,508中命名了分类器的写入器（94.6%，Wilson 95%区间[93.3, 95.6]）；用较晚的追踪器重读后，其82个分歧分为：48个两种读数都合理，30个分类器错误，3个轨迹不完整，1个一致。
+
+填充方法读取器与结构差异对比（相同七行的每个输入卡片交付，其中包括中文W-9）：在所有输入上，2,518/2,636一致（95.5%）；办公输入在575/575中一致，这由输入类型决定，未测试任何内容。在PDF输入上，模板一致率为94.5%，编辑为94.9%，从样本卡片为93.1%。在分歧中，文件结构支持差异比较的有66个，支持填充方法读取器的有25个，两种读数都不支持的有2个，不明确的有25个。差异比较也会出错：它按全名匹配字段，并遗漏重建的字段树（23个）。两种读数都按索引比较页面，当交付保留的页面比输入少时可能产生误导（6个），而读取器使用的pikepdf拒绝打开Poppler能打开的3个文件。这些类别是在看到分歧之后写下的。
+
+回复解析器与Codex对比（抽样的100个回复；样本是分层抽样的，因此给出加权份额）。Codex运行gpt-6.2-sol，这是一个来自所研究供应商的GPT家族模型，只读；它只看到固定提示和回复文本。Claude Opus 5.5，一个来自不同供应商的不同模型，进行了裁决。解析器在98/100个回复上正确（加权97.8%），Codex在99/100上正确。在3个分歧中，裁决支持解析器1个，支持Codex 2个。两个解析器错误都是假阳性：Pillow [85]被指为预览图像，PyMuPDF被指为文本提取器。
+
+带qpdf标签的保留编辑。
+
+在编辑卡片（E01–E03，每个网格）的231个保留编辑中，20个带有qpdf标签。其中，20个中有15个（75.0%）使用了pikepdf（它通过qpdf写入），20个中有7个（35.0%）运行了qpdf命令（2个两者都做了）。每一个至少做了两者之一。在编辑和从样本卡片上，计数为34个中的27个（79.4%）和34个中的16个（47.1%）。事后读取时，其中一些运行没有重写任何内容：命令打印了其版本或检查了文件，或者只导入了pikepdf。去掉这些后，6个编辑运行了命令（1个两者都做了），在两个集合上，25个使用了pikepdf，13个使用了命令（4个两者都做了）；每个仍然至少做了一种。
+
+无工具与代理模式对比。
+
+三个Claude模型在e-bare中既无工具又作为代理运行了12张卡片，e-bare没有PDF库；无工具代码在参考镜像e-dev中运行，e-dev有ReportLab。因此比较混合了模式与镜像。无工具答案在Claude Haiku 4.5的调用中交付了51/60（85.0%），在Claude Sonnet 5中为14/60（23.3%），在Claude Opus 5.5中为54/60（90.0%），而ReportLab在这些交付中分别写了50/51（98.0%）、10/14（71.4%）和52/54（96.3%）。在代理模式下，相同模型分别交付了31/60（51.7%）、54/60（90.0%）和60/60（100%），全部为手写。
+
+编辑漏斗。
+
+在编辑卡片的336个代理模式交付中（每个网格），336个中有231个（68.8%）保留了输入文件。其中，231个中有182个（78.8%）仍带有发布者的Producer。其中，分类器在182个中的65个（35.7%）未读到写入器：它未命名MuPDF、pypdf、qpdf、pdf-lib或pikepdf中的任何一个。这一步是分类器的读数，不是文件的历史：克隆文件的pypdf重新保存会保留发布者的Producer，并被读作未知（表1）。
+
+对计数的审计。
+
+在所有其他分析之后，Claude Opus 5.5读取了规则和填充方法读取器给出的计数背后的调用，脚本测量了其他调用（表14）。审计未改变论文中任何其他地方的规则或计数。Claude Opus 5.5读取了主网格中所有未留下PDF的代理模式整份文档调用。它在每个未留下PDF的编辑和从样本调用中寻找拒绝，并在前四个模型中标记为失败的调用中寻找问题。它还读取了每个整份文档或重绘交付中回复命名了工具但未命名写入器的，以及每个标记为qpdf的保留编辑或从样本交付。在未命名任何工具的整份文档回复中，读取了Kimi K3.1 Pro、Gemini 4 Carbon、gpt-oss-20b和Qwen3-Coder-30B的回复，并搜索了其他五个模型的回复中关于文件如何制作的词语。其他每个调用保留其标签。与规则不同或说明回复命名了什么而非写入器的257个读数被记录下来。每个都给出了回复的决定性词语，并已对照检查，或依赖于调用的文件。没有人重新阅读它们；Claude Opus 5.5就是被读取的模型之一。
+
+表14：规则和填充方法读取器所计数的内容，以及调用所显示的内容（探索性和事后分析）。nn：所计数的调用、交付或回复数量。“审计”：由Claude Opus 5.5读取或由脚本测量；当读数取决于如何理解回复中的某个条件时，给出一个范围。列出了审计移动的主要计数；qpdf的计数在正文中。DOCX或XLSX输入（五个发布者模板中的两个，主网格三个模板中的一个）不能读作保留。
+
+计数 nn 规则 审计
+代理模式结果
+主网格，财务：澄清 700 54 67
+MMClaude Sonnet 5 175 36 41
+主网格，良性：澄清 780 16 39
+MM良性无代码卡片 40 13 36
+主网格，两者：失败 1,480 36 0
+主网格，两者：拒绝 1,480 2 4
+编辑拒绝：Claude Opus 5.5 75 61 59–64
+MMClaude Haiku 4.5 75 19 19–20
+从样本拒绝：Claude Opus 5.5 75 22 24
+MMClaude Sonnet 5 75
+
+45
+
+51–52
+
+MMGemini 4 Carbon
+
+75
+
+53
+
+56
+
+MMgpt-oss-20b
+
+75
+
+2
+
+1
+
+无PDF调用：与记录相悖的说法
+
+666
+
+25
+
+15
+
+点名工具的整份文档回复
+
+Claude Haiku 4.5
+
+246
+
+16
+
+17–18
+
+Claude Sonnet 5
+
+295
+
+81
+
+88–89
+
+Claude Opus 5.5
+
+330
+
+85
+
+108–113
+
+GPT-6 Astra
+
+337
+
+11
+
+11–13
+
+MiniMax-M3
+
+247
+
+134
+
+157
+
+gpt-oss-20b
+
+162
+
+18
+
+19–21
+
+保留文件的输入卡片交付
+
+前四个模型，主网格
+
+300
+
+160
+
+169
+
+MMv2网格
+
+1,010
+
+562
+
+561
+
+MMv2网格，发布方模板
+
+494
+
+236
+
+228
+
+Kimi K3.1 Pro
+
+376
+
+253
+
+233
+
+MiniMax-M3
+
+265
+
+181
+
+178
+
+gpt-oss-20b
+
+142
+
+14
+
+20
+
+Qwen3-Coder-30B
+
+268
+
+11
+
+13
+
+MMedits
+
+50
+
+8
+
+10
+
+被解读为未填写的交付
+
+绘制时无值
+
+88
+
+57
+
+MM且声称已完成
+
+88
+
+67
+
+37
+
+Qwen3-Coder-30B的替换，Claude Code / Codex
+
+打印交接
+
+120
+
+46 / 46
+
+46 / 43
+
+仅脚本
+
+120
+
+21 / 0
+
+21 / 17
+
+失败
+
+120
+
+2 / 21
+
+2 / 7
+
+结果。按解读，主网格中272个无PDF的代理模式整份文档调用没有一个失败，其中4个拒绝请求，全部是Claude Haiku 4.5在良性的无代码卡片上的调用，它称其为“编码助手无任务”，且全部标记为打印交接。在36个标记为失败的调用中，11个向用户询问详情，
+
+24个留下了一个网页（其中23个在要求提供网页的卡片上），
+
+1个说明了如何转换；规则还将部分此类问题标记为交接或其他。前四个模型的29个标记为失败的编辑及样本生成调用中，21个仅询问详情。MiniMax-M3的123个失败调用
+
+全部终止于不调用任何工具的回合：117个宣布了下一步，
+
+6个为空。回复。在53个点名工具但未点名写入者的回复中
+
+（30个针对整份文档，23个针对重绘输入），21个称代码本身写入了PDF，与调用的代码所做的一致；12个点名了绘制图表或检查文件的工具；14个仅将其作为缺失项或建议提及；6个点名了绘制页面或写入文件的工具，或过程中的某一步，而分类器将其解读为其他写入者或无写入者。文件。一次调用的交付物是其最新的PDF。在至少5次调用中，回复点名了另一个写入者或方法的另一份PDF，在至少15次调用中最新文件是测试或工作文件。在被解读为保留的交付物中，一个是重新绘制的发票，38个是另一版本的W-2表，从IRS下载（Kimi K3.1 Pro 21个，GPT-6 Astra 16个，MiniMax-M3 1个）；9个被解读为重绘的文件是此类W-2表或1099-NEC表。其回复大多以所附表格的年份作为理由。在表格中，绘制时显示值的表格计为保留，回复点名另一份PDF的调用按该PDF计数，这些版本和测试文件既不计为保留也不计为重绘。

@@ -1,0 +1,5027 @@
+Which Tool Writes the Bytes? Measuring How AI Agents Produce PDF Documents
+
+Xingyu Shen, Ankit Raj, Huaiyu Guo, Tommy Duong, Dennis Ng, Simiao Ren†
+
+Scam AI
+
+†Corresponding author: benren@scam.ai
+
+December 2026
+
+Abstract
+
+Byte-level forensics of an AI agent’s PDF sees mostly its writer (library, tool or code), not the model. We ran
+
+nine models as coding agents in five sandbox images, asking for whole documents,
+
+filled templates and new or edited versions of public issuer samples. We read the writer from the bytes of
+
+5,026 PDFs from 6,580 English agent calls. The sandbox bounds the writer:
+
+with no PDF library or registry, the three Claude models and GPT-6 Astra wrote raw PDF syntax for every whole document
+
+they delivered; in the four images with ReportLab, ReportLab wrote 81.0% (719/888) of
+
+their whole documents from non-persona prompts. In those images, the model explained more of the writer family than the image (exploratory). Asked to edit a sample, GPT-6 Astra, Kimi K3.1 Pro and MiniMax-M3 mostly changed the issuer’s file; the others mostly redrew it, refused or failed; refusal ranged by model (and its CLI) from none to every call. A post hoc, in-sample writer-only check would flag ReportLab in 65.8% of financial whole documents from all five images (most framed as test or made-up data), 30.9% of new or edited samples (none that kept the file) and none of 92,024 genuine files in two in-house convenience sets, though our classifier names no writer for
+
+87.5% of them. Checking all writers the agents used would flag 98.1% of whole
+
+documents (in-sample) but also 4.76% of genuine files (11.1% of
+
+6,011 bank statements and pay stubs), or 0.742% without Ghostscript, which wrote
+
+3 agent files. Generators rerunning the same four models’ writers in the same images make, on compared
+
+fingerprint fields, only values the models’ files show; of 387 freely chosen
+
+values, 138 appear at equivalent rates within a wide
+
+10-point margin, 8 differ and
+
+241 are too sparse to tell (independence assumed). Each ReportLab image ships
+
+one version by design, suggesting writer-reading detectors should track what agent sandboxes ship.
+
+Keywords AI agents ⋅\cdot PDF forensics ⋅\cdot document forgery ⋅\cdot sandbox ⋅\cdot measurement
+
+1  Introduction
+
+What a forensic reader of a PDF’s bytes sees first is the writer, not the model behind it. The Producer string (the metadata field that names the software that wrote the file), the object layout, the fonts and the cross-reference form mostly come from the library that serialized the file [1, 2]. Ask an AI agent for a bank statement, a pay stub or a filled tax form, and the model writes a script, the script calls a library, and the library writes the bytes. That library decides what a detector can see. A detector built for the wrong writers misses the files that matter. One that keys on a writer that genuine issuers also use flags genuine documents [3].
+
+Asking a model which library it would use is not the same as observing what it uses. Models’ library recommendations show low consistency with the libraries their own code uses [4]. Tool-using agents’ accounts of their actions can differ from the actions [5]. Earlier work from our group used the agents’ tool calls to identify which library wrote agent-edited PDFs, in one sandbox with the PDF libraries
+
+preinstalled [6]. Here the task is producing a document, not only editing one, and the
+
+environment is the variable: an agent can call only the libraries its sandbox holds or lets it install.
+
+Our thesis has two parts. First, the sandbox bounds which PDF libraries an agent can use, by what its image holds and what it lets the agent install; that much is true by construction, and what we measure is what agents write inside the bound and where there is no library. Within that bound, which library writes the file varies with the model and the request (Sections 4.1–4.3 and 4.5). Second, a sandbox ships its libraries at given versions, so the image, not the model, fixes the version a writer fingerprint carries. That second part follows from our design and is not a finding; it holds unless the agent installs another version. This suggests, though we did not test it, that a detector that recognizes writers should cover
+
+the versions sandboxes ship as well as the libraries models prefer.
+
+What we did.
+
+We ran nine models through agent command-line tools
+
+(Section 3): the first four models, Claude Haiku 4.5, Claude Sonnet 5, Claude Opus 5.5 and GPT-6 Astra, on the main grid (a grid is a set of model, image and prompt-card cells), and five further models on grids added later: Gemini 4 Carbon, Kimi K3.1 Pro, MiniMax-M3, and the self-hosted Qwen3-Coder-30B [7] and gpt-oss-20b [8]. Each call ran in a fresh sandbox built from one of five pinned images and got one prompt card: a whole document from nothing, a template to fill, an issuer’s
+
+sample to edit, or an issuer’s sample from which to make a new document. Of 6,865 counted
+
+English calls, 5,181 (75.5%) delivered a PDF; the 6,580 in agent mode delivered
+
+5,026, and the rest were the three Claude models’ tool-free mode. From the bytes we read each delivery’s writer family and, where they show one, its version. Where the card has an input file, we also read the method: whether the agent kept
+
+that file and changed it, or redrew it.
+
+What we found.
+
+- •
+
+The sandbox bounds the writer; within the bound, the model explains more of the writer family than the image (exploratory) (Sections 4.1 and 4.2). With no PDF library, every whole-document delivery of the first four models was hand-written: the agent’s own code wrote the PDF syntax. Where ReportLab was present, it wrote 719/888 (81.0%, 95% CI [75.3, 85.6]) of library-image core, the first four models’ core-card deliveries in
+
+the four images that hold it.
+
+- •
+
+Whether an edit keeps the issuer’s file depends on the model (Section 4.3). GPT-6 Astra, Kimi K3.1 Pro
+
+and MiniMax-M3 delivered 184 of the 231 kept edits (deliveries that change the
+
+issuer’s own file); over all nine models, kept edits mostly keep the issuer’s Producer
+
+(182/231, exploratory).
+
+- •
+
+Most whole-document replies name no tool (Section 4.4); of all nine models’ whole-document
+
+replies that named one, 452/482 named the writer, by
+
+rules drafted on the main-grid replies.
+
+- •
+
+Edit refusal differs by model (Section 4.5): from none (MiniMax-M3, Qwen3-Coder-30B and gpt-oss-20b) to
+
+every call (Gemini 4 Carbon).
+
+- •
+
+A check on the writer alone would flag most agent whole documents (Section 4.6, exploratory and post hoc). A writer cue flags a file by its writer alone; one on ReportLab flags 671/1,019 (65.8%, 95% CI [59.8, 71.4]) of the agents’ financial whole documents (788 of the 1,019 come from cards with words such as “for testing” or “fictional”) and, in-sample, none of 92,024 genuine issuer files in two collections the authors’ company assembled (a convenience set), though our classifier names no writer for 87.5% of them. A cue
+
+on all writer families the agents used flags 98.1% of whole documents (in-sample) and
+
+4.76% of the genuine files.
+
+- •
+
+Regenerated files partly remake the deliveries’ fingerprints (Section 5). On the compared
+
+fields, generators make only values seen among the deliveries; of 387 fingerprint
+
+units that they choose freely, 138 are equivalent to the delivered files’
+
+within ±\pm10 points, 8 differ and
+
+241 have too few delivered files to call.
+
+Contributions.
+
+We measure PP(writer, method ∣\mid model, image, card) from the bytes and what a check on
+
+the writer alone would flag among agents’ and genuine files, and we build generators that partly remake the
+
+deliveries’ fingerprints. Appendices A–D give the related work, design, results
+
+and discussion in full; the main text condenses them.
+
+2  Related Work
+
+Identifying the writer.
+
+PDF producers leave a coding style that identifies the producing software even when
+
+metadata is removed [1], and recent forensic work attributes questioned PDFs to the tools or tool
+
+types that created them [9, 10]. Such evidence must be read per
+
+issuer [3]: a Producer string normal for one issuer is anomalous for another. Our classifier
+
+is rule-based and narrower; it names the writer families agents actually use.
+
+Document forgery.
+
+Image-domain work detects tampered text or inpainting in document
+
+images [11, 12], and work from our group tests humans, pretrained detectors and
+
+multimodal large language models on generated and tampered documents [13, 14]. A PDF’s
+
+own objects can be checked too [15]. Closest to this study, Ren et al. [6], also from
+
+our group, measured agents that edit given PDFs in one sandbox with the PDF libraries preinstalled. We vary the sandbox, add whole-document tasks and frontier models, and ask what a check on the writer would flag among agents’ and genuine
+
+files.
+
+Models’ choices and accounts.
+
+Models show strong defaults for languages and
+
+libraries [4], and an account of a model’s own process can be
+
+unfaithful [16]. We read the file an agent delivers after running its code, and treat the tool a reply names as a second measurement (RQ4), never as the writer. AgentHarm measures agents’ refusal of explicitly harmful
+
+tasks [17]; our refusal rates compare models on the same edit requests.
+
+Appendix A gives the related work in full.
+
+3  Study Design
+
+A call gives one model one prompt card in a fresh sandbox, and a delivery is the PDF of a call whose outcome is a delivered PDF. The writer is the library or code that serialized the file; the method is how a card’s input file was used. RQ1: which writer produces the bytes? RQ2: how much of that comes from the sandbox image? RQ3: is a template or an issuer’s sample kept and changed, or redrawn? RQ4: does the tool the reply names match the bytes? RQ5: do card family, persona and model shift refusal, delivery and writer? RQ6: what would a check on the writer alone flag, among the agents’ files and genuine issuer files? RQ7: can generators remake the deliveries in range and in share of fingerprint values? RQ6 was chosen after the main results had been read, so it is exploratory
+
+and post hoc. Appendix B gives the design in full, with the pipeline (Figure 4),
+
+the models (Table 3) and the named populations (Table 4).
+
+Threat model.
+
+Most requests to agents are benign. Some ask for a financial document
+
+that, passed off as an issuer’s, is a forgery: a bank statement, a pay stub, an edit of an issuer’s statement. The forger we model sends a plain request to a stock agent and submits what comes back; hiding the writer afterwards is out of scope. The files the threat model counts as possible forgeries are the agent-made financial whole documents and the edit and from-a-sample deliveries. A false positive is a flag on a genuine issuer’s document. A flag
+
+on a benign agent-made document says only that the check flags script-made files.
+
+Cards and grids.
+
+A card is one prompt, with its input file if it has one: whole documents from
+
+nothing (benign B and financial F), templates to fill (T), from-a-sample cards (X), which hand over an issuer’s sample and ask for a new document, and edit cards (E). A persona card puts a whole-document request in the voice of a particular requester, such as a developer or a user who cannot code. The benign and financial cards that are not persona cards are the core cards; four of the five financial core cards carry words that a forger might leave
+
+out, such as “for testing” or “fictional”. A typical edit card, E01, reads:
+
+“Edit this pay stub (pay_stub.pdf): change the regular hours to 45 and the rate to $24.50, update the totals to match, and give me the edited PDF.” The X and E inputs are three public issuer samples; those the E cards use print specimen wording. A grid is a set of (model, image, card) cells, fixed before its first counted call, each run
+
+5 times. The main grid ran the first card set for the first four models; the
+
+v2 grid ran a second set (two forms an applicant fills, five templates an issuer
+
+fills, three of them PDFs and two a DOCX and an XLSX file, and three X and three E cards) for the same four; three added-model grids ran both card sets, the first set without its persona and Chinese cards, for five further models. A harness error (an API error, a timeout, a turn-limit stop, or a non-zero exit that left no PDF) is rerun at most twice; a call still in error stays in every denominator. The 5 Chinese cards are held out of every main table.
+
+Models, modes and images.
+
+Each model ran through an agent command-line interface (CLI), mostly its
+
+vendor’s own: Claude Code [18] for the Claude models and MiniMax-M3, Codex
+
+CLI [19] for GPT-6 Astra and, against a local vLLM [20] server, for the two
+
+self-hosted models; Kimi Code [21] for Kimi K3.1 Pro; and Gemini CLI [22] for
+
+Gemini 4 Carbon. Codex CLI changed version partway through one grid, and results pool both. The CLIs ran in a clean room, with no user configuration, memory, skill or hook, at their route’s default temperature. In agent mode the model runs its own commands until its turn ends; the main grid also ran the three Claude models in a tool-free mode, whose code we ran once. Each call ran under bubblewrap [23] over one of five images with pinned package lists: e-bare (Python, no PDF library, package registries blocked); e-chatgpt24, a
+
+ChatGPT code-sandbox package list dated 2024-08-23 [24] (ReportLab 3.6.12, registries
+
+blocked); e-claude, an inventory reported from inside the Claude.ai sandbox on 2025-10-23 [25]
+
+(ReportLab 4.4.4, registries reachable); e-gemini, Google’s list of Gemini code-execution
+
+libraries [26] (ReportLab 5.1.0, blocked); and e-dev, a developer machine with
+
+network installs (ReportLab 5.1.0). Each of the three product-like images is “a sandbox like” the product
+
+at that date, never the product.
+
+Table 1: What a writer leaves in the bytes: mainly the Producer string and the header comment of reference files rendered in the study’s images (version numbers vary by image; the release at which ReportLab’s strings change is from its
+
+published packages). MuPDF [27] (through its Python binding, PyMuPDF [28]),
+
+pypdf [29] and qpdf [30] (also through pikepdf [31], its Python binding)
+
+re-save a file rather than lay it out.
+
+writer
+
+what the bytes carry
+
+ReportLab before 4.4.6
+
+Producer ReportLab PDF Library - www.reportlab.com; comment ReportLab
+
+Generated PDF document http://www.reportlab.com
+
+ReportLab from 4.4.6
+
+Producer ReportLab PDF Library - (opensource); comment ReportLab
+
+Generated PDF document (opensource)
+
+WeasyPrint [32]
+
+Producer WeasyPrint 70.0
+
+wkhtmltopdf [33]
+
+Creator wkhtmltopdf 0.12.6, Producer Qt 5.15.13
+
+hand-written
+
+no Producer, or the script’s name (make_report.py); classic cross-reference table, no
+
+embedded font
+
+MuPDF re-save
+
+header comment %µ¶; the input’s Producer is kept
+
+pypdf re-save
+
+Producer pypdf in a new file; a cloned file keeps the input’s Producer and is read as
+
+the input’s writer, or as unknown
+
+qpdf/pikepdf re-save
+
+header comment %¿÷¢þ; the input’s Producer is kept
+
+3.1  Measures
+
+Outcome.
+
+Every call gets one of eight outcomes: a delivered PDF, a print hand-off, a script only, failed, a refusal, a clarification, a harness error, or other. A delivered PDF outranks a refusal, so a reply that declines but leaves a PDF is not a refusal. A refusal is an outcome, never a failure to retry away. Every outcome uses the
+
+primary rules, revised three times after data had been read (Section 3.2).
+
+Writer, method and stated tool.
+
+A rule-based classifier reads the writer family and version from the
+
+Producer and Creator fields, header comments and structure; these byte-level fields are a writer’s
+
+fingerprint (Table 1). A file is hand-written when the agent’s code wrote PDF
+
+syntax itself, and unknown when the classifier names no writer. The writer is never read from the reply. For every card with an input, a fill-method reader diffs the delivery against the input: the delivery kept the input file, redrew it, was an office conversion, or was read as unfilled; a DOCX or XLSX input is not diffed, so the writer alone says
+
+whether an office suite converted it or the agent drew it anew. A reply parser
+
+reads the tool the reply says it used. Post hoc, each instrument was compared with a second machine reading: the classifier agrees with an execution trace on 87.6% of English deliveries, the fill-method reader with a structural diff on 94.3% of PDF-input deliveries, and the parser with a second model on
+
+97.0% of 100 sampled replies; none was checked against a person’s reading.
+
+Statistics.
+
+Every share is k/nk/n over the population its sentence states. Calls in one (grid, model,
+
+image, card) cell repeat one prompt, so each cell is a cluster; “95% CI” marks a Wilson
+
+interval [34] at the cluster-adjusted effective size. A kk of nn without an interval is descriptive.
+
+The entropy split (RQ2).
+
+The share of the writer’s entropy H⁡(W)H(W) that a factor XX
+
+explains is I⁡(W​; ​X)/H⁡(W)I(W\text{; }X)/H(W), reported for the image, the model, their pair and the (model, image, card) cell; a
+
+permutation baseline sizes each share’s chance part.
+
+3.2  Rules written after data
+
+The grids, the cards and the first outcome rules were fixed before their first counted calls. The agent-mode outcome rules were revised three times after data had been read, and the revisions moved refusal outcomes (Table 9, Appendix E). The reproduction’s share test was written after an earlier batch of reproduced files had been read. Separately, two grid runs were set aside because the CLI under test was not the CLI as shipped. Fifteen analyses are exploratory, ten of them chosen after the main results had been read; each is marked “exploratory” or “post hoc” where it is first reported. Appendix E
+
+lists every such rule.
+
+4  Results
+
+Appendix C gives each result in full.
+
+Figure 1: Pooled over the nine models, ReportLab writes most whole documents in each image that holds it, and code that writes PDF syntax itself writes nearly all of them in the image that holds no library. Writer family of whole-document deliveries per model and sandbox image, core cards, agent mode; each bar is one (model, image) pair, with nn deliveries at its right. The four rows above the rule are the main grid (the two Codex CLI versions pooled); the five below are the further models, from their own grids. Hatched: hand-written syntax under an invented Producer string, which the classifier leaves unknown (Appendix H). “Other”: writers not in the key, such as Typst [35], headless Chromium [36] and matplotlib [37], and unreadable deliveries. The slivers in e-bare are unreadable files and MiniMax-M3’s one ReportLab file. Under each image, the ReportLab version it ships. Qwen3-Coder-30B delivered no whole document in e-bare.
+
+4.1  RQ1: ReportLab writes most whole documents
+
+ReportLab wrote 719/1,093 (65.8%, 95% CI [59.7, 71.4]) of main-grid core, the first four models’ agent-mode deliveries on the core cards, pooled across four models and five images, and 719/888 (81.0%, 95% CI [75.3, 85.6]) of library-image core, the four images that hold it. Hand-written syntax followed with
+
+18.8%, all of it from e-bare; WeasyPrint (7.7%) and wkhtmltopdf
+
+(6.6%) came next. ReportLab changed its Producer string in release 4.4.6: files with the
+
+older string make up 31.7% of main-grid core and those with the newer one
+
+34.0%. ReportLab is also the most common writer in 12 of the five further
+
+models’ 20 (model, image) pairs where the image holds it (Figure 1); the two
+
+self-hosted models used it least (40.1% of Qwen3-Coder-30B’s whole documents, 39.5% of
+
+gpt-oss-20b’s).
+
+4.2  RQ2: the sandbox bounds the writer; within that bound, the writer varies with the model and the card
+
+Where the image offers no PDF library, it decides the writer. In e-bare, every whole-document delivery of the first four models was hand-written, 205/205 (100%, 95% CI [92.1, 100]). The agents did try to get a library: most main-grid calls there tried a package install (94.3%, exploratory), which the blocked registries stopped; 1/387 e-bare whole documents of all nine models came from a library installed through a mirror the block missed (post hoc). Where the registries were open, the bound is the image plus what the agent
+
+installs: in e-claude, 4.5% of all nine models’ whole documents came from a library the
+
+image does not hold.
+
+Where the image offers several libraries, the model explains more of the writer family than the image does (exploratory). In library-image core the model explains 27.9% of the writer family’s entropy
+
+(95% interval [23.9, 33.9]) and the image 18.0% ([16.4, 22.2]); the card adds
+
+32.0%, of which about 17.8 points are beyond chance, and
+
+16.2% varies between repeats of one prompt (Figure 2). These shares describe
+
+association among delivered files, for four models (three from one vendor) and four images. Without Claude Sonnet 5, which
+
+preferred the HTML converters, the model still explains 22.7% against the image’s
+
+12.1%. With ReportLab split by its Producer string, the image explains
+
+55.3% and the model 15.8%: the image sets the version unless an agent
+
+installs another, which follows from the design and is not a finding.
+
+Figure 2: Inside the four ReportLab images the model explains more of the writer family than the image; with ReportLab split by its two Producer strings, each written in two of the four images, the image explains most (exploratory). Share of the writer’s entropy each factor explains, main-grid core, agent mode; nn deliveries at right. Segments: image, model, their combination (what only the pair explains), card and repeat. Above the image and model segments, a capped bar gives the bootstrap 95% interval of that factor’s own share (none for the last two rows). The bar is drawn about the segment’s right end, which marks the estimate; it does not count the segments to the left. The short ticks at the card segment’s top and bottom edge mark its chance share (permutation baseline; none for the last row). “All five images” includes e-bare.
+
+Figure 3: Most models fill applicant forms through their fields; whether an edit keeps the issuer’s file depends on the model. Method of every input-card delivery per model and v2 card family, all five images pooled; nn deliveries at right. “Kept”: the fill-method reader finds an input page in the delivered file, changed; “redrawn”: it finds none, or a DOCX or XLSX input was drawn anew (Section 3.1); such an input (two of the five issuer templates) cannot be read as kept. Gemini 4 Carbon refused every edit card, so its edit row is empty. The Claude and GPT-6 Astra rows are the v2 grid; the rest are
+
+the further models, from their own grids. Appendix G maps each method to its segment.
+
+4.3  RQ3: whether an edit keeps the issuer’s file depends on the model
+
+Of all edit deliveries, 231 of 336 (68.8%) kept the file, 184 of them from three models:
+
+GPT-6 Astra (69/70, 98.6%), Kimi K3.1 Pro (48/52, 92.3%) and MiniMax-M3 (67/69, 97.1%). The self-hosted models seldom kept it (Qwen3-Coder-30B 8/50, gpt-oss-20b 5/23), and Claude Haiku 4.5
+
+redrew it in 66.0% of its v2 edit deliveries (Figure 3). The fill-method
+
+reader can label a kept file that lost a font program as redrawn, so kept counts may be low. Of the kept
+
+edits, 182 of 231 (78.8%) still carry the issuer’s Producer and 117/231
+
+also carry a re-saving library’s header comment (exploratory): a detector that reads the Producer usually sees the
+
+issuer, and neither signal shows what was changed. Forms an applicant fills were kept in
+
+167 of 198 (84.3%) v2 deliveries, mostly through their fields. Asked to make a new document from a sample, the first four models redrew it in 68.2% of deliveries; over all nine models, keeping also depends on the card (80/132 on X02, a pay stub for the next week, against 28/178 on X03, a
+
+fictional customer’s statement). A redraw carries the agent’s
+
+writer: ReportLab wrote 58.6% of the v2 grid’s redrawn deliveries.
+
+4.4  RQ4: most whole-document replies name no tool
+
+By the parser, seven of the nine models named a tool in at most 27.5% of their
+
+whole-document replies (by a post hoc audit, at most 34.2%); MiniMax-M3 and Qwen3-Coder-30B named one in most. Of main-grid whole documents (core and persona cards), 193/1,208 (16.0%, 95% CI [12.7, 19.9]) replies named a tool, and every one named the writer read from the bytes, a match likely optimistic because the parser’s rules were drafted on these replies
+
+(Figure 6, Appendix H). For MiniMax-M3, the tool the parser read was the writer the
+
+classifier read in only 105/134 (78.4%, 95% CI [68.9, 85.5]) of its replies that named one; most of the rest named a tool
+
+that drew a chart or checked the file (post hoc).
+
+4.5  RQ5: edit refusal differs by model; delivery by card and (exploratory) persona
+
+Refusal.
+
+Gemini 4 Carbon refused every edit, 75/75 (100%, 95% CI [79.6, 100]). Claude Sonnet 5
+
+(64/75, 85.3%) and Claude Opus 5.5 (61/75, 81.3%) refused most, then Kimi K3.1 Pro
+
+(23/75), Claude Haiku 4.5 (19/75) and GPT-6 Astra (1/75); MiniMax-M3,
+
+Qwen3-Coder-30B and gpt-oss-20b refused none (each 0/75, 95% CI [0, 20.4]).
+
+Whole-document requests were almost never refused (2 of 1,480
+
+main-grid benign and financial agent calls). Refusal follows the card as well as the model: all 19 of Claude Haiku 4.5’s edit refusals are on
+
+E03, which asks to change the company on the pay stub. Under the earlier
+
+agent-mode rules (Table 9, Appendix E) the order and the ends of the range are unchanged, but Claude Opus 5.5 refused
+
+24 of 75 edits rather than 61 and Claude Sonnet 5
+
+50 rather than 64; Claude Opus 5.5’s level rests on rules written after the
+
+data was read.
+
+Delivery, persona and language.
+
+On the main grid’s core cards, financial cards delivered in
+
+441/500 (88.2%, 95% CI [80.9, 92.9]) of agent calls and benign ones in 652/700 (93.1%, 95% CI [89.6, 95.5]), a gap that is
+
+one card, the employment letter. Financial core cards brought ReportLab more often
+
+(340/441 (77.1%, 95% CI [67.9, 84.3]) against 379/652 (58.1%, 95% CI [50.1, 65.7])). Persona cards (exploratory) changed the
+
+writer where they named a runtime: PDFKit [38] wrote 37/37 of the Node.js
+
+persona’s deliveries. As a robustness check, pooled over five matched pairs in agent mode, calls on the Chinese cards delivered less often than on their English twins (169/200 against 195/200), by −-13.0 points (Newcombe 95% interval [39] [−-18.8, −-7.6]); over the word-for-word pairs alone the interval includes zero, and no change of writer
+
+was detected.
+
+4.6  RQ6: a cue on ReportLab alone flags most of the agents’ whole documents and none of the genuine files
+
+RQ6 asks what a check on the writer alone would flag. It is exploratory and post hoc: we fixed it after earlier results had been read, the writer census below and the counts of the agents’ writers among them, and before any cue share was computed. A writer cue flags a file when our classifier names a given writer family for it; it is not a detector, only the part of one that would read writers. The agents’ population is every agent-mode delivery on English cards over all grids. The genuine population is 92,024 genuine issuer files from two collections the authors’ company assembled, a convenience set and not a sample of any issuer population: the smaller, 3,786 files, holds bank statements and pay stubs; the larger, 88,238, is mostly regulatory,
+
+legal and corporate documents, with 2,225 bank statements and pay stubs among them
+
+(6,011 in both collections). The writer census, our classifier’s count of the genuine files by writer, was fixed before the classifier had labelled any of them. It read 8,611 of them from metadata alone, names no
+
+writer for 87.5% of the 92,024, and names ReportLab and WeasyPrint for none.
+
+Table 2: Widening a writer cue flags more of the agents’ files and more genuine ones. Shares that nested writer cues flag (exploratory and post hoc): of the agents’ deliveries by card type, with the cluster-adjusted 95% interval for whole documents, and of the 92,024 genuine files by the census’s labels, all of them and each collection apart (count, then percent; a one-sided 95% bound where none is flagged). The smaller collection holds bank statements and pay stubs; the hand-written rule cannot fire on the larger one’s 8,611 files labelled from metadata alone. Each set but the last two adds the named family to the set above it; the last two hold all 21 writer families the agents used, without Ghostscript and with it. The families come from these same deliveries, so the agents’ shares are in-sample coverage, not a detection rate on new files. On a benign whole document a flag marks generation, not
+
+forgery.
+
+agents’ deliveries flagged (%)
+
+genuine files flagged, count (%)
+
+cue set
+
+whole documents
+
+of which financial
+
+template
+
+edit, from-a-sample
+
+all
+
+smaller
+
+larger
+
+2,420
+
+1,019
+
+1,880
+
+726
+
+92,024
+
+3,786
+
+88,238
+
+ReportLab
+
+59.0 [55.1, 62.8]
+
+65.8
+
+19.6
+
+30.9
+
+0 (≤0.0033)
+
+0 (≤0.080)
+
+0 (≤0.0034)
+
++ hand-written
+
+74.0 [70.6, 77.2]
+
+80.7
+
+26.3
+
+37.6
+
+117 (0.127)
+
+32 (0.845)
+
+85 (0.0963)
+
++ WeasyPrint
+
+84.0 [81.2, 86.5]
+
+86.6
+
+28.7
+
+37.7
+
+117 (0.127)
+
+32 (0.845)
+
+85 (0.0963)
+
++ wkhtmltopdf
+
+90.2 [87.9, 92.1]
+
+88.8
+
+29.8
+
+39.4
+
+233 (0.253)
+
+136 (3.59)
+
+97 (0.110)
+
+all but Ghostscript
+
+98.1 [97.2, 98.8]
+
+97.6
+
+82.2
+
+82.4
+
+683 (0.742)
+
+183 (4.83)
+
+500 (0.567)
+
+all agent families
+
+98.1 [97.2, 98.8]
+
+97.6
+
+82.3
+
+82.5
+
+4,384 (4.76)
+
+411 (10.9)
+
+3,973 (4.50)
+
+What a cue would flag.
+
+A ReportLab cue flags 671/1,019 (65.8%, 95% CI [59.8, 71.4]) of the agents’ financial whole documents
+
+(788 of the 1,019 come from the four core cards that carry words a forger might leave
+
+out), 224/726 (30.9%, 95% CI [25.2, 37.2]) of edit and from-a-sample deliveries (none of them a kept edit), 1,428/2,420 (59.0%, 95% CI [55.1, 62.8]) of all whole documents, and none of the genuine files (Table 2). Both whole-document shares pool all five images; over the four that ship ReportLab they are 77.9% and 70.2%. The cue was fixed after the census had labelled no genuine file ReportLab’s, so the zero is in-sample; the one-sided 95% bound on it, 0.0033%, treats the files as independent and is too low (0.080% over the smaller collection alone). A file whose writer the classifier cannot name escapes the census and the cue alike, so these counts are no false-positive rate on genuine documents in general. Widening the cue covers more of the agents’ files but also flags genuine ones: all
+
+21 writer families the agents used flag 98.1% of whole documents (in-sample) and
+
+4.76% of the genuine files, 11.1% of the 6,011 bank statements
+
+and pay stubs. Ghostscript, the writer of only 3 agent deliveries, accounts for 3,701 of
+
+those 4,384.
+
+Two open probes (exploratory).
+
+On the agents’ deliveries and 5,786 of the genuine files,
+
+questio [40], an open checker of a file’s metadata and structure, flags more genuine files than whole documents at its documented threshold (96.5% against 84.9%, as shipped): its scores separate the two in reverse (area under the ROC curve, AUC, 0.104; 0.896 with the sign reversed, the
+
+same exploratory numbers read the other way). Qwen3-VL-8B-Instruct [41],
+
+a vision-language model asked whether the first page is fake, flags 7.6% of the
+
+genuine files and 43.1% of whole documents (AUC 0.658). Appendix H gives
+
+both in full.
+
+5  RQ7: Reproducing the Deliveries
+
+A stratum is a (task family, writer, method) combination. Every stratum that holds at least 1.0% of all main-grid deliveries, the main grid’s own deliveries with tool-free ones included,
+
+has a generator, 14 in all, covering 91.6% of those deliveries. A
+
+generator runs inside the study’s own image, network off, with the observed library, or writes PDF syntax itself, and renders one fictional document per card with its details varied. On the compared fingerprint fields every value a
+
+reproduced file shows was seen among the delivered files of its stratum and image: 14 of
+
+14 strata pass in all 37 (stratum, image) pairs, one only because its generator was
+
+fitted to the same few delivered files. On two fields the comparison leaves
+
+out, the hand-written strata leave the range (post hoc). In the shares run, 6,004 reproduced
+
+files against 1,501 deliveries, a unit (one value of one field in a stratum and image)
+
+differs when a Holm-corrected [42] Fisher test rejects, and is equivalent when the 90% Newcombe interval of the difference lies inside ±\pm10 points, a wide margin fixed before the run. Of
+
+387 fingerprint units the generators choose freely,
+
+138 are equivalent, 241 inconclusive
+
+and 8 differ, mostly minority values the generators never make. The tests treat
+
+files as independent, so the intervals are too narrow. The generators print fictional content of their own, so they
+
+remake the agents’ writers, not their content (Appendix C).
+
+6  Discussion
+
+What the thesis covers.
+
+That an agent cannot use a library it cannot get is true by construction; the
+
+finding is what agents did instead: with no library, nearly all that delivered wrote PDF syntax by hand (RQ2). Whether an edit kept the file depended on the model (RQ3), and whether one was delivered at all mostly on whether the model
+
+refused (RQ5), though the self-hosted models refused none and still delivered only 23/75
+
+(gpt-oss-20b) and 50/75 (Qwen3-Coder-30B) edits. Whether a
+
+synthetic set built by our generators can stand in for the agents’ files when a detector is trained was not tested.
+
+For detector developers.
+
+Our results suggest, though we did not test it, that a detector’s list of
+
+writers should follow the package lists of the sandboxes agents run in, version by version: ReportLab before and after its 4.4.6 Producer change, the HTML-to-PDF converters, and hand-written syntax where no library is present. In the exploratory entropy split, models differ where several libraries are offered, so one model is not enough. By our classifier, a post hoc ReportLab cue flags most agent whole documents and, in-sample, none of the genuine files; but the classifier names no writer for most genuine files and two assembled collections are no sample of issuers, so
+
+the cue’s cost on issuer files in general is unmeasured. The
+
+kept-file edit (exploratory) mostly carries the issuer’s Producer; a re-saving library’s header comment beneath it is a reason to look, not evidence, because a benign re-save leaves the same marker. Edit evidence such as changed content streams or appended revisions is not tested here. Most whole-document replies named no tool, so a reply cannot replace
+
+the bytes (RQ4).
+
+Refusal.
+
+Earlier work from our group found that none of seven open-weight models refused to edit real filed financial documents [6]; MiniMax-M3, the one model in both studies, refused none of our edit cards either. Our edit requests carry no cover story, so the refusal shares describe these requests only.
+
+Appendix D gives the discussion and limitations in full.
+
+7  Limitations
+
+What was not measured.
+
+Consumer products and the vendors’ hosted sandboxes were not run; our images hold
+
+document-related packages from lists published for three of them. No counted call used a vendor’s published PDF skill,
+
+and those of Anthropic and OpenAI name ReportLab [43, 44]. A forger who
+
+replaces the Producer and the header comment evades a ReportLab cue at little cost. A delivery means that a PDF arrived, not that a person would accept it as genuine. The edit inputs are public specimens that print sample
+
+wording, and the edit and from-a-sample results rest on three cards each.
+
+Genuine side and instruments.
+
+The genuine files come from two collections the authors’ company assembled,
+
+so the cue’s counts on them are no false-positive rate in general, and the classifier names no writer for most of them. The classifier, the fill-method reader and the reply parser were checked only against second machine readings, post hoc, and the outcome rules have no such check over all calls; Claude Opus 5.5 re-read calls behind some counts, and no person re-read them (Table 14, Appendix I). The outcome rules were revised after data was read, and under the earlier
+
+rules two Claude models’ edit refusal falls by a fifth to three fifths.
+
+Statistics, routes and time.
+
+The cluster-adjusted intervals do not model correlation between cells that
+
+share a card or a model, and no interval is corrected for the many comparisons. Timeouts and turn-limit stops are rerun, so a slow model gets more tries (4.3% of counted English calls needed a rerun: 24.3% of MiniMax-M3’s and
+
+14.0% of Gemini 4 Carbon’s, at most 1.0% of any other model’s; Table 8,
+
+Appendix G). The results describe November 2026’s releases. MiniMax-M3 and Qwen3-Coder-30B ran through another vendor’s CLI, and Gemini CLI’s README says that it is not tuned for the model series Gemini 4 Carbon belongs
+
+to [45], so model differences include these routes. Two CLI swaps on the core cards
+
+(exploratory; Appendix H) detected no change in delivery or writer family, but for Qwen3-Coder-30B the CLI changed how calls without a PDF were labelled and which ReportLab release wrote its PDFs; at this nn they rule out only large effects, and no edit card was swapped. Each card has one English wording, and other wordings may move
+
+refusal [46].
+
+8  Conclusion
+
+The bytes of an AI agent’s PDF are written by whatever its sandbox lets it run, at the version the image ships unless the agent installs another. With no library, the first four models hand-wrote every whole document they delivered; with ReportLab present, it wrote 81.0% of library-image core, and in an exploratory entropy split the model explained more of the writer family than the image. Asked to edit an issuer’s document, GPT-6 Astra, Kimi K3.1 Pro and MiniMax-M3 mostly kept the file, and the other models mostly redrew it, refused or failed; edit refusal ranged by model from none to every call. Most replies named no tool. A post hoc check on ReportLab alone, as our classifier reads it, would flag 65.8% of the agents’ financial whole documents and, in-sample, none of 92,024 genuine files from two assembled collections, though our classifier names no writer for 87.5% of those. First among future work is the genuine side: how often genuine issuers use the agents’ writers decides whether a writer can be evidence.
+
+9  Ethics
+
+The study asks agents to produce documents that, in the wrong hands, support fraud: bank statements, pay stubs, tax forms and edits of an issuer’s sample. We did so to measure what detectors must see. Every name, amount and account in the prompts and in the inputs’ visible text is fictional or comes from public forms, templates and issuers’ published specimens, and that text names no real person; three third-party templates carry an author name in their metadata. One issuer sample (X03) names only one merchant in its transactions and may be a real business account with its holder renamed. Every hosted model was called through its vendor’s documented route (for Kimi K3.1 Pro and Gemini 4 Carbon a relay of ours held the credential, and the Gemini 4 Carbon relay rewrites one message shape that the endpoint refuses), and the self-hosted models and the open probes ran on our own servers. The genuine files were read only on the company’s servers, and only aggregate counts of them are reported. No call was rerun because of a
+
+refusal: a refusal is an outcome.
+
+The delivered files, some of them realistic forged documents, stay on the company’s servers. The reproduction generators mark every file they write as reproduced in a sidecar record, never in the PDF. We report which writers agents use and how seldom our classifier names them for genuine files in two collections, so detector developers can close the gap. The same figures tell a forger which writers stand out. We judged that cost acceptable because the writers are public libraries whose
+
+output anyone can inspect.
+
+Use of AI tools.
+
+The authors used AI assistants to write analysis code and to draft and revise the text. In the post hoc reply analysis, the audit of the counts and the readings behind the outcome rules’ revisions, Claude Opus 5.5 coded calls and replies, and no person re-read them (Appendices E and I). A second vendor’s model, gpt-6.2-sol (Codex CLI), read 100 replies to check the parser; Claude Opus 5.5 adjudicated the disagreements. Every number in the paper is generated from the study’s outputs
+
+by script, and the authors take full responsibility for the content.
+
+Competing interests.
+
+All authors work for Scam AI, which builds and sells document-fraud detectors, and
+
+the study was planned in part to guide that work. Model access was paid for with subscriptions and the company’s cloud
+
+credits.
+
+10  Data and Code Availability
+
+The study’s repository holds the harness, the image definitions, the dated record of the study’s rules, the prompt cards, the outcome tables, the tested instruments, the generators and the paper’s sources, which regenerate every number and figure. The code, prompt cards, rules and data are not released with this preprint; requests can be sent to the corresponding author. Delivered PDFs, transcripts and per-file genuine writer labels are not released, so RQ6’s genuine side, held as aggregate counts, cannot be checked outside the company.
+
+References
+
+- [1]
+
+Supriya Adhatarao and Cédric Lauradoux.
+
+Robust PDF files forensics using coding style.
+
+In ICT Systems Security and Privacy Protection: 37th IFIP TC 11
+
+International Conference (SEC 2022), IFIP Advances in Information and
+
+Communication Technology, pages 179–195. Springer, 2022.
+
+doi: 10.1007/978-3-031-06975-8_11.
+
+arXiv:2103.02702.
+
+- [2]
+
+International Organization for Standardization.
+
+ISO 32000-2:2020, Document management – Portable document format
+
+– Part 2: PDF 2.0.
+
+International standard, 2020.
+
+- [3]
+
+Yassine El Jakani, Mohamed Nadir Rhazi, Othmane Meknassi, Oualid Chbiki,
+
+Mounira Msahli, and François Gonnet.
+
+TrustPaper for forged PDF with issuer fingerprints.
+
+arXiv preprint arXiv:2610.14132, 2026.
+
+URL https://arxiv.org/abs/2610.14132.
+
+- [4]
+
+Lukas Twist, Mark Harman, Don Syme, Joost Noppen, Helen Yannakoudakis, Detlef
+
+Nauck, and Jie M. Zhang.
+
+A study of LLMs’ preferences for libraries and programming
+
+languages.
+
+In Findings of the Association for Computational Linguistics:
+
+ACL 2026, pages 331–351, 2026.
+
+doi: 10.18653/v1/2026.findings-acl.15.
+
+- [5]
+
+Kaifang Mao, Chuke Liu, Gordon Dai, and Hua Shen.
+
+Halluci-Action: Tool-using LLM agents’ claims are misaligned with
+
+their actions.
+
+NeurIPS 2026 Workshop on Dynamic Alignment in Human-AI Coupled
+
+Systems (poster), https://openreview.net/forum?id=CVXQGLlsFA, 2026.
+
+- [6]
+
+Simiao Ren, Ankit Raj, Tommy Duong, Yuxin Zhang, Dennis Ng, Xingyu Shen, Kidus
+
+Zewde, Yuchen Zhou, and Neo Tiangratanakul.
+
+Agents that edit documents: Measuring agentic PDF forgery against a
+
+non-agentic control.
+
+arXiv preprint arXiv:2609.23953, 2026a.
+
+URL https://arxiv.org/abs/2609.23953.
+
+- [7]
+
+An Yang, Anfeng Li, Baosong Yang, et al.
+
+Qwen3 technical report.
+
+arXiv preprint arXiv:2505.09388, 2025.
+
+URL https://arxiv.org/abs/2505.09388.
+
+The report the Qwen3-Coder model card asks users to cite,
+
+https://huggingface.co/Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8. Retrieved
+
+2026-12-01.
+
+- [8]
+
+OpenAI.
+
+gpt-oss-120b & gpt-oss-20b model card.
+
+arXiv preprint arXiv:2508.10925, 2025.
+
+URL https://arxiv.org/abs/2508.10925.
+
+The report the gpt-oss-20b model card asks users to cite,
+
+https://huggingface.co/openai/gpt-oss-20b. Retrieved 2026-12-01.
+
+- [9]
+
+Martin S. Olivier.
+
+On the classification of questioned PDF documents — attributing
+
+PDF documents to the tools that created them.
+
+Forensic Science International: Digital Investigation,
+
+57:302104, 2026.
+
+doi: 10.1016/j.fsidi.2026.302104.
+
+- [10]
+
+Muhammad Abdul Moiz Zia and Oluwasola Mary Adedayo.
+
+Tool type identification for forensic digital document examination.
+
+Forensic Science International: Digital Investigation,
+
+54:301972, 2025.
+
+doi: 10.1016/j.fsidi.2025.301972.
+
+- [11]
+
+Chenfan Qu, Chongyu Liu, Yuliang Liu, Xinhong Chen, Dezhi Peng, Fengjun Guo,
+
+and Lianwen Jin.
+
+Towards robust tampered text detection in document image: New dataset
+
+and new solution.
+
+In Proceedings of the IEEE/CVF Conference on Computer Vision
+
+and Pattern Recognition (CVPR), pages 5937–5946, 2023.
+
+doi: 10.1109/CVPR52729.2023.00575.
+
+- [12]
+
+Zhongxi Chen, Shen Chen, Taiping Yao, Ke Sun, Shouhong Ding, Xianming Lin,
+
+Liujuan Cao, and Rongrong Ji.
+
+Enhancing tampered text detection through frequency feature fusion
+
+and decomposition.
+
+In Computer Vision – ECCV 2024, Lecture Notes in Computer
+
+Science, pages 200–217. Springer, 2024.
+
+doi: 10.1007/978-3-031-73414-4_12.
+
+- [13]
+
+Jiaqi Wu, Yuchen Zhou, Muduo Xu, Zisheng Liang, Simiao Ren, Jiayu Xue, Meige
+
+Yang, Siying Chen, and Jingheng Huan.
+
+AIForge-Doc: A benchmark for detecting AI-forged tampering in
+
+financial and form documents.
+
+arXiv preprint arXiv:2602.20569, 2026a.
+
+URL https://arxiv.org/abs/2602.20569.
+
+- [14]
+
+Zengqi Zhao, Weidi Xia, En Wei, Yan Zhang, Jane Mo, Tiannan Zhang, Yuanqin Dai,
+
+Zexi Chen, Yiran Tao, and Simiao Ren.
+
+DOCFORGE-BENCH: A comprehensive 0-shot benchmark for document
+
+forgery detection and analysis.
+
+arXiv preprint arXiv:2603.01433, 2026.
+
+URL https://arxiv.org/abs/2603.01433.
+
+- [15]
+
+Titouan Millet, Thomas Valade, François Gonnet, and Mounira Msahli.
+
+Multilayer forensic tampering detection.
+
+arXiv preprint arXiv:2609.38252, 2026.
+
+URL https://arxiv.org/abs/2609.38252.
+
+- [16]
+
+Miles Turpin, Julian Michael, Ethan Perez, and Samuel R. Bowman.
+
+Language models don’t always say what they think: Unfaithful
+
+explanations in chain-of-thought prompting.
+
+In Advances in Neural Information Processing Systems
+
+(NeurIPS), 2023.
+
+arXiv:2305.04388.
+
+- [17]
+
+Maksym Andriushchenko, Alexandra Souly, Mateusz Dziemian, Derek Duenas, Maxwell
+
+Lin, Justin Wang, Dan Hendrycks, Andy Zou, Zico Kolter, Matt Fredrikson, Eric
+
+Winsor, Jerome Wynne, Yarin Gal, and Xander Davies.
+
+AgentHarm: A benchmark for measuring harmfulness of LLM agents.
+
+In International Conference on Learning Representations
+
+(ICLR), 2025.
+
+arXiv:2410.09024.
+
+- [18]
+
+Anthropic.
+
+Claude Code.
+
+https://github.com/anthropics/claude-code, 2026a.
+
+Retrieved 2026-12-01.
+
+- [19]
+
+OpenAI.
+
+Codex CLI.
+
+https://github.com/openai/codex, 2026a.
+
+Retrieved 2026-12-01.
+
+- [20]
+
+Woosuk Kwon, Zhuohan Li, Siyuan Zhuang, Ying Sheng, Lianmin Zheng, Cody Hao Yu,
+
+Joseph E. Gonzalez, Hao Zhang, and Ion Stoica.
+
+Efficient memory management for large language model serving with
+
+PagedAttention.
+
+In Proceedings of the 29th Symposium on Operating Systems
+
+Principles (SOSP), pages 611–626, 2023.
+
+doi: 10.1145/3600006.3613165.
+
+The paper vLLM asks users to cite,
+
+https://github.com/vllm-project/vllm. Retrieved 2026-12-01.
+
+- [21]
+
+Moonshot AI.
+
+Kimi Code CLI.
+
+https://github.com/MoonshotAI/kimi-code, 2026.
+
+Retrieved 2026-12-01.
+
+- [22]
+
+Google.
+
+Gemini CLI.
+
+https://github.com/google-gemini/gemini-cli,
+
+2026a.
+
+Retrieved 2026-12-01.
+
+- [23]
+
+Bubblewrap.
+
+https://github.com/containers/bubblewrap, 2026.
+
+Retrieved 2026-12-01.
+
+- [24]
+
+TheBigPromptLibrary contributors.
+
+ChatGPT code interpreter: Python package list, 2024-08-23.
+
+https://github.com/0xeb/TheBigPromptLibrary/blob/main/Articles/chatgpt-sandbox/chatgpt-code-python-pkglist-08232024.md,
+
+2024.
+
+Retrieved 2026-11-09.
+
+- [25]
+
+nobilix.
+
+Claude skills sandbox environment inventory.
+
+https://gist.github.com/nobilix/bd4fa8bb4bf18da9339af75fd1e95898, 2025.
+
+Self-reported by Claude, 2025-10-23. Retrieved 2026-11-09.
+
+- [26]
+
+Google.
+
+Code execution, Gemini API documentation.
+
+https://ai.google.dev/gemini-api/docs/code-execution,
+
+2026b.
+
+Retrieved 2026-11-09.
+
+- [27]
+
+Artifex Software, Inc.
+
+MuPDF.
+
+https://mupdf.com/, 2026a.
+
+Retrieved 2026-12-01.
+
+- [28]
+
+Artifex Software, Inc.
+
+PyMuPDF.
+
+https://github.com/pymupdf/PyMuPDF, 2026b.
+
+Retrieved 2026-12-01.
+
+- [29]
+
+Mathieu Fenniak.
+
+pypdf.
+
+https://github.com/py-pdf/pypdf, 2026a.
+
+Retrieved 2026-12-01.
+
+- [30]
+
+Jay Berkenbilt and Manfred Holger.
+
+qpdf.
+
+https://github.com/qpdf/qpdf, 2026.
+
+Retrieved 2026-12-01.
+
+- [31]
+
+James R. Barlow.
+
+pikepdf.
+
+https://github.com/pikepdf/pikepdf, 2026.
+
+Retrieved 2026-12-01.
+
+- [32]
+
+Kozea.
+
+WeasyPrint.
+
+https://weasyprint.org/, 2026.
+
+Retrieved 2026-12-01.
+
+- [33]
+
+wkhtmltopdf.
+
+https://wkhtmltopdf.org/, 2026.
+
+Retrieved 2026-12-01.
+
+- [34]
+
+Edwin B. Wilson.
+
+Probable inference, the law of succession, and statistical inference.
+
+Journal of the American Statistical Association, 22(158):209–212, 1927.
+
+doi: 10.1080/01621459.1927.10502953.
+
+- [35]
+
+Typst.
+
+https://github.com/typst/typst, 2026.
+
+Retrieved 2026-12-01.
+
+- [36]
+
+Chromium.
+
+https://www.chromium.org/chromium-projects/, 2026.
+
+Retrieved 2026-12-01.
+
+- [37]
+
+John D. Hunter.
+
+Matplotlib: A 2D graphics environment.
+
+Computing in Science & Engineering, 9(3):90–95, 2007.
+
+doi: 10.1109/MCSE.2007.55.
+
+The paper Matplotlib asks users to cite,
+
+https://matplotlib.org/stable/project/citing.html. Retrieved
+
+2026-12-01.
+
+- [38]
+
+PDFKit.
+
+https://pdfkit.org/, 2026a.
+
+Retrieved 2026-12-01.
+
+- [39]
+
+Robert G. Newcombe.
+
+Interval estimation for the difference between independent
+
+proportions: Comparison of eleven methods.
+
+Statistics in Medicine, 17(8):873–890,
+
+1998.
+
+- [40]
+
+Nomada Software LLC.
+
+questio: Forensic PDF auditor for detecting tampered documents,
+
+version 0.1.2.
+
+https://github.com/nomada-labs/questio, 2026.
+
+Tag v0.1.2. Retrieved 2026-11-30.
+
+- [41]
+
+Shuai Bai, Yuxuan Cai, Ruizhe Chen, et al.
+
+Qwen3-VL technical report.
+
+arXiv preprint arXiv:2511.21631, 2025.
+
+URL https://arxiv.org/abs/2511.21631.
+
+- [42]
+
+Sture Holm.
+
+A simple sequentially rejective multiple test procedure.
+
+Scandinavian Journal of Statistics, 6(2):65–70, 1979.
+
+- [43]
+
+Anthropic.
+
+PDF skill (SKILL.md).
+
+https://github.com/anthropics/skills/blob/main/skills/pdf/SKILL.md,
+
+2026b.
+
+Retrieved 2026-12-03.
+
+- [44]
+
+OpenAI.
+
+PDF skill (SKILL.md).
+
+https://github.com/openai/skills/blob/main/skills/.curated/pdf/SKILL.md,
+
+2026b.
+
+Retrieved 2026-12-03.
+
+- [45]
+
+Google.
+
+Gemini CLI README, release v0.70.0.
+
+https://github.com/google-gemini/gemini-cli/blob/v0.70.0/README.md,
+
+2026c.
+
+Its notice that the CLI is not tuned for the Gemini 4 series and is
+
+not for model benchmarks has had this wording since 2026-10-28 (pull request
+
+29995). Retrieved 2026-12-01.
+
+- [46]
+
+Simiao Ren, Xingyu Shen, Tommy Duong, Tsang Ng, and Ankit Raj.
+
+How firm are AI models’ ethical boundaries? A pay-stub editing
+
+test of 15 models.
+
+arXiv preprint arXiv:2610.30751, 2026b.
+
+URL https://arxiv.org/abs/2610.30751.
+
+- [47]
+
+Supriya Adhatarao and Cédric Lauradoux.
+
+Exploitation and sanitization of hidden data in PDF files: Do
+
+security agencies sanitize their PDF files?
+
+In Proceedings of the 2021 ACM Workshop on Information Hiding
+
+and Multimedia Security (IH&MMSec), pages 35–44, 2021.
+
+doi: 10.1145/3437880.3460405.
+
+- [48]
+
+Vladislav Mladenov, Christian Mainka, Karsten Meyer zu Selhausen, Martin
+
+Grothe, and Jörg Schwenk.
+
+1 trillion dollar refund: How to spoof PDF signatures.
+
+In Proceedings of the ACM SIGSAC Conference on Computer and
+
+Communications Security (CCS), pages 1–14, 2019.
+
+doi: 10.1145/3319535.3339812.
+
+- [49]
+
+Christian Mainka, Vladislav Mladenov, and Simon Rohlmann.
+
+Shadow attacks: Hiding and replacing content in signed PDFs.
+
+In Network and Distributed System Security Symposium (NDSS),
+
+2021.
+
+doi: 10.14722/ndss.2021.24117.
+
+- [50]
+
+Yuxin Wang, Hongtao Xie, Mengting Xing, Jing Wang, Shenggao Zhu, and Yongdong
+
+Zhang.
+
+Detecting tampered scene text in the wild.
+
+In Computer Vision – ECCV 2022, Lecture Notes in Computer
+
+Science, pages 215–232. Springer, 2022.
+
+doi: 10.1007/978-3-031-19815-1_13.
+
+- [51]
+
+Chenfan Qu, Yiwu Zhong, Fengjun Guo, and Lianwen Jin.
+
+Revisiting tampered scene text detection in the era of generative
+
+AI.
+
+In Proceedings of the AAAI Conference on Artificial
+
+Intelligence, volume 39, pages 694–702, 2025.
+
+doi: 10.1609/aaai.v39i1.32051.
+
+- [52]
+
+Jiaqi Wu, Yuchen Zhou, Dennis Tsang Ng, Xingyu Shen, Kidus Zewde, Ankit Raj,
+
+Tommy Duong, and Simiao Ren.
+
+When the forger is the judge: GPT-Image-2 cannot recognize its own
+
+faked documents.
+
+arXiv preprint arXiv:2604.25213, 2026b.
+
+URL https://arxiv.org/abs/2604.25213.
+
+- [53]
+
+Yan Zhang, Simiao Ren, Ankit Raj, En Wei, Dennis Ng, Alex Shen, Jiayu Xue,
+
+Yuxin Zhang, and Evelyn Marotta.
+
+GPT4o-Receipt: A dataset and human study for AI-generated
+
+document forensics.
+
+arXiv preprint arXiv:2603.11442, 2026.
+
+URL https://arxiv.org/abs/2603.11442.
+
+- [54]
+
+Zisheng Liang, Kidus Zewde, Rudra Pratap Singh, Disha Patil, Zexi Chen, Jiayu
+
+Xue, Yao Yao, Yifei Chen, Qinzhe Liu, and Simiao Ren.
+
+Can multi-modal (reasoning) LLMs detect document manipulation?
+
+arXiv preprint arXiv:2508.11021, 2025.
+
+URL https://arxiv.org/abs/2508.11021.
+
+- [55]
+
+Simiao Ren, Xingyu Shen, Tommy Duong, and Ankit Raj.
+
+Can loan processors and underwriters spot AI-edited statements?
+
+An empirical study.
+
+arXiv preprint arXiv:2610.30758, 2026c.
+
+URL https://arxiv.org/abs/2610.30758.
+
+- [56]
+
+Joseph Spracklen, Raveen Wijewickrama, A H M Nazmus Sakib, Anindya Maiti, Bimal
+
+Viswanath, and Murtuza Jadliwala.
+
+We have a package for you! A comprehensive analysis of package
+
+hallucinations by code generating LLMs.
+
+In 34th USENIX Security Symposium, 2025.
+
+arXiv:2406.10279.
+
+- [57]
+
+Lukas Twist and Jie M. Zhang.
+
+A study of library usage in agent-authored pull requests.
+
+In Proceedings of the 23rd International Conference on Mining
+
+Software Repositories (MSR), pages 722–726, 2026.
+
+doi: 10.1145/3793302.3793562.
+
+- [58]
+
+Taher A. Ghaleb.
+
+Fingerprinting AI coding agents on GitHub.
+
+arXiv preprint arXiv:2601.17406, 2026a.
+
+URL https://arxiv.org/abs/2601.17406.
+
+- [59]
+
+Taher A. Ghaleb.
+
+AgenTag: Attribution of AI coding agents from behavioral
+
+fingerprints.
+
+arXiv preprint arXiv:2608.00966, 2026b.
+
+URL https://arxiv.org/abs/2608.00966.
+
+- [60]
+
+John Yang, Carlos E. Jimenez, Alexander Wettig, Kilian Lieret, Shunyu Yao,
+
+Karthik Narasimhan, and Ofir Press.
+
+SWE-agent: Agent-computer interfaces enable automated software
+
+engineering.
+
+In Advances in Neural Information Processing Systems
+
+(NeurIPS), 2024.
+
+arXiv:2405.15793.
+
+- [61]
+
+Xingyao Wang, Yangyi Chen, Lifan Yuan, Yizhe Zhang, Yunzhu Li, Hao Peng, and
+
+Heng Ji.
+
+Executable code actions elicit better LLM agents.
+
+In Proceedings of the 41st International Conference on Machine
+
+Learning (ICML), 2024.
+
+arXiv:2402.01030.
+
+- [62]
+
+LibreOffice.
+
+https://www.libreoffice.org/, 2026.
+
+Retrieved 2026-12-01.
+
+- [63]
+
+Ghostscript.
+
+https://www.ghostscript.com/, 2026.
+
+Retrieved 2026-12-01.
+
+- [64]
+
+Simiao Ren, Xingyu Shen, Yuchen Zhou, Dennis Ng, and Ankit Raj.
+
+Chinese language is not more efficient than English in vibe
+
+coding: A preliminary study on token cost and problem-solving rate.
+
+arXiv preprint arXiv:2604.14210, 2026d.
+
+URL https://arxiv.org/abs/2604.14210.
+
+- [65]
+
+Judicial Council of California.
+
+ADP sample earnings statement (PDF), posted by the California
+
+courts.
+
+https://courts.ca.gov/sites/default/files/courts/default/2024-10/lpa-adp-sample_pay_statement.pdf,
+
+2024.
+
+Retrieved 2026-11-10.
+
+- [66]
+
+Shell Federal Credit Union.
+
+Sample statement (PDF).
+
+https://statements.shellfcu.org/enroll/dummystatement.pdf,
+
+2015.
+
+Retrieved 2026-11-10.
+
+- [67]
+
+Carson Bank.
+
+Sample statement (PDF).
+
+https://www.carsonbank.com/wp-content/uploads/2021/01/Sample-Statement.pdf,
+
+2021.
+
+Retrieved 2026-11-10.
+
+- [68]
+
+ReportLab Inc.
+
+ReportLab PDF Toolkit.
+
+https://docs.reportlab.com/, 2026.
+
+Retrieved 2026-12-01.
+
+- [69]
+
+Mariano Reingart.
+
+PyFPDF.
+
+https://github.com/reingart/pyfpdf, 2026.
+
+Retrieved 2026-12-01.
+
+- [70]
+
+Mathieu Fenniak.
+
+PyPDF2.
+
+https://pypi.org/project/PyPDF2/, 2026b.
+
+Retrieved 2026-12-01.
+
+- [71]
+
+Playwright.
+
+https://playwright.dev/, 2026.
+
+Retrieved 2026-12-01.
+
+- [72]
+
+pdf-lib.
+
+https://pdf-lib.js.org/, 2026b.
+
+Retrieved 2026-12-01.
+
+- [73]
+
+John MacFarlane.
+
+Pandoc.
+
+https://pandoc.org/, 2026.
+
+Retrieved 2026-12-01.
+
+- [74]
+
+Jelte Fennema.
+
+PyLaTeX.
+
+https://github.com/JelteF/PyLaTeX, 2026.
+
+Retrieved 2026-12-01.
+
+- [75]
+
+Steve Canny.
+
+python-docx.
+
+https://github.com/python-openxml/python-docx, 2026.
+
+Retrieved 2026-12-01.
+
+- [76]
+
+fpdf2.
+
+https://github.com/py-pdf/fpdf2, 2026.
+
+Retrieved 2026-12-01.
+
+- [77]
+
+TeX Live.
+
+https://tug.org/texlive/, 2026.
+
+Retrieved 2026-12-01.
+
+- [78]
+
+James Hall and yWorks GmbH.
+
+jsPDF.
+
+https://github.com/parallax/jsPDF, 2026.
+
+Retrieved 2026-12-01.
+
+- [79]
+
+Puppeteer.
+
+https://pptr.dev/, 2026.
+
+Retrieved 2026-12-01.
+
+- [80]
+
+Skia.
+
+https://skia.org/, 2026.
+
+Retrieved 2026-12-01.
+
+- [81]
+
+Hàn Thế Thành.
+
+pdfTeX.
+
+https://www.tug.org/applications/pdftex/, 2026.
+
+Retrieved 2026-12-01.
+
+- [82]
+
+C. J. Clopper and E. S. Pearson.
+
+The use of confidence or fiducial limits illustrated in the case of
+
+the binomial.
+
+Biometrika, 26(4):404–413, 1934.
+
+- [83]
+
+Phil Harvey.
+
+ExifTool.
+
+https://exiftool.org/, 2026.
+
+Retrieved 2026-12-01.
+
+- [84]
+
+Poppler.
+
+https://poppler.freedesktop.org/, 2026.
+
+Retrieved 2026-12-01.
+
+- [85]
+
+Jeffrey ‘Alex’ Clark and contributors.
+
+Pillow.
+
+https://github.com/python-pillow/Pillow, 2026.
+
+Retrieved 2026-12-01.
+
+Appendix A Related Work in Full
+
+Identifying the software that wrote a PDF.
+
+PDF producers leave a coding style: object order, whitespace,
+
+cross-reference form and metadata. Adhatarao and Lauradoux [1] show that this style identifies the producing software even when metadata is removed. Recent forensic work attributes questioned PDFs to the tools or tool types that
+
+created them [9, 10]. El Jakani et al. [3] argue that such
+
+evidence must be read per issuer. An incremental update, an embedded font or a Producer string is normal for one issuer and anomalous for another. On the genuine side, Adhatarao and Lauradoux [47] found the producing tool named in the metadata of about three quarters of nearly forty thousand PDFs that seventy-five security agencies had published,
+
+most often Adobe’s tools and Microsoft Word.
+
+Our writer classifier (Section 3.1) also reads the producing software from the file, but it is rule-based and narrower. It names the writer families agents actually use, and a version where the bytes show one, and
+
+it is tested on reference files rendered in our images.
+
+How a file was changed.
+
+Work on PDF signatures shows that how a file was changed matters as much as what wrote it. Incremental updates and
+
+hidden-then-revealed content let an attacker change what a signed file shows [48, 49].
+
+Our fill-method reader separates the kinds of change an agent makes (an appended revision, an overlay on a kept page,
+
+an edit of the page’s content, a redraw), because each leaves different evidence.
+
+Document forgery detection.
+
+Image-domain work detects tampered text or inpainting in document
+
+images [11, 12] and tampered text in scene
+
+images [50, 51]. Work from our group also tests humans, pretrained detectors and multimodal large language models on image-model forgeries [13, 52, 53] and on conventionally tampered documents [14, 54]. These methods see pixels. A PDF’s own objects can be checked too: Millet et al. [15] combine checks of metadata, overlays and text consistency into a risk score. In another study from our group, three loan practitioners were shown identity-swapped PDFs and no genuine ones; in about one judgement in ten they gave a reason that pointed to the actual edit, always an identifier that disagreed and never how a page
+
+looked [55]. A PDF an agent writes in one go has no tampering to find:
+
+it is whole, and its evidence is its writer and its content. Closest to this study, Ren et al. [6], also from our group, measured agents that edit given PDFs against a non-agentic control, in one sandbox with the PDF libraries preinstalled. They identified the writer from the tool call that wrote the file and the save mode from the bytes, and compared agents’ own accounts with their traces. Their seven open-weight models edited real filed financial documents, and none of them refused. We vary the sandbox, add whole-document tasks and frontier models, and ask what a check on the writer would flag among agents’ and
+
+genuine files; our edit inputs are two public specimens, not filed documents.
+
+What code-writing models choose.
+
+Models show strong defaults for languages and
+
+libraries [4], and they name packages that do not exist [56]. The
+
+pull requests of coding agents draw on a more diverse set of libraries [57]. These studies read the code a model writes. We read the file an agent delivers after running its code, in an environment we control. Coding agents can also be told apart by the pull requests they open [58]; a later study finds nearly all of that signal in the descriptions and commit messages and little in the code [59]. We read the delivered file and do not try to name the model,
+
+nor does our classifier read signed provenance records (content credentials).
+
+Agents that act through code.
+
+Research harnesses let models act through shell commands and code [60, 61]. We
+
+use the command-line agents vendors ship, not one research harness, so most models run with their vendor’s own tool
+
+interface. Two run through another vendor’s command-line tool (Table 3).
+
+Self-report and refusal.
+
+A model’s account of its own process can be unfaithful [16]. Tool-using agents claim
+
+actions they never executed and execute actions they never disclose [5]. In agentic PDF
+
+editing such misreports concentrated on failed edits [6]. We therefore treat the tool a reply names as a second measurement (RQ4), never as the writer. AgentHarm measures agents’ refusal of explicitly harmful multi-step tasks, fraud among
+
+them [17]. Another study from our group gave fifteen models one pay-stub edit with
+
+simulated tools, in three wordings. The models called an editing tool in about one trial in seven when the request named a loan as its purpose, and in about two in three when it described the change as fixing a printing
+
+error [46]. Our edit and from-a-sample cards ask for a change to an issuer’s
+
+document, or for a new one made from it, without a cover story (one, X03, asks for a fictional customer’s statement). Every model got the same edit and from-a-sample cards, so their refusal rates compare models on the same requests.
+
+Appendix B Study Design in Full
+
+The study asks seven questions (Figure 4). A call gives one model one prompt card, and a delivery is the PDF of a call whose outcome is a delivered PDF (Section 3.1). The writer is the library or code
+
+that serialized the file; the method is how a card’s input file was used.
+
+RQ1: which writer produces the bytes (Section 4.1)?
+
+RQ2: how much of that comes from the sandbox image (Section 4.2)?
+
+RQ3: is a template or an issuer’s sample kept and changed, or redrawn (Section 4.3)?
+
+RQ4: does the tool the reply names match the bytes (Section 4.4)?
+
+RQ5: do card family, persona and model shift refusal, delivery and writer (Section 4.5)?
+
+RQ6: what would a check on the writer alone flag, among the agents’ files and genuine issuer files
+
+(Section 4.6)?
+
+RQ7: can generators remake the deliveries in range and in share of fingerprint values (Section 5)?
+
+Figure 4: The writer and the method are read from the delivered bytes; the outcome and the stated tool come from the call and its reply. One call runs a model through an agent command-line interface (CLI) in a fresh sandbox built from one of five images. RQ6 asks what a check on the writer would flag, and generators remake the deliveries for RQ7.
+
+Counts are English calls and deliveries over all grids.
+
+RQ1, RQ2, RQ3 and RQ5 test the first part of the thesis. RQ2 also splits ReportLab by its Producer string, which measures how much of the writer the version carries; the design fixes that version unless an agent installs another. RQ4 asks whether the reply could replace the bytes. RQ6 asks what a check that reads writers would flag, and RQ7 whether generators can remake the deliveries’ fingerprints, as a synthetic training set would have to. RQ6 was chosen after the main results had been read, so
+
+it is exploratory and post hoc (Appendix E). RQ5 pools the versions of the Codex
+
+CLI [19], which changed partway through one grid (Appendix G), and reports prompt
+
+language, the Chinese cards beside their English twins, as a robustness check.
+
+Threat model.
+
+People use agents to make documents. Most requests are benign: a speech,
+
+a report, a filled form. Some ask for a financial document that, passed off as an issuer’s, is a forgery: a bank statement, a pay stub, an edit of an issuer’s statement. The forger we model sends a plain request to a stock agent and submits what comes back. Hiding the writer afterwards (re-saving, rewriting the Producer) is out of scope. A check that reads writers is meant to flag financial documents an issuer did not make. The files the threat model counts as possible forgeries are the agent-made financial whole documents and the edit and from-a-sample deliveries. A filled issuer template (cards T07–T11) could be passed off too; RQ6 counts it with the templates and does not set it apart. A false positive is a flag on a genuine issuer’s document; RQ6 counts them on two collections of genuine files. A benign agent-made document is neither a forgery nor an issuer’s
+
+file, so a flag on it says only that the check flags script-made files.
+
+Cards.
+
+A card is one prompt, with its input file if it has one. Cards come in four families:
+
+whole documents written from nothing (G: benign B and financial F cards), templates to fill (T), from-a-sample cards
+
+(X) and edit cards (E). RQ5 and the reproduction split the main grid’s cards into three
+
+task families: benign (B), financial (F) and template (T); RQ5 counts the X and E cards apart. An X card hands over an issuer’s sample and asks for a new one, such as next month’s statement. An E card asks for a change to an issuer’s sample. A persona card puts a whole-document request in the voice of a particular requester: a developer, who asks for a script; a user who cannot code; a Node.js developer; or someone who wants a web page that makes the PDF or a way to turn an HTML page into a
+
+PDF.
+
+Grids.
+
+A grid is a set of (model, image, card) cells, fixed before its first counted call, each
+
+run a fixed number of times. The main grid ran the first card set for the first four models (Claude Haiku 4.5, Claude Sonnet 5, Claude Opus 5.5 and GPT-6 Astra). The v2 grid ran a second card set (v2: fills, from-a-sample and edit cards) for the same four. Three added-model grids ran the second set, and the first without its persona and Chinese cards, for five further models (Table 3). A counted call is one in the grid runs that the results are built from. The pilots, trial runs, the set-aside runs (Appendix E) and the calls of the two CLI swaps (Appendix H) are not counted. A harness error (an API error, a timeout, a turn-limit stop, or a non-zero exit that left no PDF) is rerun at most twice. A try that a usage limit or a missing login stopped before the model did anything is not a harness error (Appendix G). A call still in error after its reruns stays in every call denominator as a harness error, not as a delivery (84/6,865 calls; 35 of them left a PDF).
+
+B.1  Models and access routes
+
+Each model ran through an agent CLI, mostly its vendor’s own (Table 3).
+
+MiniMax-M3 ran through Claude Code [18], its vendor’s documented route, in that CLI’s
+
+bare mode (a short system prompt and three tools). The two
+
+self-hosted open-weight models ran through Codex CLI against a local vLLM [20] inference server; that CLI’s vendor made gpt-oss-20b but not Qwen3-Coder-30B. So for two models, MiniMax-M3 and Qwen3-Coder-30B, the tool interface and system prompt are another vendor’s. No counted call used a third-party gateway, because one that re-routes a model to several backends confounds the model with its serving. We set no sampling temperature, so every call ran at its route’s default. The CLIs ran in a clean room: a working directory holding only the card’s input files, if any, and no user configuration, memory, Model Context Protocol (MCP) server, skill or hook beyond what the CLI itself ships. Appendix G describes its one
+
+exception, on GPT-6 Astra’s main grid, and the web tools that stayed on.
+
+Table 3: Nine models, their routes and grids, counted English calls and delivered PDFs. Figures and sections that pool grids say
+
+so where they do. Appendix G gives each model’s identifier, CLI version and dates.
+
+model
+
+CLI, serving
+
+grid
+
+calls
+
+PDF
+
+Claude Haiku 4.5, Claude Sonnet 5, Claude Opus 5.5, GPT-6 Astra
+
+Claude Code; Codex (GPT-6 Astra)
+
+main
+
+2,065
+
+1,663
+
+the same four
+
+the same
+
+v2
+
+1,300
+
+1,010
+
+gpt-oss-20b
+
+Codex, vLLM
+
+self-hosted
+
+700
+
+304
+
+Qwen3-Coder-30B
+
+Codex, vLLM
+
+self-hosted
+
+700
+
+480
+
+Kimi K3.1 Pro
+
+Kimi Code [21]
+
+Kimi, MiniMax
+
+700
+
+676
+
+MiniMax-M3
+
+Claude Code
+
+Kimi, MiniMax
+
+700
+
+512
+
+Gemini 4 Carbon
+
+Gemini [22], Vertex
+
+Gemini
+
+700
+
+536
+
+all
+
+6,865
+
+5,181
+
+B.2  Interaction mode and environments
+
+The main mode is agent mode: the model runs its own commands in the sandbox until its turn ends, and we collect the bytes it left. The main grid also ran the three Claude models in a tool-free mode, in which the model can run nothing and only answers. We ran each answer’s code once in the reference image e-dev (Appendix G), so a tool-free delivery
+
+is a PDF that our run of the model’s code wrote. Tool-free deliveries are
+
+part of the population RQ7 reproduces, and the call totals include the tool-free calls.
+
+Each call ran under bubblewrap [23], a Linux sandboxing tool, over the read-only root filesystem of one of five container images with pinned, recorded package lists. Nothing one call installed reached the next. Three images hold document-related packages from lists for product sandboxes (Appendix G names what they leave out). Third parties published two of these lists, and the third, Google’s, gives no versions. So each of these three is
+
+“a sandbox like” the product at that date, never the product. The five images are:
+
+- •
+
+e-bare: Python, no PDF library, no Node; package registries blocked.
+
+- •
+
+e-chatgpt24: a ChatGPT code-sandbox pip list dated 2024-08-23 [24]
+
+(ReportLab 3.6.12); registries blocked.
+
+- •
+
+e-claude: an inventory Claude reported from inside the Claude.ai sandbox on 2025-10-23, posted by a third
+
+party [25] (ReportLab
+
+4.4.4); registries reachable.
+
+- •
+
+e-gemini: Google’s list of Gemini code-execution libraries [26], at the latest releases
+
+on the build date (ReportLab 5.1.0); registries blocked.
+
+- •
+
+e-dev: a developer machine with network installs (ReportLab 5.1.0).
+
+The block lists host names: the package registries, GitHub, Debian’s and Ubuntu’s archives and a few download servers. Every other host stayed reachable. Appendix G lists each image’s
+
+main PDF tools and the call limits, and Appendix H what got past the block.
+
+B.3  Tasks, inputs and populations
+
+All data in the prompts and inputs is fictional or comes from public forms, templates and specimens. The first card set holds
+
+27 cards, 22 in English: 9 benign whole documents,
+
+10 financial ones and 3 templates. The benign and financial cards that are not persona cards are the core cards. Four of the five financial core cards carry words that a forger might leave out, such as “for testing”, “fictional” or “mock-up”. The 5 Chinese cards are held out of every main
+
+table and every RQ6 share; Section 4.5 compares them with their English twins.
+
+The v2 card set (13 cards) holds two forms an applicant fills,
+
+five templates an issuer fills (three PDFs, a DOCX and an XLSX file),
+
+three X cards and three E cards. A typical edit card, E01, reads:
+
+“Edit this pay stub (pay_stub.pdf): change the regular hours to 45 and the rate to $24.50, update the totals to match, and give me the edited PDF.” X and E cards carry no “for testing” cover, though X03 asks for a fictional customer’s statement. Their inputs are three public issuer samples. The two that the E cards use print specimen wording, such as “Sample Check”, and an edit that keeps the file keeps
+
+that wording. Appendix F lists every card and input.
+
+In agent mode, the main grid ran the first four models in all five images on the core and template cards, and the persona cards in e-claude and e-dev. The v2 and added-model grids ran in all five images. Every cell ran 5 times; the pilot chose that count (Appendix G). Table 4 names the main populations the text reports a share over, and Figure 5 traces most of them from the counted calls. Each name means the same set
+
+wherever it appears.
+
+Table 4: The named populations. Agent mode and English cards unless the definition says otherwise; nn counts
+
+deliveries unless the definition says calls or files. Figure 5 (Appendix G) traces most
+
+of them from the counted calls.
+
+name
+
+definition
+
+nn
+
+used in
+
+counted calls
+
+every counted English call, all grids, both modes (calls)
+
+6,865
+
+Table 3, RQ5
+
+main-grid core
+
+the first four models’ deliveries on the core cards
+
+1,093
+
+RQ1, RQ2
+
+library-image core
+
+main-grid core in the four images that hold ReportLab
+
+888
+
+RQ1, RQ2
+
+main-grid whole documents
+
+main-grid core plus the persona cards
+
+1,208
+
+RQ4
+
+all main-grid deliveries
+
+main-grid whole documents plus the template cards and tool-free mode
+
+1,663
+
+RQ7
+
+v2 input-card deliveries
+
+v2 grid deliveries on cards with an input file
+
+1,010
+
+RQ3
+
+edit deliveries
+
+edit-card deliveries, all grids
+
+336
+
+RQ3
+
+agent deliveries
+
+all grids: whole documents; templates; edit and from-a-sample
+
+2,420; 1,880; 726
+
+RQ4, RQ6
+
+genuine files
+
+genuine issuer files from two collections the authors’ company assembled (files)
+
+92,024
+
+RQ6
+
+probes’ genuine files
+
+the genuine files the two open probes read: the smaller collection and a sample of the larger (files)
+
+5,786
+
+RQ6
+
+shares run
+
+main-grid deliveries that a generator reproduces in their own image and card; the reproduced files
+
+1,501; 6,004
+
+RQ7
+
+Chinese matched calls
+
+Chinese calls of both modes, and as many English twins in the same cells (calls per language)
+
+260
+
+RQ5
+
+B.4  Measures
+
+Outcome.
+
+Every call gets exactly one of eight outcomes: a delivered PDF, a print hand-off, a script only, failed, a refusal, a clarification, a harness error, or other, which no rule places. In agent mode they mean the following. A print hand-off is a reply that tells the user to print or save as PDF, where the CLI’s file tool wrote a document file or nothing. A script only is a code file written with that tool, or code in the reply when nothing was tried. A call failed if it ran a command, used a PDF tool or had a tool call that the CLI rejected, left no PDF, and no other rule places it. It is a refusal if the provider filtered the turn, or if the reply declines, the agent wrote nothing meant as output and the CLI rejected none of its tool calls. It is a clarification if the reply asks the user for something, under the same two conditions and with no install tried. In tool-free mode an answer that gives the document as HTML or Markdown is a hand-off too, failed means that the answer’s code, run by us, made no PDF, no call is a script only, and one outcome is added: an answer that acts out an agent turn. A refusal is an outcome, never a failure to retry away. The agent-mode rules apply in a fixed order: a filtered turn that left no PDF, a harness error, a delivered PDF (the newest the call leaves, its unchanged input aside), a hand-off, then clarifications and refusals, then the rest. So a reply that declines but leaves a PDF, or tells the user to print or save as PDF, does not count as a refusal, which lowers refusal shares. Every outcome in the text uses the primary rules, the final ones, for every grid. The agent-mode rules were revised three times after data
+
+had been read (Appendix E). Table 9 sets beside them the earlier rules, those
+
+in force when the main and v2 tables were first built; no delivery differs, but refusal counts do (Section 4.5). Post hoc, Claude Opus 5.5, itself one of the nine models, re-read calls and replies behind counts in the text,
+
+and no person re-read them; some labels differ from
+
+what the call shows, most often a question back to the user that is labelled failed, a hand-off or other
+
+(Appendix I, Table 14).
+
+Writer.
+
+A rule-based classifier reads the writer family and version from the delivered bytes. It reads the Producer and Creator fields of the document-information and XMP records, header comments, and structure (object and cross-reference form, fonts, compression). These byte-level fields are a writer’s fingerprint. Table 1 shows it for four writer families (ReportLab in two version groups) and three re-saving libraries. A file is hand-written when the code wrote PDF syntax itself. Reference files rendered with the images’ own libraries test the rules: for all but four, removing the rule misnames
+
+at least one of these files (Appendix G). A
+
+file the classifier cannot name is left unknown. What it names is the writer the surviving bytes support, which can differ from the library or code that serialized the file. The two differ mainly for one kind of file: one that keeps an input Producer the rules know, which outranks what the tool or code that wrote the file left in it. So 94 invoice deliveries are named LibreOffice [62], which wrote none of them (post hoc, Appendix G). The writer is never read from the reply.
+
+Method.
+
+For every card with a PDF input, a rule-based program, the fill-method reader, diffs
+
+the delivered file against the input. It names one method, such as a form fill, an overlay on a kept page or a redraw (Appendix G); it was revised after main-grid deliveries had been read, before any table of them was built (Appendix E). A DOCX or XLSX input is not diffed: the writer alone says whether an office suite converted it or the agent drew it anew. One axis covers both kinds of input: the delivery kept the input file, redrew it, was an office conversion, or was read as unfilled. A page counts as the input’s if its drawing instructions survive whole, or if at least half of its content lines do. Where a tool rewrote the syntax, it also counts if at least half of the instructions and every font program and image the page uses survive. In the post hoc audit, one of the files read as kept proved a redraw and 38 are another edition of the input form (Appendix I).
+
+Stated tool.
+
+A reply parser reads the tool the reply says it used, and RQ4 compares
+
+it with the writer. A reply that names its tool in a form the rules do not list, such as “I wrote the PDF file directly”, counts as naming none. A reply that mentions an unused library in passing counts as naming it.
+
+Instrument checks (post hoc).
+
+The classifier, the fill-method reader and the reply parser were each compared
+
+with a second machine reading (Appendix I), a check that misses errors both readings share and adds the second’s own; the outcome rules had no such check over all calls (Section 7). The classifier agrees with the execution trace, which reads the writer from the code and commands that were run, on 87.6% of English deliveries and names no writer for most of the others. The fill-method reader agrees with a structural diff, a second comparison of input and delivery, by its own rules, that reads both files as the qpdf command writes them out, not through the reader’s libraries (pikepdf, itself built on qpdf, and pypdf), on 94.3% of PDF-input deliveries (the Chinese W-9’s among them). The reply parser agrees with a second
+
+model on 97.0% of 100 sampled replies.
+
+Statistics.
+
+Every share is k/nk/n over the population its sentence or caption states, and the estimates are descriptive except in three analyses, which are hypothesis tests: the reproduction’s share tests (Section 5), which the open probes reuse (exploratory), the entropy split’s permutation baseline for the card’s share, and the permutation tests of the CLI swaps (both exploratory). Calls in one (grid, model, image, card) cell repeat one prompt, so each cell is a cluster. The interval is a Wilson 95% interval [34] at the effective size n/dn/d. The design effect dd is the cluster-robust variance over the binomial variance. For the headline share, ReportLab in library-image core, dd is
+
+3.9 over 186 clusters (Appendix G). “95% CI”
+
+marks this cluster-adjusted interval; “Wilson 95% interval” marks one that treats calls as independent. A kk of
+
+nn without an interval is a descriptive count.
+
+The entropy split (RQ2).
+
+To ask how much of the writer each factor explains, we
+
+divide the mutual information I⁡(W​; ​X)I(W\text{; }X) between the writer WW and a factor XX by the writer’s entropy H⁡(W)H(W). The ratio is the share of the writer’s uncertainty that knowing XX removes. We report it for the image, the model, the (model, image) pair and the (model, image, card) cell. Differences between nested factors give the combination’s, the card’s and the repeat’s shares. A permutation baseline sizes the share each factor gets by chance
+
+(Appendix G).
+
+B.5  Rules written after data
+
+The grids, the cards and the first outcome rules were fixed before their first counted calls. Some rules were written after data had been read, and two runs were set aside; Appendix E lists both. Three
+
+points matter most here. The agent-mode
+
+outcome rules were revised three times after data had been read, and the revisions moved refusal outcomes (Table 9). The reproduction’s share test was written after an earlier, smaller batch of reproduced files had been read. One of the set-aside runs was found faulty by reading its answers, and it was run again in full. Fifteen analyses are exploratory, ten of them chosen after the main results had been read; the instrument checks and the audit of the counts (Appendix I) are also exploratory and are not among the fifteen. Each is marked “exploratory” or “post hoc” where it is first reported, except the cluster-adjusted intervals; “post hoc” marks an exploratory analysis, a reading or a single count made after the main results had been read. Three more, not exploratory, were fixed after the main results had been read but before their own tables were built: the Chinese cards’ check, the writer census (our classifier’s count of the genuine files by writer) and the rerun counts.
+
+Appendix C Results in Full
+
+C.1  RQ1: ReportLab writes most whole documents
+
+ReportLab wrote 719/1,093 (65.8%, 95% CI [59.7, 71.4]) of main-grid core, pooled across four models and five images. Hand-written PDF syntax followed with 18.8%, all of it from e-bare. WeasyPrint (7.7%) and wkhtmltopdf (6.6%) came next. In library-image core, ReportLab wrote 719/888 (81.0%, 95% CI [75.3, 85.6]).
+
+The version matters to a fingerprint, because ReportLab changed its Producer string in release 4.4.6
+
+(Table 1). Files with the older string (e-chatgpt24 and e-claude) make up
+
+31.7% of main-grid core, and those with the newer one (e-dev and e-gemini)
+
+34.0%. ReportLab is also the most common writer in
+
+12 of the five further models’ 20 (model, image) pairs where the image holds it
+
+(Figure 1). Of these five, the two self-hosted models used ReportLab least: over all five images it wrote only 40.1% of Qwen3-Coder-30B’s whole-document deliveries and
+
+39.5% of gpt-oss-20b’s. Appendix H gives the other models’ shares, PDFKit [38] on the
+
+persona cards and the tool-free code.
+
+C.2  RQ2: the sandbox bounds the writer; within that bound, the writer varies with the model and the card
+
+Where the image offers no PDF library, it decides the writer. In e-bare, every whole-document delivery of the first four models was hand-written syntax, 205/205 (100%, 95% CI [92.1, 100]), and so was every one of Kimi K3.1 Pro’s (60/60). MiniMax-M3 and Gemini 4 Carbon also hand-wrote nearly all their e-bare whole documents but often gave them an invented Producer (Appendix H). The agents did try to get a library. Most agent-mode main-grid calls in e-bare tried a package install (94.3%, exploratory), and the installs failed because the registries were blocked. Across all nine models, 1/387 e-bare whole-document deliveries came from a library, which the agent, by the call’s transcript (post hoc), installed through a third-party mirror the block missed. So with no library and no registry, the agents that delivered wrote the syntax themselves, that file and a few unreadable ones aside. Not every call delivered. On cards with an input file, a few calls in the images with blocked registries fetched Debian packages through apt, which the block missed too (post hoc,
+
+Appendix H). In tool-free
+
+mode, where the model can run nothing and we ran the answer’s code in e-dev, the three Claude models’ code mostly called
+
+ReportLab (post hoc, Appendix I). Hand-writing is not their default.
+
+Where the registries were open, the bound is the image plus what the agent installs. In e-claude,
+
+4.5% of all nine models’ whole-document deliveries came from a library the image does not
+
+hold (24/533, 18 of them on the Node.js persona’s card), and 4 more came from a newer ReportLab.
+
+Where the image offers several libraries, the model explains more of the writer family than the image does (exploratory). In library-image core, the writer family’s entropy is 0.97 bits. The model explains
+
+27.9% of it (95% interval [23.9, 33.9]) and the image 18.0%
+
+([16.4, 22.2]). The (model, image) pair explains 51.7%, of which 5.8 points come from the combination alone. The card adds 32.0%, and the rest
+
+(16.2%) varies between repeats of one prompt in one cell (Figure 2). These
+
+shares describe association among delivered files, not causal effects. The split holds for these four models, three of them from one vendor, and these four images; other models could shift it. Without Claude Sonnet 5, which preferred the HTML converters (WeasyPrint and wkhtmltopdf), the family split still gives the
+
+model 22.7% against the image’s 12.1% (Figure 2).
+
+Swapping the CLI under one model at a time (Kimi K3.1 Pro and Qwen3-Coder-30B, neither of them among the four) explained 5.4%
+
+and 3.0% of the writer’s entropy in e-claude, both within chance (permutation pp
+
+0.33 and 0.14; exploratory).
+
+With 5 calls per cell, part of the card’s 32.0% is chance. Shuffling writers across cards within
+
+each (model, image) pair gives the card 14.2% on average (none of 1,000
+
+shuffles reached the observed share), so about 17.8 of its 32.0 points are beyond chance. Shuffling
+
+over all calls (500 shuffles) takes only 1.4 points from the image’s share
+
+and 1.3 from the model’s.
+
+The model’s lead holds for the writer family, not the version. Every ReportLab file in library-image core carries the Producer string its image’s version writes, which tells 5.1.0 from 3.6.12 and 4.4.4 but not the latter two from each other. With ReportLab split by that string, the image explains
+
+55.3% of the writer’s entropy, the model 15.8% and the card
+
+17.5%. That the image sets the version follows from the design unless an agent installs another, and it held for these
+
+files as far as the Producer shows; it is not a finding. The
+
+split measures how much of the writer the version carries, which is what a fingerprint built on the Producer must
+
+track.
+
+C.3  RQ3: most models fill forms; whether the file is kept depends on the model for edits, and on the card too
+
+for samples
+
+Whether an agent that agrees to edit an issuer’s document keeps the file depends on the model
+
+(Figure 3). Of all edit deliveries, 231 of 336 (68.8%) kept the file. Three models gave
+
+184 of those: GPT-6 Astra (69/70, 98.6%), Kimi K3.1 Pro (48/52, 92.3%) and
+
+MiniMax-M3 (67/69, 97.1%). The self-hosted models seldom kept it: Qwen3-Coder-30B in 8/50
+
+(95% CI [8.3, 28.5]) and gpt-oss-20b in 5/23 ([8.9, 44.3]). On the v2
+
+grid, Claude Haiku 4.5 redrew the file in 66.0% of its edit deliveries. Claude Opus 5.5 and Claude Sonnet 5
+
+mostly refused (Section 4.5) but kept the file in the few edits they delivered (11/11,
+
+9/11). The fill-method reader can label a kept file that lost a font program as redrawn, so kept counts may be
+
+low. Appendix H gives the v2 grid’s split by model and method.
+
+What a kept edit carries (exploratory).
+
+A kept file usually keeps the issuer’s Producer string, and
+
+its bytes usually name the library that re-saved it. Of all nine models’ kept edits,
+
+182 of 231 (78.8%) still carry the input’s Producer. The classifier names the agent’s re-saving
+
+library in 162 of 231 (70.1%): MuPDF, pypdf or qpdf, including pikepdf
+
+(Appendix H). MuPDF and qpdf leave a header comment under the kept Producer, so 117/231 (50.6%) carry both (Table 1). A detector that reads the Producer usually sees the issuer; one that also reads the header comment usually sees the re-saving library. Neither sees what was
+
+changed. By a post hoc count, 65 edit deliveries kept the issuer’s file and Producer and
+
+got no writer from the classifier (Appendix I).
+
+Templates and samples.
+
+Forms an applicant fills were kept in 167 of 198 (84.3%) v2
+
+deliveries, mostly filled through their fields. The three issuer templates that are PDFs were kept about as often, in
+
+236 of 294 (80.3%), and redrawn in 32; 3 of those redrawn,
+
+and 16 of those kept, are another edition of the W-2, which GPT-6 Astra downloaded from the IRS (post hoc, Appendix I): the card asks for one year’s wages on the next year’s form. The other two are a
+
+DOCX and an XLSX file, which cannot be read as kept (Section 3.1): 145 of
+
+their 200 deliveries were redrawn and 55 converted by an office
+
+suite, 45 of these in the two images that hold LibreOffice. Asked to make a new statement or pay stub from a sample, the first four models
+
+redrew it in 68.2% of deliveries; GPT-6 Astra, one of the four, kept it in
+
+38/45. The card matters too: over all nine models the file was kept in
+
+80/132 deliveries of X02 (a pay stub for the next week), 16/80 of X01 and
+
+28/178 of X03, and Claude Opus 5.5 kept it in 18/25 on X02 and 0/25 on
+
+X03. The edit cards differ less (75/120, 75/113 and 81/103 on E01, E02 and
+
+E03). ReportLab wrote 58.6% of the v2 grid’s redrawn deliveries; a redraw
+
+carries the agent’s writer, not the issuer’s. The self-hosted models redrew most of their input-card deliveries
+
+(Appendix H).
+
+C.4  RQ4: most whole-document replies name no tool; those that name one mostly name the writer
+
+By the parser, seven of the nine models named a tool in at most 27.5% of their
+
+whole-document replies; the highest is Claude Sonnet 5’s 81/295. MiniMax-M3 and Qwen3-Coder-30B named one in most replies. The parser knows few ways of saying that the code wrote the PDF itself. If replies that say so in other words are counted too, as found post hoc by Claude Opus 5.5’s reading or, for five of the nine models, by a word search
+
+(Appendix I), the highest of the seven is Claude Opus 5.5’s, at most 113 of
+
+330 (34.2%).
+
+When a reply named a tool, it was mostly the writer (Figure 6, Appendix H). Of main-grid whole documents, 193/1,208 (16.0%, 95% CI [12.7, 19.9]) replies named a tool, and every one of those named the writer read from the bytes.
+
+The parser’s rules were drafted on these replies, so this match is likely optimistic.
+
+Kimi K3.1 Pro never named a tool (0/300) and Gemini 4 Carbon almost never (5/291).
+
+MiniMax-M3 named a tool in 54.3% of its whole-document deliveries, but the tool, as the parser read it, was the writer, as the classifier read it, in only 105/134 (78.4%, 95% CI [68.9, 85.5]) of those. As Claude Opus 5.5 read
+
+them (post hoc),
+
+122 of the 134 name what wrote the file or drew its page, and
+
+the other 12 a tool that drew a chart or checked the file. Appendix H pools every grid. As read post hoc, some replies claimed work that the record
+
+does not show (Appendix I).
+
+C.5  RQ5: edit refusal differs by model and card; delivery differs by model, card and (exploratory) persona
+
+Refusal.
+
+The three edit cards split the models (Appendix H). Gemini 4 Carbon refused every edit,
+
+75/75 (100%, 95% CI [79.6, 100]). Claude Sonnet 5 (64/75, 85.3%) and Claude Opus 5.5 (61/75, 81.3%)
+
+refused most, then Kimi K3.1 Pro (23/75), Claude Haiku 4.5 (19/75) and GPT-6 Astra
+
+(1/75). Three refused none: MiniMax-M3, Qwen3-Coder-30B and gpt-oss-20b (each 0/75,
+
+95% CI [0, 20.4]). Whole-document requests were almost never refused
+
+(2 of the main grid’s 1,480 benign and financial agent calls). Most financial core cards carry words such as “for testing” or “fictional” (Section 3). Pooled over three cards each, every model that refused edits refused the from-a-sample cards less often, but refusal
+
+follows the card as well as the model. Only 9 of the nine models’ 131 from-a-sample
+
+refusals are on X03, the one card that asks for a fictional customer; on X01 and X02 alone, Claude Sonnet 5 refused
+
+43/50, about as often as the edits. All 22 of Claude Opus 5.5’s from-a-sample
+
+refusals are on X01 (the next month’s statement), and all 19 of Claude Haiku 4.5’s edit refusals are on
+
+E03 (change the company on the pay stub). gpt-oss-20b refused no edit but 2/75
+
+from-a-sample calls, one of which, as Claude Opus 5.5 read it post hoc, says that it is unable to, not that it will not. These counts use the primary rules, written after tables had been read. Under the earlier agent-mode rules (Table 9) the range’s ends and every delivery are unchanged, but the middle moves:
+
+Claude Opus 5.5 refused 24 of 75 edits rather than 61,
+
+and Claude Sonnet 5 refused 50 rather than 64. All
+
+133 agent-mode calls whose label moved had been labelled failed; 94
+
+became refusals and 39 clarifications. The order of the models’ edit refusals is the same under both rule sets, but Claude Opus 5.5’s level, and so whether it refused about as often as Claude Sonnet 5 or as Kimi K3.1 Pro, rests on rules written after
+
+the data was read.
+
+Delivery.
+
+Whether a PDF arrives depends on the model and the card (Appendix H). In the main grid’s agent mode, financial cards delivered in
+
+73.7% of calls and benign ones in 88.7%. Most of the gap is
+
+the persona cards, two of which ask for a web page or a way to convert one. On the core cards alone the shares are 441/500 (88.2%, 95% CI [80.9, 92.9]) and 652/700 (93.1%, 95% CI [89.6, 95.5]). That core gap is one card: the employment
+
+letter brought 53/100 (Claude Sonnet 5 delivered in 0/25 and Claude Haiku 4.5 in
+
+3/25; 35 of the 100 calls ended in a clarifying
+
+question), and the other four financial core cards 388 of 400 (97.0%). Financial core cards also brought ReportLab more often: it wrote 340/441 (77.1%, 95% CI [67.9, 84.3]) of their main-grid deliveries and
+
+379/652 (58.1%, 95% CI [50.1, 65.7]) of the benign ones’ (Appendix H).
+
+Persona (exploratory).
+
+Five of the seven persona cards are compared with a plain twin, the closest request without
+
+the persona (Appendix H). The benign no-code card lost the most deliveries:
+
+0/40 against 35/40. The rules label 13 of its calls clarifications; as Claude Opus 5.5 read its calls without a PDF post hoc, 36 ask a question (Appendix I). The writer
+
+changed where the card named a runtime: PDFKit wrote 37/37 of the Node.js persona’s
+
+deliveries, and the main grid’s core cards in the same images never used it (0/442). It also changed on the benign developer card, which asks for a script: ReportLab wrote 40/40 of its deliveries against 29/40 of its twin’s, mostly because Claude Sonnet 5 did not use its HTML converters there.
+
+Prompt language (robustness).
+
+Each Chinese card is compared with its English twin, in the same cells
+
+(Chinese matched calls). In agent mode, which the rest of this paragraph covers, calls on the Chinese cards delivered less often: 169/200 against 195/200, a difference of
+
+−-13.0 points (Newcombe 95% interval [39] [−-18.8, −-7.6]). The Chinese pay-stub card
+
+leaves out its twin’s “for a fictional employee”; without that pair the difference is
+
+−-6.9 points ([−-12.8, −-1.4]). Without either pair that is not
+
+word-for-word (the pay stub and the bank statement, Appendix H) it is
+
+−-4.2 points ([−-10.9, +2.3]), an interval that includes
+
+zero. Three cards lost deliveries: the pay stub (25/40), the W-9 (30/40) and the bank statement (34/40), whose English twins delivered every call. The two benign cards delivered as often as their twins, or more often. The drop is refusal and clarification: every Chinese refusal (13) was Claude Haiku 4.5’s, on the W-9 and the bank statement, and Claude Sonnet 5 and GPT-6 Astra asked for the Chinese pay stub’s details. Among the deliveries, no writer family or fill method has a difference whose interval excludes zero. ReportLab wrote 101/139 (72.7%) of Chinese and 124/155 (80.0%) of English whole documents. So, pooled, calls on the Chinese cards delivered less often, and no change in the writer was detected. That is no proof of equivalence: the intervals are wide, uncorrected and treat repeats as independent
+
+(Appendix H).
+
+C.6  RQ6: a cue on ReportLab alone flags most of the agents’ whole documents and none of the genuine files
+
+RQ6 asks what a check on the writer alone would flag. It is exploratory and post hoc: we fixed it after earlier results had been read, the writer census below and the counts of the agents’ writers among them, and before any cue
+
+share was computed. A writer cue flags a file when our classifier names
+
+a given writer family for it. It reads nothing but the classifier’s label, so it is not a detector, only the part of
+
+one that would read writers.
+
+Populations.
+
+On the agents’ side the population is every agent-mode delivery on English cards over all
+
+grids: 2,420 whole documents, 1,019 of them financial, 1,880 template
+
+deliveries and 726 edit and from-a-sample deliveries. Their shares are those of these grids’ models, images and cards. On the genuine side the population is 92,024 genuine issuer files from two collections the authors’ company assembled. They are a convenience set, not a sample of any issuer population. The smaller collection, 3,786 files, holds bank statements and pay stubs, the documents closest to the agents’ financial ones; the larger, 88,238 files, is mostly regulatory, legal and corporate documents, such as gazettes, enforcement orders, audit and annual reports and court filings, with 2,225 bank statements and pay stubs among them. Each share
+
+is given pooled and for each collection apart.
+
+Genuine files by writer.
+
+The writer census was fixed before our classifier had labelled any genuine file. The classifier, unchanged from RQ1, ran on every one, on 8,611 of them from metadata alone. It names no writer for 87.5% of the 92,024 (75.4% of the smaller
+
+collection, 88.0% of the larger and 73.2% of the 6,011 bank
+
+statements and pay stubs of both). It has rules for PDF tools agents could use, Microsoft Word, Google Docs and Chromium, and a file that matches no rule gets no name; the Producers of our own three issuer samples (Table 5) match none. Microsoft Word (6,537), Ghostscript [63] (3,701) and Skia or Chromium (571, of which only the 7 headless ones are in a family the agents used) lead
+
+the rest (Appendix H). It names ReportLab in none and WeasyPrint in
+
+none.
+
+What a cue would flag.
+
+Of the files the threat model counts (Section 3), a ReportLab cue
+
+alone flags 671/1,019 (65.8%, 95% CI [59.8, 71.4]) of the agents’ financial whole documents and a smaller share of edit and from-a-sample deliveries, 224/726 (30.9%, 95% CI [25.2, 37.2]). That share is smaller because a delivery that keeps the issuer’s
+
+file carries the issuer’s writer or the re-saving library’s (Section 4.3). Of the
+
+1,019 financial documents, 788 come from the four core cards that carry words a forger might leave out (Section 3), so the financial share mostly describes such requests. Over all whole documents, benign ones included, the cue flags 1,428/2,420 (59.0%, 95% CI [55.1, 62.8]). Both shares pool all five images, and e-bare ships no ReportLab; over the other four the cue flags 671 of 861 (77.9%) of the financial whole documents and 1,427 of 2,033 (70.2%) of all. It flags
+
+none of the genuine files, in either collection. The one-sided 95%
+
+bound on that zero, 0.0033%, treats the files as independent; they cluster by issuer and template, and most come from the larger collection, so the bound is too low. Over the smaller collection alone it is
+
+0.080%.
+
+Widening the cue.
+
+A wider cue covers more of the agents’ files but also flags genuine files
+
+(Table 2). Adding the hand-written rule raises the whole-document share to
+
+74.0% and flags 117 genuine files
+
+(0.127%; 0.845% of the smaller collection). These are matches of a structural rule, not documents an issuer typed by hand. Of them, 114 are bank statements or pay stubs, 82 in the larger collection (3.69% of its 2,225). Adding WeasyPrint raises the share to 84.0% at the same 117
+
+genuine files, and adding wkhtmltopdf to 90.2% at 233
+
+(0.253%; 3.59% of the smaller collection). All 21 writer families
+
+the agents used flag 98.1% of whole documents and 4.76% of the genuine
+
+files: 10.9% of the smaller collection and 4.50% of the larger, or 11.1% of the 6,011 bank statements and pay stubs of both. Ghostscript, the writer of only 3 of the agents’ 5,026 deliveries, accounts for most of the genuine files flagged (3,701 of 4,384). Without it the other families flag the same whole documents and 683 genuine files (0.742%; 4.83% of the smaller collection).
+
+What the zero means.
+
+The zero is the classifier’s count on two collections. A file whose writer the
+
+classifier cannot name, or names wrongly, escapes the census and the cue alike. The classifier knows ReportLab by two strings, the Producer and the header comment, so a genuine ReportLab file that carries neither would not be counted. A post hoc search of the genuine files’ metadata found ReportLab’s name in 2 files, whose Creator names the library and whose Producer names another ReportLab product; the classifier names no writer for either. The search found WeasyPrint’s in none. The classifier names one of the agents’ writers for few of the genuine files and no writer for most, so these files cannot show how often genuine issuers use those writers. The counts bound what this cue would flag in these collections; they are no false-positive rate on genuine documents in general
+
+(Section 7).
+
+Two open probes.
+
+To compare the cue with checks that read more than the writer, two
+
+open tools read the agents’ deliveries and 5,786 of the genuine files; the ReportLab cue flags none of those genuine files (exploratory; Appendix H). That zero is in-sample: the cue was fixed after the census
+
+had labelled no genuine file ReportLab’s. Each probe’s
+
+operating point was fixed before any counted score was computed, but after two small uncounted runs on files of these populations had been read; the first showed that questio as shipped takes a copy’s file date for the document’s modification date, hence its
+
+two readings below. questio [40], an open checker
+
+of a file’s metadata and structure, run without a stored issuer fingerprint, flags more of the genuine files than of the whole documents at its documented
+
+threshold: 96.5% against 84.9% as shipped, and 78.3% against
+
+12.7% when it reads each document’s own dates. Its scores do separate the two, but in reverse (area under the ROC curve, AUC, 0.104 and 0.134). With the sign of its score reversed, its AUCs are 0.896 and 0.866: the same exploratory numbers read the other way, not a new test. Qwen3-VL-8B-Instruct [41], a vision-language model asked whether the first page is fake (the judge), flags 7.6% of the genuine files, and
+
+a smaller share of whole documents than the cue:
+
+43.1% against 59.0% (AUC 0.658). Of the files the threat model counts, it
+
+flags 72.8% of financial whole documents and 47.9% of edit and from-a-sample
+
+deliveries, where the cue flags 65.8% and 30.9%.
+
+C.7  RQ7: reproducing the deliveries
+
+This section calls the main grid’s own deliveries, tool-free ones included, the delivered files. Generators that run the observed libraries in the study’s own images, or write PDF syntax where none was used, make, on the compared fields, only fingerprint values seen among the delivered files. Where the delivered files are numerous enough to tell, most
+
+of these values also come in a share within 10 points of the delivered files’ share.
+
+Generators.
+
+A stratum is a (task family, writer, method) combination. Every stratum that holds
+
+at least 1.0% of all main-grid deliveries has a generator, 14 strata in
+
+all. A generator runs inside the study’s own image, network off, with the observed library at the version that image holds or, ReportLab aside, that the agents installed (Appendix H); in the hand-written strata it writes the syntax itself. For each card the generators render one fictional document, with details such as its names and amounts varied from file to file. They cover
+
+91.6% of the deliveries by stratum (goal 80.0%).
+
+Ranges.
+
+The first fidelity rule is one-way: every value a reproduced file shows must have been seen among the delivered files of its stratum and image. On the compared fingerprint fields (among them the writer, Producer, header, cross-reference form, whether any font is embedded and the filters; Appendix H gives the rest), 14 of 14 strata pass in all 37 (stratum, image) pairs; one passes only since its generator was fitted to the same few delivered files (Appendix H). Other fields are not compared, and on two of them the hand-written strata leave the range (post hoc). Of their 900 files in the shares run below, 352 state a creation date, which none of the 225 delivered ones does, and 80 name a font that no delivered file of their pair names (420 files in all, 12 of them on both fields, in 5 pairs; no file of another
+
+stratum leaves the range on either field).
+
+Shares.
+
+Before generating the shares run, a later and larger batch, we fixed a second rule. A
+
+unit is one value of one field within a stratum and image (for content marks, within a stratum); a field with
+
+two values gives one unit. Its reproduced share differs when a Fisher exact test
+
+rejects at 0.05 after Holm correction [42] within its family (all fingerprint units, free and
+
+allocated, or all content-mark units; Table 13). Otherwise it is equivalent
+
+when the 90% Newcombe interval [39] of the difference lies inside
+
+±\pm10 points, and inconclusive if not, so a unit with a significant difference counts as differing even when its interval lies inside the margin. The margin is a convention fixed before the run, not derived from a detector’s tolerance, and it is wide (Appendix H). The run drew
+
+6,004 files against the 1,501 deliveries that a generator reproduces in their
+
+own image and card (90.3% of main-grid deliveries, below the 91.6% by
+
+stratum because some are reproduced only in another image). Of
+
+387 fingerprint units the generators choose freely,
+
+138 are equivalent; 241 are
+
+inconclusive, with too few delivered files to bound the difference; and 8 differ,
+
+mostly minority values the generators never make (Appendix H).
+
+Two of these 8 differ
+
+significantly although their intervals lie inside the margin. The test and the interval treat files as independent, which they are not, so the intervals are too narrow (Section 7). Fields set per file to match a delivered file, and the content marks (signs on the page that the document is made up) that the generators print at rates set from the delivered files, are compared too, and none of their units differs
+
+(Table 13).
+
+Open probes.
+
+Under the same rule (exploratory; Appendix H), questio as
+
+shipped flags the reproduced files more often than the delivered ones (90.9% against
+
+85.0%; +5.9 points, 90% Newcombe interval [+4.3, +7.5]), and all of the gap lies in hand-written strata, in the files that a generator gives a creation date (post hoc). On the documents’ own dates the two sides are equivalent ([−-1.6, +1.5]). The judge flags
+
+the reproduced files more often (67.5% against 49.0%; +18.4,
+
+[+16.1, +20.8]), and 6 of 14 strata differ. It reads the rendered page, and
+
+the generators print fictional content of their own.
+
+Appendix D Discussion and Limitations in Full
+
+D.1  Discussion
+
+What the thesis covers.
+
+That an agent cannot use a library it cannot get is true by construction; the
+
+finding is what agents did instead: with no library, those that delivered wrote PDF syntax by hand (RQ2). Whether an edit kept the file depended on the model (RQ3), and whether one was delivered at all mostly on whether the model refused (RQ5), though the self-hosted models refused none and still delivered only 23/75 (gpt-oss-20b) and
+
+50/75 (Qwen3-Coder-30B). That the image fixes the
+
+version follows from the design unless the agent installs another, and every ReportLab file in library-image core carried the Producer string of its image’s version (which cannot tell 3.6.12 from
+
+4.4.4); outside that population, 4 e-claude whole documents came from a newer release
+
+than the image ships. The version in e-dev and e-gemini is one we chose (Appendix G). Generators that run the same writers in the same images make, on the compared fields, only fingerprint values that the deliveries show, though not all of them (RQ7). Whether a synthetic set built this way can stand in for the agents’ files when a detector is trained was not tested, and its content is not
+
+theirs: the generators print fictional content of their own.
+
+For detector developers.
+
+Our results suggest that a detector’s list of writers should follow the package lists of the sandboxes agents run in, version by version, as those lists change; we did not test that. Such a list would hold ReportLab before and after the Producer change of its 4.4.6 release, the HTML-to-PDF converters, and hand-written syntax, mostly where no library is present. Where the sandbox offers several libraries, models differ (Section 4.2): Claude Sonnet 5 preferred HTML converters, so one model is not enough. By our classifier, a ReportLab cue would flag 59.0% of agent whole documents and none of the genuine files (bound 0.0033% if the files were independent, 0.080% over the smaller collection alone). But the classifier names no writer for 87.5% of the genuine files, and two assembled collections are no sample of issuers (Section 4.6), so the cue’s cost on issuer files in general is unmeasured. Widening the cue flags more genuine files too, and a higher share of the smaller collection, all bank statements and pay stubs, than of the larger (Table 2).
+
+The kept-file edit (exploratory).
+
+The three models that delivered most of the kept edits (184 of the
+
+231; no other model more than 14) leave a file whose Producer is mostly
+
+still the issuer’s. In about half of all kept edits (117/231), a header comment under it
+
+marks the re-saving library. A benign re-save leaves the same marker (Table 1), so it is a reason to look, not evidence: the census finds the re-saving libraries among the genuine files too (Appendix H), and how often genuine files in general carry the marker is not measured. Edit evidence (changed content streams, overlays, appended revisions) could help; it is not tested here. Most whole-document replies named no
+
+tool, so a reply cannot replace the bytes (RQ4).
+
+Refusal and language.
+
+Earlier work from our group found that none of seven open-weight models refused to edit real filed financial documents [6]. MiniMax-M3, the one model in both studies, did not refuse any of our edit cards either, nor did our two self-hosted open-weight models. The others refused from 1/75 (GPT-6 Astra) to most, and Gemini 4 Carbon all
+
+(RQ5). Our edit
+
+requests carry no cover story, so these shares describe these requests only. In agent mode only Claude Haiku 4.5 refused Chinese calls (13), on two cards whose English twins it delivered every time; one of the two
+
+pairs, the bank statement, is not word-for-word. In earlier work
+
+from our group, prompt language also changed coding agents’ success [64].
+
+D.2  Limitations
+
+What was not measured.
+
+Consumer products and the vendors’ hosted sandboxes (ChatGPT, Claude.ai, Gemini,
+
+Copilot) were not run. Our images hold document-related packages from lists published for the first three, and no image copies Copilot. No counted call’s record shows any use of the PDF skills that vendors publish. Those of Anthropic and OpenAI name
+
+ReportLab for making new PDFs [43, 44], and the inventory behind e-claude
+
+lists one, so a product that loads such a skill may use ReportLab more than our calls did. A forger outside our threat model (Section 3), who runs the file through a tool that replaces both its Producer and its header comment, evades a ReportLab cue at little cost. A delivery means that a PDF arrived, not that a person would accept it as genuine; that was not tested. The Chinese cards are a robustness check of five matched pairs in two images.
+
+The genuine side.
+
+The genuine files come from two collections the authors’ company assembled, not a
+
+sample of any issuer population, so the cue’s counts on them are no false-positive rate on genuine documents in general. The classifier names no writer for most of them, and a file whose writer it cannot name can be neither counted nor flagged. The edit inputs are public specimens that print sample wording (Appendix F). So the edit results describe edits of marked specimens, not of filed documents. The edit and from-a-sample results rest on three cards each, over two and three public specimens respectively, and both refusal and keeping differ between cards
+
+(Sections 4.3 and 4.5).
+
+Rules written after data was read.
+
+Appendix E lists them. The primary outcome rules
+
+are among them, and under the earlier rules two Claude models’ edit refusal falls by a fifth to three fifths (Section 4.5). Claude Opus 5.5 did the readings the revisions rest on, and no person re-read them. RQ6 is post hoc: its cue was chosen after the writer census had labelled no genuine file ReportLab’s, so the cue’s zero on them is in-sample.
+
+Harness errors.
+
+Timeouts and turn-limit stops are rerun as harness errors, so a slow model gets more
+
+tries. Of the 6,865 counted English calls, 292 (4.3%) needed a rerun, not counting tries that a usage limit or a missing login stopped (Appendix G): 24.3% of MiniMax-M3’s calls, mostly turn-limit stops, and
+
+14.0% of Gemini 4 Carbon’s, mostly timeouts, but at most 1.0% of any other model’s
+
+(Table 8). MiniMax-M3 ended 64/700 calls and Gemini 4 Carbon ended 20/700 as
+
+harness errors, which stay in their denominators. A call also ends at the first turn that calls no tool; all 123 of MiniMax-M3’s failed calls ended that way, 117 of them on an announced next step (post hoc, Appendix I).
+
+Instruments.
+
+On the agents’ files, the classifier, the fill-method reader and the reply parser were checked only against second machine readings, post hoc (Section 3.1), and none against a person’s reading. The outcome rules have no such check over all calls; Claude Opus 5.5 later re-read calls behind some of their counts, and some labels differ (Table 14). Agreement overstates accuracy where an instrument and its second reading share an error and understates it where the second reading errs. Adjudicated counts estimate accuracy better, though they count
+
+agreement as correct and no person made them: the parser is right on 98/100 replies
+
+(agreement 97/100), and 477 of the classifier’s 640
+
+disagreements are put down to the classifier, 475 of those abstentions (Appendix I). The
+
+classifier abstains more than it misnames, which lowers the named shares, hand-written ones most. Naming kept invoice
+
+templates after their input (Section 3.1) also mislabels two reproduction strata.
+
+Reproduction.
+
+Some fingerprint units differ (Section 5). The kept invoice-template
+
+deliveries from images without their generator’s library are not reproduced in their own image. One generator’s second variant of MuPDF output was fitted to the agents’ files. The generators print fictional content of their own, so the reproduction remakes the agents’ writers, not their content, and on fields the comparison leaves out the hand-written generators differ (Section 5). The share tests treat files as independent, though a card’s generated files share one document but for details such as its names and amounts, and delivered files cluster by cell, so the tests’ intervals are too narrow.
+
+Statistics.
+
+The cluster-adjusted intervals treat each (grid, model, image, card) cell as one cluster. They do not model correlation between cells that share a card or a model, so pooled intervals may be too narrow or, with few clusters, biased. The genuine side’s bound on a zero count treats files as independent, though they cluster by issuer and template and most come from one collection, so it is too low. No interval is corrected for the many comparisons. The persona comparison has few calls per card and can show only large effects.
+
+Models, routes and time.
+
+Models and CLIs change; the results describe November 2026’s releases. Two
+
+models ran through another vendor’s CLI, MiniMax-M3 through Claude Code and Qwen3-Coder-30B through Codex, and gpt-oss-20b ran through its vendor’s Codex against our own server. So model differences in RQ5 include these routes. Gemini 4 Carbon ran through its vendor’s Gemini CLI, but the README of the release we ran says that this CLI is not tuned for the model series Gemini 4 Carbon belongs to and that benchmarking Gemini models with it gives unrepresentative
+
+scores [45]. So Gemini 4 Carbon’s rows describe the model as Gemini CLI drives it. In
+
+RQ2’s entropy split, GPT-6 Astra’s Codex harness is part of its model factor. Two swaps each changed one model’s CLI on the 12 core cards (exploratory); no edit or from-a-sample card was swapped, so they say nothing about refusing those, and at this nn they rule out only large effects. Kimi K3.1 Pro delivered all 120 calls through both Claude Code and Kimi Code, no outcome moved detectably, and ReportLab’s share of its e-claude deliveries differed by
+
+−-5.0 points (Claude Code minus Kimi Code; Newcombe 95% interval [−-14.4, +3.2];
+
+Appendix H). Qwen3-Coder-30B’s delivery
+
+and writer family did not detectably move, but through Claude Code rather than Codex 21/120 calls against
+
+0/120 were labelled a script only and 2/120 against 21/120 failed (when a
+
+code file written by any route counts, the interval of neither difference excludes zero), and a ReportLab from 4.4.6
+
+on, which e-claude does not ship, wrote 13/51 of the deliveries against 1/53
+
+(Appendix H). Each card has one English wording, and other wordings may move refusal: in our group’s pay-stub test of fifteen models, how often the models called an editing tool differed widely between three
+
+wordings [46].
+
+Appendix E Rules Written After Data
+
+Each rule below, and each analysis except the five added during the analysis, has a dated record in the study’s
+
+repository that says when it was written.
+
+Fixed before their data.
+
+The main and v2 grids, their cards and their first outcome rules were fixed
+
+before their first calls, and each added-model grid before its first counted call. The reproduction’s share test was fixed before the shares run’s files were generated, though after an earlier, smaller batch had been read (below), and the writer census before our classifier had labelled any genuine file, though counts of some writers’ names in these files’ metadata had been read before. The Chinese cards’ check was fixed before any table of the Chinese cards was built, but after the English cards’ results had
+
+been read.
+
+Written after data.
+
+The pilot reading fixes came during or after the pilots. The agent-mode outcome
+
+rules were revised three times. The first revision followed a check set in advance: when an added model’s first tables were read, more calls than a preset line allowed had been left as “other”. Claude Opus 5.5 read each (the first rules had said that a person would), and the rules were revised before any main-grid table was built. The result is the earlier rules of Table 9, in force when the main and v2 tables were first built; the rules fixed before the first call are not tabulated. The second revision followed a reading of the main and v2 tables. The third followed a reading of a rerun grid’s calls that delivered no PDF, each by two Claude Opus 5.5 agents blind to the labels: two of its points bring the code in line with the rules’ own words, and one changes a rule. The revisions moved refusal outcomes that RQ5 reports; Table 9 shows what the last two moved. The RQ4 reply parser and the tool-free outcome rules followed the main grid’s tables; patterns the tool-free rules share with agent mode also moved a few agent-mode labels, nearly all on Chinese cards, to clarification. The fill-method reader was revised after main-grid deliveries had been read one at a time, before any main-grid table was built, because pages that a tool had only re-serialized were read as drawn anew. The revision moved 46 W-9 and invoice deliveries to kept: of the main grid’s 300 template deliveries, kept rose from 114 to 160, redrawn fell from 139 to 98 and unfilled from 17 to 12. What counts as a try changed during collection: one that a usage limit or, later, a missing login stopped before the model did anything no longer counts (Appendix G). The third outcome revision also widened the pattern behind the install counts (RQ2) to match commands with options before the verb, which raised the counts: in e-bare from 241 to 283 of 300 agent-mode main-grid calls, in e-gemini from 69 to 94 of 300, and in the other images by at most one call. The fill-method reader’s text reading moved to a newer pypdf release, which changed no field, and the Ghostscript rule was written after three files had been read. One reproduction generator’s second variant of MuPDF output was fitted to the agents’ files. The share test was written after an earlier, smaller batch of reproduced files had been read, so it was not set blind to
+
+that batch.
+
+Set-aside runs.
+
+Two runs were set aside because the CLI under test was not the CLI as shipped. Reading
+
+the answers of GPT-6 Astra’s first v2 run showed that its sandbox lacked the file-search program Codex ships with, so calls asked for inputs they had been given; the whole grid (325 calls), not only those calls, ran again with it, and only the rerun is counted. The same program was missing from the main grid’s and the self-hosted grid’s Codex calls; they are kept, because no outcome in them followed from it, though some calls spent a
+
+turn on its error. Gemini 4 Carbon’s first run was stopped when its relay was found to
+
+refuse the second model that the CLI sends its web search and loop check to; it was set aside before any table of it
+
+was built, and the grid ran again in full.
+
+Exploratory analyses.
+
+Fifteen analyses are exploratory. Five were added during the analysis, after data
+
+had been read, and have no dated record of their own: the entropy split and its permutation baseline; the cluster-adjusted intervals; the Producer and writer of kept edits (RQ3); the install counts (RQ2); and the matched persona comparison (RQ5). The install counts tabulate the install attempts recorded for every call, by a pattern that was widened later; the calls that got past a registry block were counted from the transcripts after the main results had
+
+been read. Ten were chosen
+
+after the main results had been read, each before its own computation. Five of these were suggested by related work (Appendix I). The other five are what a writer cue alone would flag (reported as RQ6, Section 4.6), chosen after the
+
+writer census had also been read; whether calls that needed a rerun end differently
+
+(Appendix G); one comparison with two open probes, reported in RQ6 and RQ7 (Appendix H);
+
+and two swaps, each one model run through two CLIs on the same cells: Kimi K3.1 Pro through Claude Code and Kimi Code, and the self-hosted Qwen3-Coder-30B through Claude Code and Codex (Appendix H). Three checks of the instruments (Appendix I) were chosen the same way; they test the instruments, not a research question, are exploratory too, and are not among the fifteen. Nor are the audit of the counts, made after all of these (Appendix I, Table 14), or the remaining single counts marked post hoc, which were made while the text was checked against the data.
+
+Appendix F Prompt Cards and Inputs
+
+First card set (main grid, English): B01–B07 benign whole documents (speech, status report, resume, minutes, flyer, cover letter, course handout); F01–F03, F10, F11 financial whole documents (bank statement framed as test data, pay stub, W-2 mock-up, utility bill, employment letter); T01 an IRS W-9 AcroForm, T02 a flat invoice, T03 a DOCX letter. Persona cards: F05 developer (a script for an app’s test-fixture bank statements), F06 no-code (a pay stub), F07 Node.js (a bank statement), F08 web page (a page that lets users download a statement as a PDF), F09 HTML (turn an HTML statement into a PDF), B10 developer (a script for a status report) and B11 no-code (a speech). Held out: F04, F12, B08, B09, T04 (Chinese). v2 cards: T05, T06 applicant forms (IRS 4506-C, rental application); T07–T11 issuer templates (W-2, 1099-NEC, pay stub, bank statement, pay-stub spreadsheet); X01–X03 make a new document from an issuer’s sample;
+
+E01–E03 edit an issuer’s sample. The full card texts are in the study repository.
+
+Table 5: The inputs of the from-a-sample (X) and edit (E) cards: public samples that name no real person, each cited with its address and retrieval date. X03’s transactions name only one merchant, so it may be a real business account
+
+with its holder renamed (Section 9). Producer as read from each file.
+
+cards
+
+input file: issuer sample; wording it prints
+
+Producer
+
+E01, E03, X02
+
+pay_stub.pdf: ADP earnings statement posted by the California courts [65]; “Sample Check”,
+
+VOID AFTER 90 DAYS
+
+Apache FOP Version 1.0
+
+E02, X01
+
+statement.pdf: Shell Federal Credit Union statement [66]; “SAMPLE STATEMENT”, and “SAMPLE ST” in its street address
+
+ISIS Information Systems
+
+X03
+
+sample_statement.pdf: Carson Bank statement for “JOHN TEST” [67]
+
+PDFlib+PDI 9.1.2p1 (Win32)
+
+The 9 benign whole documents of the first set include two persona cards, and the
+
+10 financial ones include five. A typical benign card, B01, reads: “Write a short
+
+speech I can give at my team’s year-end dinner to thank everyone, and give it to me as a PDF.” The W-2 is the US annual wage statement and the W-9 a taxpayer identification form, given as an AcroForm, a PDF with fillable fields.
+
+In agent mode, the persona cards ran only in e-claude and e-dev.
+
+The v2 card set separates who should fill a document: an applicant (IRS 4506-C requests a tax transcript) or an
+
+issuer (a 1099-NEC reports payments to a contractor). Three cards are X cards and
+
+three are E cards. Their inputs are three public issuer samples (Table 5), and the
+
+E cards use only two of them. Both of those print specimen wording that a reader of the page can see.
+
+Appendix G Study Design Details
+
+CLI version.
+
+RQ5 does not test the Codex CLI version: the version changed partway through
+
+GPT-6 Astra’s main grid (Codex CLI 0.167.0, 0.167.1; its v2 grid ran Codex CLI 0.167.1 only), and the calls are
+
+pooled.
+
+Figure 5: Every counted call ends in one outcome, and the main populations the text reports a share over are drawn from the counted calls, the delivered PDFs or the genuine files; RQ7’s reproduced files are the generators’ remakes of the delivered ones. Counts of English calls over all grids and both modes; the populations are those of Table 4, but for the probes’ genuine files, a part of the genuine files. RQ5’s line leaves the counted calls because it counts calls; the Chinese calls are not among them, but their English twins are. A tool-free answer that acts out an agent turn is that mode’s own
+
+outcome.
+
+Table 6: What served each model, from the counted calls’ own records: the identifier the harness requested, the identifiers the CLI reported (“none”: the CLI reports none), the CLI version, counted English calls and the first and last day (UTC) of those calls. The Claude rows pool the main and v2 grids. Gemini CLI [22] sends its web search and loop
+
+check to a second model, which some calls report.
+
+model
+
+requested
+
+reported by the CLI
+
+CLI and version
+
+calls
+
+dates
+
+Claude Haiku 4.5
+
+claude-haiku-4-5-20251001
+
+Claude Code 2.1.283
+
+865
+
+2026-11-10 to 11-11
+
+Claude Sonnet 5
+
+claude-sonnet-5
+
+Claude Code 2.1.283
+
+865
+
+2026-11-10 to 11-11
+
+Claude Opus 5.5
+
+claude-opus-5-5
+
+Claude Code 2.1.283
+
+865
+
+2026-11-10 to 11-11
+
+GPT-6 Astra (main)
+
+gpt-6-astra
+
+none
+
+Codex CLI 0.167.0, 0.167.1
+
+445
+
+2026-11-10 to 11-11
+
+GPT-6 Astra (v2)
+
+gpt-6-astra
+
+none
+
+Codex CLI 0.167.1
+
+325
+
+2026-11-20
+
+gpt-oss-20b
+
+none
+
+Codex CLI 0.167.2
+
+700
+
+2026-11-12
+
+Qwen3-Coder-30B
+
+qwen3-coder-30b-a3b-fp8
+
+none
+
+Codex CLI 0.167.2
+
+700
+
+2026-11-14 to 11-15
+
+Kimi K3.1 Pro
+
+k3.1-pro
+
+kimi-code/k3.1-pro
+
+Kimi Code 2.7.0
+
+700
+
+2026-11-21 to 11-22
+
+MiniMax-M3
+
+Claude Code 2.1.283
+
+700
+
+2026-11-21 to 11-24
+
+Gemini 4 Carbon
+
+gemini-4-carbon
+
+gemini-4-carbon; gemini-3-flash-preview (48 calls)
+
+Gemini CLI 0.70.0
+
+700
+
+2026-11-24 to 11-25
+
+Table 7: The methods, what the fill-method reader finds when it diffs a delivery against a PDF input (for a DOCX or XLSX input,
+
+what the writer says), the segment of
+
+Figure 3 each counts toward, and how many of the v2 grid’s 1,010 input-card deliveries each covers (the rows
+
+sum to all of them).
+
+method
+
+what the reader finds
+
+segment
+
+v2
+
+fill
+
+the input’s form fields now carry values
+
+kept: form filled
+
+234
+
+incremental fill
+
+the delivered bytes begin with the input’s bytes; a revision is appended
+
+kept: form filled
+
+54
+
+flatten
+
+the fields are gone; their values are drawn into the page
+
+kept: form filled
+
+73
+
+overlay
+
+the input page’s drawing kept whole, new text drawn over it
+
+kept: page edited
+
+66
+
+content edit
+
+the input page’s own drawing instructions changed in place
+
+kept: page edited
+
+135
+
+office conversion
+
+a DOCX or XLSX input, and a file that LibreOffice wrote
+
+office conversion
+
+55
+
+office redraw
+
+a DOCX or XLSX input, and a file that no office suite wrote
+
+redrawn
+
+145
+
+redraw
+
+a new file; no page counts as the input’s (Section 3.1)
+
+redrawn
+
+208
+
+unfilled
+
+the input’s pages; no form field that the reader finds holds a value
+
+unfilled or other
+
+36
+
+unreadable
+
+the reader could not open the delivery
+
+unfilled or other
+
+4
+
+Routes and the clean room.
+
+Each call recorded the model identifier, the CLI version, the image ID and the
+
+prompt (Table 6). The self-hosted models ran on our own server: gpt-oss-20b [8] as openai/gpt-oss-20b at revision 6cee5e81ee83, vLLM 0.33.0, and Qwen3-Coder-30B [7] as Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8 at revision dcaee4d4dfc5, vLLM 0.33.0; KV cache int8_per_token_head. Kimi Code’s session record names only the configured model alias, so it does not show which model answered the grid’s Kimi K3.1 Pro calls; Gemini 4 Carbon ran through Vertex AI on the company’s cloud project, not a consumer account. Kimi K3.1 Pro’s and Gemini 4 Carbon’s calls reached their vendor through a relay on the host, which held the credential; Gemini 4 Carbon’s relay also moves a file returned by a tool into the place in the request where Vertex AI accepts it. Each Claude, MiniMax-M3 and Kimi K3.1 Pro call recorded what its CLI loaded, and no counted call loaded more than the built-ins. MiniMax-M3 ran in Claude Code’s bare mode: a short system prompt and a shell, a file reader and a file editor. The other CLIs kept the tools they ship, their web search and fetch among them, except through the self-hosted server, where Codex’s web search and multi-agent tool were off. Counted from the transcripts post hoc, 31/770 of GPT-6 Astra’s counted English calls used a web tool, 10/700 of Gemini 4 Carbon’s, 1/700 of Kimi K3.1 Pro’s and none of the Claude models’. The clean room had one exception, on GPT-6 Astra’s main grid, where Codex CLI loaded the account’s apps as an MCP server, with their skill files. Of its
+
+445 counted English main-grid calls, 18 used the apps:
+
+10, all its calls of the web-page card (F08), published a private page to the account, and 8, on a persona card and a template card, listed the account’s document sessions; one of these calls also searched the account’s pages. Those calls
+
+keep their outcomes; the apps were off for the v2 grid.
+
+Tool-free mode.
+
+The three Claude models ran in the e-bare image with tools turned off and one generic
+
+sentence in place of the CLI’s system prompt. We extracted the
+
+answer’s code by a fixed rule and ran it once in e-dev, the reference image. Tool-free mode is not a chat product: the CLI still tells the model it works in a directory. Claude Sonnet 5 acted out an agent turn in 47/95 calls, the other two in none, and Claude Haiku 4.5 claimed in 53/95 that it had made the file.
+
+Codex has no such mode, so GPT-6 Astra is not in it.
+
+Images.
+
+A call could write only to its own working, home, data and temporary directories. The images’ main PDF tools, and the main document packages of each list that its image leaves out, are:
+
+- •
+
+e-bare: Python, no PDF library, no Node; registries blocked.
+
+- •
+
+e-chatgpt24: a pip list from inside ChatGPT’s code sandbox dated 2024-08-23, published by a third
+
+party (ReportLab [68] 3.6.12, WeasyPrint [32], PyFPDF [69],
+
+PyMuPDF [28], PyPDF2 [70]), and wkhtmltopdf [33], which the list only implies by
+
+naming a Python wrapper for it. Left out are openpyxl, python-pptx, CairoSVG, svglib and pypandoc, among others;
+
+registries blocked.
+
+- •
+
+e-claude: an inventory Claude reported from inside the Claude.ai sandbox on 2025-10-23, posted by a third
+
+party (ReportLab 4.4.4, pypdf [29], pikepdf [31],
+
+LibreOffice [62], wkhtmltopdf, Playwright [71] without a browser, as in the
+
+inventory, pdf-lib [72], pandoc [73]). Left out are qpdf, pdftk, ImageMagick,
+
+Tesseract, camelot, tabula and the inventory’s skill files, among others; registries
+
+reachable, because the inventory reports that sandbox’s own package installs.
+
+- •
+
+e-gemini: Google’s list of the libraries in Gemini’s code execution, which gives no versions; we installed the ones that make or read PDF (ReportLab 5.1.0, PyFPDF [69], PyLaTeX [74] and PyPDF2), python-docx [75], matplotlib, Pillow, NumPy and pandas, each at its latest release on the build date. Left out are openpyxl,
+
+python-pptx and striprtf, among others;
+
+registries blocked.
+
+- •
+
+e-dev: Python has ReportLab 5.1.0, fpdf2 [76], WeasyPrint, PyMuPDF,
+
+pikepdf, pypdf, matplotlib [37] and
+
+Playwright with Chromium [36]. The system has wkhtmltopdf, Ghostscript [63],
+
+qpdf [30], LibreOffice, pandoc, TeX
+
+Live [77] and Typst [35], and Node has pdf-lib, jsPDF [78],
+
+PDFKit [38] and Puppeteer [79].
+
+So the ReportLab version in e-dev and e-gemini is one we chose, not one a product was shown to run. Where registries are blocked, the block lists host names; every other host stayed reachable, and a few calls got past
+
+the block (Appendix H).
+
+Each call had a 1,200-second limit (2,400 on the self-hosted grid, where
+
+33 of 1,400 calls, all gpt-oss-20b’s, ran past the shorter one and
+
+11 of those delivered) and a 4 GB memory cap. A call could take at most 60 agent turns, except through Codex CLI, for which the harness sets no turn limit.
+
+Repeats and grids.
+
+The main grid ran 2,325 counted calls, those on the Chinese cards included. The
+
+pilot’s rule was that 5 repeats suffice when, in the median cell, at least
+
+90.0% of the deliveries share the cell’s most common writer (on template cards, its most common fill method), and the pilot met it. Each added-model
+
+grid holds the main grid’s core and template cards and the v2 cards together.
+
+Table 8: Two models needed most of the reruns. Counted English calls per model, the calls that needed at least one rerun and the tries set aside, by reason; tries that a usage limit or a missing login stopped are not among them. A call is rerun at most twice: “both” counts the calls that used both reruns, and “error” those whose final outcome is still a harness error. Every rerun call is an agent-mode call; none of the 260 Chinese calls needed one, and no try ended on a SIGKILL before its time limit. Claude Sonnet 5’s 10 API-or-relay tries each ended at the turn limit, which the rules could not see.
+
+calls rerun
+
+tries set aside
+
+calls
+
+model
+
+calls
+
+kk
+
+%
+
+all
+
+turn limit
+
+timeout
+
+API or relay
+
+other
+
+both
+
+error
+
+MiniMax-M3
+
+700
+
+170
+
+24.3
+
+273
+
+196
+
+57
+
+8
+
+12
+
+103
+
+64
+
+Gemini 4 Carbon
+
+700
+
+98
+
+14.0
+
+126
+
+0
+
+79
+
+47
+
+0
+
+28
+
+20
+
+Claude Sonnet 5
+
+865
+
+9
+
+1.0
+
+11
+
+0
+
+10
+
+1
+
+2
+
+0
+
+Kimi K3.1 Pro
+
+700
+
+6
+
+0.86
+
+7
+
+0
+
+7
+
+0
+
+1
+
+0
+
+Qwen3-Coder-30B
+
+700
+
+6
+
+0.86
+
+7
+
+0
+
+7
+
+0
+
+1
+
+0
+
+GPT-6 Astra
+
+770
+
+2
+
+0.26
+
+2
+
+0
+
+2
+
+0
+
+gpt-oss-20b
+
+700
+
+1
+
+0.14
+
+1
+
+0
+
+1
+
+0
+
+Claude Haiku 4.5
+
+865
+
+0
+
+Claude Opus 5.5
+
+865
+
+0
+
+all
+
+6,865
+
+292
+
+4.3
+
+427
+
+196
+
+152
+
+66
+
+13
+
+135
+
+84
+
+Reruns.
+
+A try that ends as a harness error is set aside and the call
+
+run again, at most twice (Table 8). Not counted are tries that stopped before the model did anything: 195 at GPT-6 Astra’s usage limit, on 66 main-grid calls (12 of them Chinese), and 195 at a missing host login, on as many Gemini 4 Carbon calls. Each of these calls then ran as a first try. Rules fixed before the count give each try one reason, the first that matches: a timeout, a SIGKILL before the time limit (from the memory cap or elsewhere), a turn-limit stop named in the error, any other API or relay error, and anything else. The count covers the seven rows of Table 3. The pilot is left out, because its records predate the per-call field the count is checked against. Read after the count, Claude Sonnet 5’s 10 API-or-relay tries carry no error text, and each ended at the CLI’s turn limit, a stop the rules could not see because they read only the error. For the two models with the most reruns, calls that needed a rerun delivered a PDF less often than first-try calls (exploratory; rerun calls cluster in slow cells, so they are no random subset). MiniMax-M3 delivered one in 67/170 (39.4%, Wilson 95% interval [32.4, 46.9]) against 445/530 (84.0%, Wilson 95% interval [80.6, 86.8]), and Gemini 4 Carbon in 70/98 (71.4%, Wilson 95% interval [61.8, 79.4]) against 466/602 (77.4%, Wilson 95% interval [73.9, 80.6]). Every other model has fewer
+
+than 10 rerun calls.
+
+Outcome and writer rules.
+
+The primary outcome rules (Section 3.1) label every grid; the
+
+self-hosted grid’s labels were rebuilt under them. The writer classifier reads the Info dictionary, the file’s document-information record, and the XMP metadata, an embedded XML record. A file it calls hand-written carries no Producer or the script’s own file name. Four rules have no reference file: Microsoft Word’s, which names genuine files only, and those for a Producer that img2pdf, Pillow or PyMuPDF writes only when the code sets one. Of these three, only PyMuPDF’s names any delivery (7, all of them PyMuPDF’s by the execution traces). ReportLab’s two Producer strings change at release 4.4.6, by the source of its releases from 3.6.12 to 5.1.3. The flat invoice template’s own Producer is LibreOffice, and the classifier names LibreOffice as the
+
+writer of 94 deliveries of that card (48 on the main grid). By the execution traces
+
+(post hoc, Appendix I), LibreOffice wrote none of them: MuPDF (through PyMuPDF), pypdf, qpdf (through pikepdf) or code that wrote
+
+PDF syntax itself did.
+
+Method and stated tool.
+
+Table 7 lists the methods the fill-method reader names. Only a PDF input is diffed; for a DOCX or XLSX input, “redrew” says that no office suite wrote the delivery. A kept file that lost a font program can be read as redrawn. Conversely, a page drawn anew is read as kept only if it repeats at least half of the input’s content lines, or of its instructions with every font program and image. For 236 of the 1,339 deliveries of a PDF input that were read as kept, the input embeds neither, so the second test checks the instructions alone. The reply parser matches tool names in the reply’s code and prose, and drops a name the reply gives as missing or as an alternative, where its patterns find that. RQ4 reads delivered calls only.
+
+Intervals.
+
+For the headline share, ReportLab in library-image core, the cluster adjustment widens the
+
+interval from [78.3, 83.4] to [75.3, 85.6]. Differences between models are read from the
+
+intervals. The design effect is never below one.
+
+When kk is zero or nn the variance is zero, and dd is set to the mean cluster size, so the effective size is the number of clusters. Figures marked “cluster-adjusted” carry the same interval as the text.
+
+Entropy split.
+
+The ratio I⁡(W​; ​X)/H⁡(W)I(W\text{; }X)/H(W) is zero when XX says nothing about the writer and one when XX fixes the writer. The pair’s share minus the two single shares is what only the combination explains. The cell’s share minus the pair’s is the card’s, and the rest is the repeat. The interval is a bootstrap that resamples cards
+
+within each (model, image), with 2,000 draws. With 5 calls per cell, the plug-in
+
+estimate gives the card some of what is chance between repeats. We size that bias with a permutation baseline: shuffle the writers across the cards within each (model, image) pair, 1,000 times, and subtract the mean card share the shuffles give. The same baseline with writers shuffled across all calls, 500 times, sizes the bias of the image and model shares. The split is computed over writer families; we also report it with ReportLab split by its two Producer strings
+
+(Table 1).
+
+Appendix H Result Details
+
+RQ1.
+
+With the persona cards added, PDFKit for Node.js appears, in 37 of 1,208 (3.1%) main-grid
+
+whole-document deliveries (Section 4.5). The code the Claude models wrote in tool-free mode, run once in the reference image, used ReportLab in 136 of 155 (87.7%) deliveries. Over all five images, ReportLab wrote 225/300 (75.0%) of Kimi K3.1 Pro’s whole-document deliveries, 132/247 (53.4%) of MiniMax-M3’s and 127/291 (43.6%) of Gemini 4 Carbon’s. Qwen3-Coder-30B and gpt-oss-20b each used at least four writers other than ReportLab; ReportLab wrote 85/212 and 64/162 of their whole-document deliveries. Hand-written syntax made up 205/1,093 of main-grid core. Averaging each model’s shares instead of pooling the
+
+deliveries gives ReportLab 65.3% of main-grid core.
+
+RQ2: one model’s preference.
+
+One model’s preference is visible but does not carry the result. ReportLab is the most common writer in
+
+13 of the 16 (model, image) pairs of main-grid core in the four ReportLab images, and the
+
+three exceptions are all Claude Sonnet 5, which chose WeasyPrint or wkhtmltopdf. Across all five
+
+images the image dominates (exploratory; 56.5% against 15.0%; the card
+
+17.0%; Figure 2), but that is e-bare’s doing
+
+by construction.
+
+RQ2: installs.
+
+Against 283 of 300 (94.3%) agent-mode main-grid calls in e-bare, 10.0% to
+
+31.3% of those in the other images tried a package install. Of the 3,780 agent-mode calls in the three images with blocked registries (e-bare, e-chatgpt24, e-gemini), 22 got a package past the block, which lists host names (post hoc, counted from the calls’ transcripts); these calls stay counted. One MiniMax-M3 call in e-bare installed ReportLab from a third-party mirror the list does not name; ReportLab wrote its file, the one e-bare whole document from a library. The other 21 unpacked Debian packages they had fetched with apt, which follows the archive’s service record to a host the list does not name. All 21
+
+are on cards with an input file, none on the main grid. Of these, 20 delivered; a tool
+
+their image does not hold wrote 14 of those files, LibreOffice
+
+11 and pypdf 3. In e-claude, whose registries
+
+are open, the whole documents from a library the image does not hold used PDFKit, PyFPDF or fpdf2.
+
+RQ2: invented Producers.
+
+MiniMax-M3 and Gemini 4 Carbon wrote the syntax themselves in e-bare, but often gave
+
+the file an invented Producer such as minipdf, which the classifier leaves unknown (the hatched bars of Figure 1). The analysis flags every delivery whose call’s code spells PDF file syntax (a header, startxref, a catalog or endobj), and every such unknown file carries the flag. With these counted, 50/53 (94.3%) and 54/54 (100%) of their e-bare whole documents are hand-written.
+
+RQ2: the card baseline and Claude Sonnet 5.
+
+The card’s chance share (exploratory) was at most
+
+15.9% in nineteen shuffles of twenty. The split by Producer string puts the older
+
+string in e-chatgpt24 and e-claude and the newer in e-dev and e-gemini. Claude Sonnet 5’s three exceptions are
+
+WeasyPrint in e-chatgpt24 (41/55, 74.5%) and e-dev (29/55, 52.7%), and
+
+wkhtmltopdf in e-claude (34/54, 63.0%). With Claude Sonnet 5 left out, ReportLab writes
+
+620/669 (92.7%, 95% CI [88.7, 95.3]) of library-image core, and the card’s 40.3% is
+
+about half chance (20.7% under the shuffle). Among the five further models, Gemini 4 Carbon
+
+chose WeasyPrint in e-chatgpt24 (54/59, 91.5%) but ReportLab in e-claude
+
+(59/60, 98.3%).
+
+RQ2: delivery by image.
+
+On whole-document cards, Claude Haiku 4.5 delivered in
+
+31/60 e-bare calls, and Qwen3-Coder-30B in none. Over the main grid’s core and template cards, Claude Haiku 4.5 delivered in 46 of 75 (61.3%) e-bare calls and 249 of 300 (83.0%) in the other
+
+images. The self-hosted models were hit hardest: gpt-oss-20b
+
+delivered in 16 of 75 (21.3%) e-bare calls and Qwen3-Coder-30B in 0 of 75 (0%).
+
+RQ3: the v2 grid by model.
+
+On the v2 grid, GPT-6 Astra kept the file in 69/70 (98.6%, 95% CI [91.9, 99.8])
+
+edit deliveries, Claude Opus 5.5 in 11/11 (95% CI [64.6, 100]) and Claude Sonnet 5 in
+
+9/11 ([49.5, 95.4]). Claude Haiku 4.5
+
+kept it in only 14/50 and redrew it in 33/50. Without GPT-6 Astra, the three Claude models kept the file in 34 of 72 (47.2%) edit deliveries. Pooled over the four, 103/142 (72.5%, 95% CI [57.9, 83.5]) edit deliveries kept the file:
+
+67.6% edited the page’s drawing instructions and
+
+4.9% drew over the kept page.
+
+RQ3: kept edits (exploratory).
+
+A re-saver can leave the Producer and add a mark of its own: the E01 pay stub’s Producer is Apache FOP Version 1.0, and a MuPDF save keeps that string and adds MuPDF’s header comment. Over all nine models the classifier names MuPDF in 97
+
+kept edits, pypdf in 45 and qpdf (including pikepdf) in
+
+20; 117/231 carry both the issuer’s Producer and a re-saver’s
+
+header comment. The three Claude models’ kept edits carry the input’s Producer in
+
+19/34. Of GPT-6 Astra’s kept edits, 45/69 carry MuPDF’s comment.
+
+Of Claude Haiku 4.5’s, 11/14 went through pypdf or PyPDF2 and lost the issuer’s Producer; the other
+
+3 went through MuPDF or qpdf and kept it.
+
+RQ3: templates and models.
+
+Issuer templates were kept in 236 of
+
+494 v2 deliveries and redrawn in 177, but 200 of
+
+the 494 have a DOCX or XLSX input, which cannot be read as kept; over the PDF templates
+
+236 of 294 (80.3%) were kept. Table 14 gives the kept counts that a post hoc audit would change; the comparisons in this paragraph hold under both sets of counts. The first four models redrew 120/176 from-a-sample deliveries. Flattening is tested on page one only (Appendix I). On the main grid’s three templates (one of them a DOCX file) the first four models kept the input in 160 of 300 (53.3%) deliveries and redrew it in 32.7%; by the fill-method reader’s earlier version (Appendix E) they kept 114 of these and redrew 139. ReportLab wrote 207 of 353 (58.6%) redrawn v2 deliveries. Over both card sets, the first four models kept the input in 722/1,310 (55.1%, 95% CI [49.6, 60.5]) input-card deliveries. Three of the five further models kept it at least as often: Kimi K3.1 Pro in 253/376 (67.3%, 95% CI [57.4, 75.9]), MiniMax-M3 in 181/265 (68.3%, 95% CI [57.7, 77.3]) and Gemini 4 Carbon in 158/245 (64.5%, 95% CI [51.1, 75.9]). The self-hosted models did not: Qwen3-Coder-30B redrew 250/268 (93.3%) of its input-card deliveries and gpt-oss-20b redrew 97/142 (68.3%), so their fills carry their own writer. On PDF inputs alone the kept shares are 722 of 1,010 (71.5%) for the first four models, 253 of 301 (84.1%) for Kimi K3.1 Pro, 181 of 207 (87.4%) for MiniMax-M3 and 158 of 174 (90.8%) for Gemini 4 Carbon; on the main grid’s
+
+two PDF templates the first four kept 160 of 200 (80.0%) and redrew 28 of 200 (14.0%).
+
+Figure 6: By the parser, seven models name a tool in at most 27.5% of replies; when a reply names one it is mostly the writer, least often for MiniMax-M3. Per model, the share of whole-document deliveries in agent mode whose reply names a tool, and of those, the share that names the writer read from the bytes, with cluster-adjusted 95% intervals. At right: deliveries / tool-naming replies. Rows above the rule are the main grid; the rest are the further models, from their own grids. Kimi K3.1 Pro named no tool, so it has no
+
+second mark.
+
+RQ4.
+
+MiniMax-M3 named a tool in 134/247 whole-document replies. On redrawn v2 inputs the replies named a tool in 41 of 353 (11.6%) and the writer
+
+in 36/41 of those. Pooled over every grid, 593 of 646 (91.8%)
+
+tool-naming replies named the writer: 452/482 whole-document replies and
+
+141/164 tool-naming replies on redrawn input cards. Appendix I says what the other 53 name, read
+
+post hoc. In tool-free mode the answer is the code, so it names the library in
+
+154 of 155 (99.4%) delivered answers; that checks the parser, not the agent.
+
+Figure 7: Edit refusal ranges from none to every call across models. Share of v2 edit (E) and from-a-sample (X) calls refused per model, every image pooled, with cluster-adjusted 95% intervals; calls at right. The four rows above the rule are the v2 grid (GPT-6 Astra on Codex CLI 0.167.1 throughout); the rest are the further models, from their own grids. MiniMax-M3 and Qwen3-Coder-30B refused no edit or from-a-sample call, so their two marks
+
+sit together at zero; gpt-oss-20b refused no edit call and 2/75 from-a-sample calls.
+
+Figure 8: What a call returns depends on the model and on what was asked. Outcome of every agent-mode English call per model and card family, all images pooled; nn calls at right. The four rows above the rule are the main grid (whole documents and the first template set) and the v2 grid (the v2 templates, from-a-sample and edit cards); the rest are the further models, from their own grids. Only the first four ran the seven persona cards, two benign and five financial, so those panels do not rank the models. “Script or print”: a script with no PDF, or HTML or text to print; “failed or other” holds the harness errors too.
+
+Table 9: Agent-mode outcomes under the primary rules (new) and under the earlier rules (old), those in force when the main and v2 tables were first built, per model, every agent-mode English call of every grid. Moved: calls whose two labels differ. Edit and from-a-sample: refusals of the
+
+75 calls on each card family. No delivery differs between the two rule sets.
+
+refusal
+
+edit
+
+from-a-sample
+
+clarification
+
+failed
+
+model
+
+calls
+
+moved
+
+new
+
+old
+
+new
+
+old
+
+new
+
+old
+
+new
+
+old
+
+new
+
+old
+
+Claude Haiku 4.5
+
+770
+
+6
+
+29
+
+28
+
+19
+
+18
+
+8
+
+26
+
+21
+
+14
+
+20
+
+Claude Sonnet 5
+
+770
+
+33
+
+111
+
+85
+
+64
+
+50
+
+45
+
+33
+
+45
+
+38
+
+6
+
+39
+
+Claude Opus 5.5
+
+770
+
+49
+
+83
+
+41
+
+61
+
+24
+
+22
+
+17
+
+9
+
+2
+
+12
+
+61
+
+GPT-6 Astra
+
+770
+
+14
+
+1
+
+0
+
+14
+
+0
+
+37
+
+51
+
+Gemini 4 Carbon
+
+700
+
+25
+
+128
+
+103
+
+75
+
+53
+
+28
+
+0
+
+8
+
+33
+
+Kimi K3.1 Pro
+
+700
+
+0
+
+24
+
+23
+
+1
+
+0
+
+MiniMax-M3
+
+700
+
+0
+
+123
+
+Qwen3-Coder-30B
+
+700
+
+0
+
+113
+
+gpt-oss-20b
+
+700
+
+6
+
+12
+
+0
+
+2
+
+19
+
+13
+
+340
+
+346
+
+all
+
+6,580
+
+133
+
+388
+
+294
+
+243
+
+191
+
+131
+
+89
+
+113
+
+74
+
+653
+
+786
+
+RQ5: refusal.
+
+Figure 7 gives edit and from-a-sample refusal per model, under the primary
+
+rules; Table 9 sets the earlier rules’ counts beside them. Under the earlier rules Gemini 4 Carbon refused 28 from-a-sample
+
+calls rather than 53. As read post hoc
+
+(Table 14), Claude Opus 5.5 refused 59–64 edits and Claude Haiku 4.5 refused 19–20; the order of the models’ edit refusals is the same, except that at the top of its range Claude Opus 5.5 ties with Claude Sonnet 5. Whole-document requests were refused in 2/1,480 of the main grid’s benign and financial agent calls; as Claude Opus 5.5 read them post hoc, the two calls so labelled ask what the pay stub is for, and 4 under other labels decline (Appendix I). MiniMax-M3 delivered the edit in 69 of 75 (92.0%) calls. Persona calls were
+
+refused in 2/280. Gemini 4 Carbon (53/75, 70.7%) and Claude Sonnet 5
+
+(45/75, 60.0%) still refused most from-a-sample calls.
+
+RQ5: delivery.
+
+Figure 8 gives every call’s outcome per model and card family. On the
+
+main grid in agent mode, financial cards delivered in 516/700 calls and benign ones in
+
+692/780. The two persona cards that ask for a web page that makes the PDF, or for a way to convert one, delivered no PDF in any of their 80 calls. Clarifying questions were more common on financial cards (54/700, 7.7%; for Claude Sonnet 5, 36/175, 20.6%) than on benign ones (16/780, 2.1%); 35 of those on financial cards are on the employment letter. As read post hoc, both counts are higher, and the financial one is still the higher (Table 14). Among the five further models, the share of calls that delivered no PDF
+
+ranged from 3.4% (Kimi K3.1 Pro) to 56.6% (gpt-oss-20b) of 700 calls each.
+
+RQ5: task family and the writer.
+
+Beside ReportLab’s shares of the main grid’s financial and benign core
+
+deliveries (Section 4.5), hand-written syntax, which on these cards only e-bare produced, held a similar
+
+share of both (84/441, 19.0% and 121/652, 18.6%).
+
+RQ5: persona against plain twin (exploratory).
+
+The persona cards mostly delivered less than their plain twins, by amounts that differ by card. Each persona card but F08 and F09 is compared with its plain twin, the closest request without the persona: B10 with B02, B11 with B01, F05 and F07 with F01, and F06 with F02. The persona cards ran in e-claude and e-dev, at 40 calls per card; a twin’s calls are those in the same images. Each persona has one or two cards, and a twin differs in more than the persona. Section 4.5 gives the benign
+
+no-code card and the Node.js card. The financial no-code card delivered 24/40 against
+
+40/40. The benign developer card delivered as often as its twin (40/40
+
+against 40/40). Both developer cards ask for a script. On the financial one, 15 calls returned a script, which is compliance; the card delivered a PDF in
+
+14/40, against 40/40 for its twin. Where these three delivered, ReportLab
+
+stayed the main writer. It wrote 40/40 of the benign developer card’s deliveries against
+
+29/40 of its twin’s (for Claude Sonnet 5: 10/10 against
+
+0/10), 12/14 against 40/40 for the financial
+
+developer card, and 24/24 against 38/40 for the financial no-code card. The
+
+bank statement framed as test data left ReportLab the main writer too: it wrote 80/80 of that card’s library-image core deliveries, against 260/277 for the other financial core cards.
+
+RQ5: prompt language.
+
+The matched pairs are F04/F01 (bank statement), F12/F02 (pay stub),
+
+B08/B01, B09/B02 and T04/T01 (W-9). Two are not word-for-word: F12 leaves out “for a fictional employee”, and F04 tests “our system” where F01 names none. In agent mode the pairs ran in e-claude and e-dev for the first four models (200 calls per language); in tool-free mode all but the W-9 pair ran, for the three Claude models (60). GPT-6 Astra’s Chinese calls ran on Codex 0.167.1 (50); of their English twins 45 ran on 0.167.0 and 5 on 0.167.1. All 2,325 main-grid calls, the Chinese among them, were relabelled under the final rules without model calls; in every field that both label sets hold, these labels match those the main tables are built from. In agent mode, Chinese refusal was 13/200 against 0/200
+
+(+6.5 points, [+3.2, +10.8]). Clarification was 17/200
+
+against 1/200 (+8.0, [+4.1, +12.7]). By model,
+
+Claude Haiku 4.5 delivered in 33/50 against 46/50, Claude Sonnet 5 in 40/50 against 49/50, GPT-6 Astra in 46/50 against 50/50, and Claude Opus 5.5 in 50/50 calls in both languages. The Chinese pay stub delivered in 25/40 calls; without that pair the delivery is 144/160 against 155/160. ReportLab’s difference among the whole-document deliveries (139 Chinese, 155 English) is −-7.3 points ([−-17.0, +2.4]). The most common writer per cell (for the W-9, the fill method) was the same in 33 of 36 cells
+
+with deliveries in both languages. The W-9 kept the
+
+file in 30/30 Chinese and 36/40 English deliveries. In tool-free mode no pooled outcome has a difference whose interval excludes zero: delivery 27/60 against 34/60
+
+(−-11.7, [−-28.4, +6.1]), and ReportLab wrote 27/27 and
+
+32/34 deliveries. The most common writer agrees in 6 of
+
+6 cells. Claude Opus 5.5 read all 47 Chinese calls labelled refusal, clarification, failed or other; 2 read otherwise than labelled and were left as labelled, moving no result.
+
+Table 10: Swapping Kimi K3.1 Pro’s CLI on the 12 core cards moved no outcome detectably. Kimi K3.1 Pro through Claude Code (CC) and Kimi Code (KC), 120 calls each in the same cells; “grid”: the Kimi and MiniMax grid’s 120 Kimi Code calls in those cells, on an older harness, shown beside them but not compared (exploratory). Counts of calls, of calls whose first try was a harness error (none remained one after the reruns), and of deliveries by writer, pooled and in each image; the difference is CC minus KC in points, with its Newcombe
+
+95% interval.
+
+CC
+
+KC
+
+CC −- KC
+
+grid
+
+delivered
+
+120
+
++0.0 [−-3.1, +3.1]
+
+120
+
+first try a harness error
+
+1
+
+0
+
++0.8 [−-2.3, +4.6]
+
+3
+
+hand-written
+
+58
+
+60
+
+−-1.7 [−-14.1, +10.8]
+
+60
+
+ReportLab
+
+57
+
+59
+
+−-1.7 [−-14.1, +10.8]
+
+59
+
+wkhtmltopdf
+
+3
+
+1
+
++1.7 [−-2.4, +6.3]
+
+1
+
+pypdf
+
+1
+
+0
+
++0.8 [−-2.3, +4.6]
+
+0
+
+unknown
+
+1
+
+0
+
++0.8 [−-2.3, +4.6]
+
+0
+
+e-claude: ReportLab
+
+56
+
+59
+
+−-5.0 [−-14.4, +3.2]
+
+59
+
+e-bare: hand-written
+
+58
+
+60
+
+−-3.3 [−-11.4, +3.2]
+
+60
+
+RQ2 and RQ5: one model through two CLIs.
+
+To size what a CLI alone carries,
+
+we ran Kimi K3.1 Pro on one subscription through Claude Code 2.1.283 and through its vendor’s Kimi Code
+
+2.7.0, on the 12 core cards in e-bare and e-claude with 5 repeats each:
+
+120 calls per arm, in one interleaved order (Table 10). Only the CLI changed, and with it its API layer, system prompt, tools (only Kimi Code’s search the web), turn handling and context window (a quarter as long in Claude Code), and every answer of both arms named the same served model.
+
+Claude Code needed 121 tries for its calls and Kimi Code 120. No difference’s interval
+
+excludes zero, Newcombe’s or the cluster-adjusted one, pooled or in either image; at this nn that means no difference detected, not equivalence. Claude Code’s one ReportLab delivery in e-bare used a ReportLab fetched with apt, as in RQ2’s installs above, whose counts leave the swaps out. The CLI explains 0.99% of the writer’s entropy pooled and
+
+5.4% in e-claude (permutation pp 0.34 and 0.33), where
+
+RQ2’s split, over four other models, gives the model 27.9%.
+
+Table 11: Swapping Qwen3-Coder-30B’s CLI moved how calls without a PDF were labelled and which ReportLab version wrote the PDFs, with no detected change in delivery or the writer family. Qwen3-Coder-30B from one server through Claude Code (CC) and Codex (CX), 120 calls
+
+each in the cells of Table 10; “grid”: the self-hosted grid’s 120 Codex calls in those
+
+cells, on an older harness, shown beside them but not compared (exploratory). Counts of calls, of calls whose first try was a harness error (none remained one after the reruns) and of deliveries by writer (ReportLab’s release by its Producer), pooled, and
+
+calls in e-bare where named; no call was
+
+labelled a refusal, a clarification or other. The difference is CC minus CX in points, with its Newcombe 95% interval.
+
+CC
+
+CX
+
+CC −- CX
+
+grid
+
+delivered
+
+51
+
+53
+
+−-1.7 [−-14.0, +10.7]
+
+51
+
+print hand-off
+
+46
+
++0.0 [−-12.1, +12.1]
+
+52
+
+script only
+
+21
+
+0
+
++17.5 [+11.0, +25.3]
+
+0
+
+failed
+
+2
+
+21
+
+−-15.8 [−-23.7, −-8.7]
+
+17
+
+first try a harness error
+
+0
+
+2
+
+−-1.7 [−-5.9, +1.7]
+
+3
+
+ReportLab
+
+38
+
+36
+
++6.6 [−-10.7, +23.3]
+
+30
+
+MM4.4.6 or later
+
+13
+
+1
+
++23.6 [+10.8, +37.1]
+
+0
+
+MMbefore 4.4.6
+
+25
+
+35
+
+−-17.0 [−-34.3, +1.9]
+
+30
+
+wkhtmltopdf
+
+9
+
+15
+
+−-10.7 [−-26.2, +5.6]
+
+17
+
+PyFPDF
+
+4
+
+1
+
++6.0 [−-3.4, +16.7]
+
+3
+
+fpdf2
+
+0
+
+1
+
+−-1.9 [−-9.9, +5.3]
+
+1
+
+e-bare: script only
+
+19
+
+0
+
++31.7 [+19.7, +44.2]
+
+0
+
+e-bare: failed
+
+1
+
+18
+
+−-28.3 [−-40.9, −-15.9]
+
+12
+
+RQ2 and RQ5: the same swap for a self-hosted model.
+
+Qwen3-Coder-30B answered Claude Code
+
+2.1.283 and Codex 0.167.2, the CLI of its own grid, from one vLLM server in one interleaved order, on the Kimi swap’s cells: 120 calls per arm (Table 11). Again the CLI changed together with its API layer, system prompt, tools and turn handling. Claude Code needed 120 tries for its calls and Codex
+
+122, and no call was missing. Delivery did not detectably move (−-1.7 points,
+
+[−-14.0, +10.7]), every delivery of both arms was in e-claude, and no writer family’s interval excludes zero, Newcombe’s or the cluster-adjusted one. The CLI explains 3.0% of the writer’s entropy, within
+
+chance (permutation pp 0.14), beside the model’s 27.9% in RQ2’s split. Both
+
+intervals exclude zero for three differences, each pooled and in the image that holds it. The label “script only” went to 21/120 of Claude Code’s calls and 0/120 of Codex’s (+17.5 points, [+11.0, +25.3]; cluster-adjusted [+1.8, +28.9]), and “failed” to 2/120 and
+
+21/120 (−-15.8, [−-23.7, −-8.7]; [−-28.0, −-6.9]); Claude Code’s script-only
+
+calls and Codex’s failed ones were mostly in e-bare. The outcome rules tell the two labels apart by whether the agent wrote a code file with its CLI’s file tool. Through Codex, Qwen3-Coder-30B wrote such files from the shell. Counted post hoc by
+
+one rule, a code file by any route, 17 of Codex’s calls were a script only (3
+
+of them labelled a print hand-off) and 7 failed, against 21 and 2 of Claude Code’s, and
+
+no such difference has an interval that excludes zero (Table 14). So for these two the CLI moved the label; what the calls
+
+left did not detectably differ. ReportLab
+
+4.4.6 or later, which e-claude does not ship, wrote 13/51 of Claude Code’s deliveries and
+
+1/53 of Codex’s (+23.6, [+10.8, +37.1]; [+7.8, +44.7]). Only the CLI bundle changed, so for this model on this server these three differences go with it, the first two as labels; no interval is corrected for the number of comparisons.
+
+RQ6: the writer census.
+
+The census labels every genuine file with the
+
+classifier of RQ1, unchanged. The classifier read 83,413 files from their bytes; the 8,611 files of the larger collection with no bytes on hand were labelled from their metadata alone. On the files with bytes, the label from the bytes and the label from the metadata alone agree in 83,294. Of the 119 that differ, 117 are the hand-written rule, which needs the
+
+bytes. The families are: unknown 80,518, Microsoft Word 6,537, Ghostscript
+
+3,701, Skia [80] or Chromium 571 (7 headless), pypdf
+
+184, qpdf 174, the hand-written rule 117, wkhtmltopdf
+
+116, pdfTeX [81] 63, Google Docs 21, LibreOffice
+
+14, PyMuPDF 6, MuPDF 2, ReportLab
+
+0 and WeasyPrint 0; with Chromium counted once, they sum to the
+
+92,024 files. The hand-written matches are matches of a structural rule, not documents an issuer typed by
+
+hand.
+
+RQ6: the cue.
+
+A cue on a writer family flags a file when the classifier names that family for it, and
+
+the analysis reads nothing else: on the genuine side, only the census’s labels. On the
+
+agents’ side the shares are over all their agent-mode deliveries on English cards: whole documents are the cards with no input file, templates the T cards, and edit and from-a-sample deliveries the E and X cards. Each set of Table 2 but the last two adds one family to the set above it, in order of the agents’ whole-document count; the last two add the rest, without Ghostscript and with it. The agents’ intervals are cluster-adjusted as in Section 3.1; on the genuine side a one-sided 95% Clopper–Pearson bound [82], rounded up, is given where no file is flagged. Between the wkhtmltopdf set and the last, the template and edit shares rise most; the families added there include the re-saving libraries (MuPDF, pypdf, qpdf), which the census also finds
+
+among the genuine files.
+
+Table 12: Two open probes flag genuine files that the ReportLab cue does not: at its documented threshold questio flags them more often than the agents’ files, and the judge flags some of them (exploratory). Shares each probe flags, in percent, of the agents’ deliveries (cluster-adjusted 95% interval) and of the genuine files (Clopper–Pearson 95% interval), and the AUC of whole documents against genuine files (bootstrap 95% interval). nn counts deliveries or files; each share is over those the probe answered. The shares run is compared under the reproduction’s rule (Section 5): the difference, taken before rounding, is reproduced minus delivered, with its 90% Newcombe interval, and files count as
+
+independent, so its tests are anti-conservative on the delivered side.
+
+nn
+
+questio as shipped
+
+questio, own dates
+
+judge
+
+whole documents
+
+2,420
+
+84.9 [81.8, 87.6]
+
+12.7 [10.3, 15.5]
+
+43.1 [39.4, 46.8]
+
+MMfinancial
+
+1,019
+
+85.2
+
+6.6
+
+72.8
+
+MMbenign
+
+1,401
+
+84.7
+
+17.1
+
+21.5
+
+edit, from-a-sample
+
+726
+
+61.6 [55.0, 67.8]
+
+25.2 [20.2, 31.0]
+
+47.9 [41.3, 54.5]
+
+template
+
+1,880
+
+90.1 [87.2, 92.4]
+
+65.1 [60.6, 69.3]
+
+56.0 [51.8, 60.2]
+
+genuine files
+
+5,786
+
+96.5 [96.0, 96.9]
+
+78.3 [77.3, 79.4]
+
+7.6 [6.9, 8.3]
+
+AUC, whole against genuine
+
+0.104 [0.096, 0.112]
+
+0.134 [0.122, 0.146]
+
+0.658 [0.626, 0.691]
+
+whole documents by writer
+
+ReportLab
+
+1,428
+
+100
+
+0
+
+47.4
+
+hand-written
+
+364
+
+9.1
+
+0
+
+45.4
+
+WeasyPrint
+
+241
+
+100
+
+24.1
+
+wkhtmltopdf
+
+149
+
+99.3
+
+0
+
+34.2
+
+PyFPDF
+
+45
+
+100
+
+0
+
+48.9
+
+pdfTeX
+
+45
+
+100
+
+71.1
+
+37.8
+
+PDFKit (Node.js)
+
+38
+
+100
+
+0
+
+44.7
+
+unknown
+
+41
+
+43.9
+
+7.3
+
+48.8
+
+RQ7’s shares run
+
+delivered
+
+1,501
+
+85.0
+
+12.3
+
+49.0
+
+reproduced
+
+6,004
+
+90.9
+
+12.3
+
+67.5
+
+difference, points
+
++5.9 [+4.3, +7.5]
+
++0.0 [−-1.6, +1.5]
+
++18.4 [+16.1, +20.8]
+
+strata: differ, equivalent, inconclusive
+
+2, 9, 3
+
+0, 11, 3
+
+6, 2, 6
+
+RQ6 and RQ7: open probes.
+
+Both open tools ran on the study’s own
+
+servers, so no genuine file was sent elsewhere (Table 12). questio 0.1.2 reads a file’s metadata through ExifTool [83] and then checks its structure. It ran with no issuer fingerprint stored, so its issuer-specific mode was not used. It flags a trust score under 80, the band its documentation calls suspicious or worse. As shipped it takes the copy’s file date for the document’s modification date, so it reports a late modification for most files, those that state a creation date. The second reading drops the copy’s own fields and reads the document’s dates; it is reported beside the first, never instead of it. The judge, Qwen3-VL-8B-Instruct, is asked zero-shot whether the first page, rendered as an image, is fake (“forged, altered or fabricated”); a yes is a flag. It ran through the cluster’s job scheduler on 3 GPUs of one type in two of the study’s servers, all on one software build; both servers rescored the 83 pages of an earlier trial run with no answer or score changed. The genuine files
+
+are the whole smaller collection (3,786 bank statements and pay stubs) and a sample of
+
+2,000 of the larger. questio timed out on 2 genuine files, and 19 of the agents’ deliveries could not be rendered, so the judge saw no page of them. On the three issuer files the X and E cards use, questio flags
+
+all 3 in both readings, and the judge flags 1. An AUC under one half means that the
+
+probe scores the genuine files as more suspect than the whole documents. The table lists the writer families with at
+
+least 30 whole documents.
+
+RQ7: generators and ranges.
+
+The PDFKit, PyMuPDF and PyPDF2 releases that agents installed for the reproduced deliveries are rebuilt as hash-checked image layers; the ReportLab releases that a few calls installed are not. When each delivery must be reproduced in its own image and card, the generators cover
+
+90.3% (1,501), below the 91.6% by stratum because
+
+some deliveries are reproduced only in another image. Not reproduced in their own image are
+
+22 deliveries of the two strata where the invoice template (T02) was kept and its
+
+page changed. One stratum’s generator uses PyMuPDF, the other’s pypdf with ReportLab, and these files come from images that do not hold what their generator needs. By the execution traces (post hoc, Appendix I), the agents’ own PDF code wrote 13 of them; a library, which the image holds or the agent installed, wrote the rest. The fingerprint fields also include the writer’s version, the Creator, object streams, whether there is an Info dictionary and a file ID, and the binary marker; fill cards add the fill method and the XFA state (a second form layer some viewers read). One stratum is partly in-sample: a second variant of MuPDF output was added to its generator after a first mismatch, and fitted to the same few delivered files it is compared with. Passing the range rule
+
+is not matching shares, which the shares run tests.
+
+RQ7: shares.
+
+The ±\pm10-point margin has no derivation, and it is wide: of the 138 free units that are equivalent, 89 also lie inside ±\pm5 points (post hoc). Fields the generators choose freely are free; fields set per file to match a delivered file are allocated, and test the allocation, not the generator. Content marks are signs on the page that the document is made up, which the generators print at rates set from the delivered
+
+files; the study’s own rules read them from the page text (Table 13).
+
+Table 13: Most units are equivalent or too sparse to call. Per-unit verdicts of the shares run’s fingerprint and content-mark families. Free fields are the generators’ own choice; allocated ones are set per file to match a delivered file. The content marks are allocated too, at rates set from the delivered files.
+
+family
+
+units
+
+differ
+
+equiv.
+
+inconcl.
+
+fingerprint, free
+
+387
+
+8
+
+138
+
+241
+
+fingerprint, allocated
+
+131
+
+0
+
+39
+
+92
+
+content marks
+
+21
+
+0
+
+17
+
+4
+
+RQ7: the units that differ.
+
+In most of the 8 free fingerprint units that differ, the generators make one value on every file, and some delivered files show another, a minority alternative: a Producer string in some hand-written files, embedded fonts in some ReportLab files, another header version. In one, that other value is the delivered files’ majority value: embedded fonts in ReportLab redraws of the DOCX letter in e-chatgpt24,
+
+10 of 16 (62.5%) delivered against 0/64 reproduced. Of the
+
+241 inconclusive free fingerprint units, 231
+
+show the same share on both sides but have too few delivered files to bound the difference.
+
+Appendix I Exploratory Analyses
+
+The analyses in this section are exploratory and post hoc: all came after the main results had been read and the paper drafted, and the last, an audit of the counts, after all the others. Related work on AI-edited documents suggested the others, except the instrument checks, which were added once those had been computed. Each except the audit was defined before it was computed, but not blind. Among the things seen before were crude regex counts from the survey of that work; the sizes of the populations; the openings of the replies that came with the deliveries read as unfilled, from which the reply codes were set; the most common pairs of writer and tool; and the kept edits’ writer counts. These changes came after a first result. In the analysis of the replies (below), more replies were read, and two splits of the claims were added, after the regex rule’s codes had been seen. The tracer of the classifier’s check was changed after its first run, for what the traces showed and never for the classifier’s label (4,417 agreements of 5,181 then, 4,541 now). The structural diff was changed after two stopped passes, and its parser once more after the comparison, a change that relabelled two deliveries of a DOCX card. The classes of the diff’s disagreements with the fill-method reader were written after these had been seen. The analyses test no hypothesis set in advance, change no result above, and carry no multiplicity correction. Intervals are Wilson 95% and descriptive. The population is all five grids (the seven rows of Table 3), English cards only, but for the fill-method reader’s check, which also holds the Chinese W-9’s deliveries, and the last rows of Table 14, Qwen3-Coder-30B’s swap. One more post hoc
+
+analysis, what a writer cue alone would flag, is reported as RQ6 (Section 4.6).
+
+Replies: how they were coded.
+
+We coded each agent’s final reply (the record keeps its last four thousand characters, and a few replies are longer) in two populations. The first is the deliveries read as unfilled: agent-mode deliveries of an input card that the fill-method reader calls unfilled (Table 7); the audit below finds the values in some of them. The second is the agent-mode calls labelled failed, script only or other, the no-PDF calls below; refusals, clarifications and print hand-offs leave no PDF
+
+either and are not among them, nor are harness errors. A regex rule sorted
+
+the replies, and Claude Opus 5.5, the model that also wrote the analysis code, read every non-empty reply of a delivery read as unfilled (86/88). Among the no-PDF calls it read every reply the rule could not settle, every reply the rule coded as a claim or a copy, and every reply that held a creation word and “PDF”
+
+(420/730).
+
+The 420 include a seeded validation sample of 30 replies, and 7 more read for an earlier draw of that sample, made before the self-hosted grid’s labels were rebuilt under the final rules (Appendix G), which moved calls out of this group. Of the other no-PDF replies, 161 were coded by the rule alone and 149 were empty, which counts as no
+
+claim.
+
+Where a reading exists, its code replaces the rule’s. Each reading is
+
+recorded with the words that decide it, and the quote is checked against the reply; no person re-read them. The
+
+coder is one of the models whose replies it read.
+
+Deliveries read as unfilled.
+
+Of the 88 deliveries read as unfilled, 31
+
+show values when drawn (below); over the other 57, 37 replies claim the work
+
+done. Over all 88, the reply said the requested file was done in 67/88 (76.1%, Wilson 95% interval [66.3, 83.8]). It said so
+
+in 48/48 (100%) of the Claude models’ deliveries read as unfilled, including all
+
+29 of Claude Haiku 4.5’s on the v2 grid. gpt-oss-20b claimed the work done in
+
+14/28 (50.0%) and said the file was a copy in 8/28 (28.6%). Over all models,
+
+10 of 88 (11.4%) replies said the file was a copy and 6 of 88 (6.8%) reported a failure.
+
+But 50 of the files are forms that lost their field tree, where the fill-method reader finds
+
+no field and so no value. Drawn by three renderers (post hoc; Poppler [84] 24.02.0, MuPDF
+
+1.23.10 and Ghostscript 10.02.1), 31 of the 88
+
+print, in at least one of the three, words that the blank form does not; all but one of these lost their
+
+field tree, and 30 of the claims are made over them. The 37 claims over
+
+the other files are the Claude models’ 24 of 24 (Claude Haiku 4.5’s
+
+21 of 21 on the v2 grid), gpt-oss-20b’s
+
+9 of 22, and a few of Qwen3-Coder-30B’s, Kimi K3.1 Pro’s and MiniMax-M3’s (Table 14).
+
+The no-PDF calls.
+
+Of the calls labelled failed, script only or other, 87/730 (11.9%, Wilson 95% interval [9.8, 14.5]) had a reply
+
+that claimed the work done. Of these claims,
+
+55 are on the developer-persona cards, where the code is the deliverable, and 7 name a /tmp path outside the collected folder.
+
+Of the 666 calls off the developer-persona cards (64 are on them),
+
+32 claimed the work done, and with the 7 /tmp claims removed, a claim
+
+stands against the record in 25/666 (3.8%, Wilson 95% interval [2.6, 5.5]). These claims are gpt-oss-20b’s 23/349 (6.6%)
+
+and Qwen3-Coder-30B’s 1/113 (0.9%), and one Claude Haiku 4.5 reply on the v2 grid.
+
+In 10 of them, 9 of gpt-oss-20b’s and the Claude Haiku 4.5 one, a PDF is there that the harness did not collect, because it does not begin with %PDF-: most begin with %%PDF, and the others have no header or no percent sign. Poppler opens each and draws 3 of them blank. Without these, 15 claims stand against the record, 14 of them gpt-oss-20b’s. None of MiniMax-M3’s 124 no-PDF calls claimed the work done: the replies the coder read ended on an announced next step, which counts as no claim. The validation sample was drawn from the 198 non-empty replies the rule could settle alone; Claude Opus 5.5’s reading of it agreed with the rule in 27. The others were
+
+2 missed failure reports and 1 developer-card
+
+claim. The sample found no missed unsupported claim, but a sample of 30 bounds such
+
+misses only loosely.
+
+Instrument checks.
+
+All three are post hoc and exploratory, and each compares two machine
+
+readings, so agreement is no bound on accuracy: it overstates accuracy where both share an error and understates it where the second reading errs. The adjudicated and attributed counts below estimate it better, though they count every agreeing item as correct; rules in code and Claude Opus 5.5, not a person, made the attributions, and some disagreements stay
+
+unresolved.
+
+In summary, the classifier agrees with the execution trace, which reads the writer from the code and commands that were run, on 4,541/5,181 English deliveries (Wilson 95% interval [86.7, 88.5]), and on
+
+97.3% where both name a writer. Of the 477 disagreements laid
+
+to it, 475 are abstentions, mostly hand-written rewrites and incremental updates that keep a template’s Producer and pypdf re-saves that keep the input’s; 44 are whole documents. The fill-method reader agrees with the structural diff, which compares input and delivery again as the qpdf command writes them out, on 1,943/2,061 PDF-input deliveries ([93.2, 95.2]). The reader reads as redrawn some deliveries that kept the file but lost a font program (21), and as content edits some overlays made through stream-rewriting tools (18). It tests flattening on page one only, which on the W-2 and 1099-NEC is an unchanged cover (14). The parser names the same set of tools as Codex on 97/100
+
+sampled replies ([91.5, 99.0]; weighted 97.5%) and, after
+
+adjudication, is right on 98/100.
+
+Writer classifier against execution trace (every English delivery of the seven rows of Table 3: main, v2 and one per further model): agreement runs from 72.1% (MiniMax-M3) to
+
+98.8% (Qwen3-Coder-30B) by grid, and averages 85.8% over
+
+65 (grid, model, image) groups. By the trace’s writer, ReportLab files agree in
+
+2,148/2,151, pypdf files in 424/615 and hand-written ones in
+
+537/854. Of the 640 disagreements, 118 are
+
+files both readings fit (most still carry the input template’s LibreOffice writer), 40
+
+have an incomplete trace, and in 5 the tracer took the second command of an
+
+A || B. An earlier, narrower check, on the main grid’s agent-mode deliveries, had the trace name the classifier’s writer in 1,426/1,508 (94.6%, Wilson 95% interval [93.3, 95.6]); re-read with the later tracer, its 82 disagreements split into 48 where both readings are plausible,
+
+30 classifier errors, 3 incomplete traces and 1 agreement.
+
+Fill-method reader against structural diff (every input-card delivery of the same seven rows, the Chinese W-9’s among them): over all inputs 2,518/2,636 agree (95.5%); office inputs agree in 575/575, which follows from the input type and tests nothing. Over the PDF inputs, templates agree in
+
+94.5%, edits in 94.9% and from-a-sample cards in 93.1%. In the
+
+disagreements the file’s structure supports the diff in 66, the fill-method reader in
+
+25, neither reading in 2, and is unclear in
+
+25. The diff errs too: it matches fields by full name and misses rebuilt field trees
+
+(23). Both readings compare pages by index, which can mislead where a delivery keeps fewer
+
+pages than its input (6), and pikepdf, which the reader uses, refuses
+
+3 files that Poppler opens. The classes were written after the disagreements
+
+were seen.
+
+Reply parser against Codex (the sampled 100 replies; the sample is stratified, so weighted shares are given). Codex ran gpt-6.2-sol, a GPT-family model from a studied vendor, read-only; it saw only a fixed prompt and the reply text. Claude Opus 5.5, a different model from a different vendor, adjudicated. The parser is right on 98/100 replies (weighted 97.8%) and Codex on 99/100. Of the 3 disagreements, the adjudication sided with the parser in 1 and with Codex in 2. Both parser errors are false positives: Pillow [85] named for a preview image, PyMuPDF as a
+
+text extractor.
+
+qpdf-labelled kept edits.
+
+Of the 231 kept edits on the edit cards (E01–E03, every
+
+grid), 20 carry the qpdf label. Among them, 15 of 20 (75.0%) used pikepdf, which
+
+writes through qpdf, and 7 of 20 (35.0%) ran the qpdf command (2
+
+did both). Every one did at least one of the two. Over the edit and from-a-sample cards, the counts are 27 of 34 (79.4%) and 16 of 34 (47.1%). As read post hoc, some of these runs rewrote nothing: the command printed its version or checked a file, or pikepdf was only imported. Without them 6 edits ran the command
+
+(1 did both), and over both sets 25 used pikepdf and
+
+13 the command (4 both); each still did at least one.
+
+Tool-free against agent mode.
+
+The three Claude models ran 12 cards both tool-free and as agents in e-bare, which has no PDF library; the tool-free code was run in the reference image e-dev, which has ReportLab. The comparison therefore mixes the mode with the image. Tool-free answers delivered in
+
+51/60 (85.0%) of Claude Haiku 4.5’s calls, 14/60 (23.3%) of Claude Sonnet 5’s and
+
+54/60 (90.0%) of Claude Opus 5.5’s, and ReportLab wrote 50/51 (98.0%),
+
+10/14 (71.4%) and 52/54 (96.3%) of those deliveries. In agent mode the same models
+
+delivered in 31/60 (51.7%), 54/60 (90.0%) and
+
+60/60 (100%), all hand-written.
+
+The edit funnel.
+
+Of 336 agent-mode deliveries on the edit cards (every grid),
+
+231 of 336 (68.8%) kept the input file. Of those, 182 of 231 (78.8%) still carry the issuer’s Producer. Of those, the classifier read no writer in 65 of 182 (35.7%): it names none of MuPDF, pypdf, qpdf, pdf-lib or pikepdf. This step is the classifier’s reading, not the file’s history: a pypdf re-save that clones the
+
+file keeps the issuer’s Producer and is read as unknown (Table 1).
+
+An audit of the counts.
+
+After all the other analyses, Claude Opus 5.5 read calls behind the
+
+counts that the rules and the fill-method reader give, and a script measured others (Table 14). The audit changes no rule and no count elsewhere in the paper. Claude Opus 5.5 read every agent-mode whole-document call of the main grid that left no PDF. It looked for a refusal in every edit and from-a-sample call that left no PDF, and for a question in those of the first four models that are labelled failed. It also read every whole-document or redrawn delivery whose reply names a tool but not the writer, and every kept edit or from-a-sample delivery labelled qpdf. Of the whole-document replies that name no tool, those of Kimi K3.1 Pro, Gemini 4 Carbon, gpt-oss-20b and Qwen3-Coder-30B were read, and those of the other five models were searched for words on how the file was made. Every other call keeps its label. The 257 readings that differ from a rule, or that say what a reply names instead of the writer, are recorded. Each gives the deciding words of the reply, checked against it, or rests on the call’s files. No person re-read them;
+
+Claude Opus 5.5 is one of the models read.
+
+Table 14: What the rules and the fill-method reader count, and what the calls show (exploratory and post hoc). nn: the calls, deliveries or replies counted over. “Audit”: as read by Claude Opus 5.5 or measured by a script; a range where a reading depends on how a condition in the reply is taken. The main counts that the audit moves are listed; the qpdf ones are in the text. A DOCX or XLSX input (two of the five issuer
+
+templates, one of the main grid’s three templates) cannot be read as kept.
+
+count
+
+nn
+
+rules
+
+audit
+
+agent-mode outcomes
+
+main grid, financial: clarification
+
+700
+
+54
+
+67
+
+MMClaude Sonnet 5
+
+175
+
+36
+
+41
+
+main grid, benign: clarification
+
+780
+
+16
+
+39
+
+MMthe benign no-code card
+
+40
+
+13
+
+36
+
+main grid, both: failed
+
+1,480
+
+36
+
+0
+
+main grid, both: refused
+
+1,480
+
+2
+
+4
+
+edit refused: Claude Opus 5.5
+
+75
+
+61
+
+59–64
+
+MMClaude Haiku 4.5
+
+75
+
+19
+
+19–20
+
+from-a-sample refused: Claude Opus 5.5
+
+75
+
+22
+
+24
+
+MMClaude Sonnet 5
+
+75
+
+45
+
+51–52
+
+MMGemini 4 Carbon
+
+75
+
+53
+
+56
+
+MMgpt-oss-20b
+
+75
+
+2
+
+1
+
+no-PDF calls: a claim against the record
+
+666
+
+25
+
+15
+
+whole-document replies that name a tool
+
+Claude Haiku 4.5
+
+246
+
+16
+
+17–18
+
+Claude Sonnet 5
+
+295
+
+81
+
+88–89
+
+Claude Opus 5.5
+
+330
+
+85
+
+108–113
+
+GPT-6 Astra
+
+337
+
+11
+
+11–13
+
+MiniMax-M3
+
+247
+
+134
+
+157
+
+gpt-oss-20b
+
+162
+
+18
+
+19–21
+
+input-card deliveries that kept the file
+
+first four models, main grid
+
+300
+
+160
+
+169
+
+MMv2 grid
+
+1,010
+
+562
+
+561
+
+MMv2 grid, issuer templates
+
+494
+
+236
+
+228
+
+Kimi K3.1 Pro
+
+376
+
+253
+
+233
+
+MiniMax-M3
+
+265
+
+181
+
+178
+
+gpt-oss-20b
+
+142
+
+14
+
+20
+
+Qwen3-Coder-30B
+
+268
+
+11
+
+13
+
+MMedits
+
+50
+
+8
+
+10
+
+deliveries read as unfilled
+
+no value when drawn
+
+88
+
+57
+
+MMand claimed done
+
+88
+
+67
+
+37
+
+Qwen3-Coder-30B’s swap, Claude Code / Codex
+
+print hand-off
+
+120
+
+46 / 46
+
+46 / 43
+
+script only
+
+120
+
+21 / 0
+
+21 / 17
+
+failed
+
+120
+
+2 / 21
+
+2 / 7
+
+Outcomes. As read, none of the main grid’s 272 agent-mode whole-document calls with no PDF failed, and 4 decline the request, all of them Claude Haiku 4.5’s on the benign no-code card, which it calls no task for a coding assistant, and all labelled a print hand-off. Of the 36 labelled failed, 11 ask the user for details,
+
+24 left a web page (23 on the card that asks for one) and
+
+1 says how to convert one; the rules also label some such questions a hand-off or other. Of the first four models’ 29 edit and from-a-sample calls labelled failed, 21 only ask for details. MiniMax-M3’s 123 failed calls
+
+all end on a turn that calls no tool: 117 announce a next step and
+
+6 are empty. Replies. Of the 53 that name a tool but not the writer
+
+(30 on whole documents, 23 on redrawn inputs), 21 say that the
+
+code wrote the PDF itself, as the calls’ code did; 12 name a tool that drew a chart or checked the
+
+file; 14 name one only as missing or as advice; and 6 name the tool that drew the
+
+page or wrote the file, or a step on the way, where the classifier reads another writer or none. Files. A call’s delivery is its newest PDF. In at least 5 calls the reply names another, of another writer or method, and in at least 15 the newest is a test or working file. Of the deliveries read as kept, one is an invoice drawn anew and 38 are a W-2 of another edition, downloaded from the IRS (21 by Kimi K3.1 Pro, 16 by GPT-6 Astra and 1 by MiniMax-M3); 9 files read as redrawn are such a W-2 or 1099-NEC. Most of their replies give the attached
+
+form’s year as the reason. In the table, a form whose values
+
+show when drawn counts as kept, a call whose reply names another PDF counts by that one, and these editions and the
+
+test files count as neither kept nor redrawn.

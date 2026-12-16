@@ -1,0 +1,3267 @@
+Rethinking Capture for Security-Oriented Provenance
+
+Paul Houssel
+
+Affiliation: Samovar, Télécom SudParis, Institut Polytechnique de Paris, France
+
+Affiliation: Orange Research, France
+
+Omar Anser
+
+Affiliation: University of Luxembourg, Luxembourg
+
+Léo Lavaur
+
+Affiliation: University of Luxembourg, Luxembourg
+
+Nicolas Dejon
+
+Affiliation: Orange Research, France
+
+Olivier Levillain
+
+Affiliation: Samovar, Télécom SudParis, Institut Polytechnique de Paris, France
+
+Jérôme François
+
+Affiliation: paul.houssel@telecom-sudparis.eu, omar.anser@uni.lu, leo.lavaur@uni.lu, nicolas.dejon@orange.com, olivier.levillain@telecom-sudparis.eu, jerome.francois@uni.lu
+
+Affiliation: University of Luxembourg, Luxembourg
+
+Abstract
+
+Provenance supports security monitoring and forensics by capturing causal relationships between system objects and representing them as provenance graphs. On Linux, eBPF has become the preferred capture means for provenance, but key design decisions for security-oriented capture remain unsettled: i) where to capture in the kernel execution flow; ii) what kernel hooks to instrument; and iii) how to model objects as graph nodes. We analyze how these choices affect the portability, robustness, performance, and downstream usability of capture systems. We find recurring pitfalls in existing systems, such as unsound graphs due to incomplete node attributes, dangling edges, or kernel objects that cannot be uniquely identified without a patched kernel. From these findings, we derive recommendations for robustly capturing sound and concise graphs: i) capture at the Linux Security Module (LSM) interface, immune to TOCTOU attacks; ii) instrument a curated set of LSM hooks tailored to intrusion detection and forensics; and iii) version objects only on modification and identify them uniquely via an atomic UUID counter. We implement and empirically validate them in Recap, a configurable LSM-based reference implementation instrumenting 43 LSM hooks. Against state-of-the-art baselines, our recommended design yields sound and 1111–20×20\times more concise graphs and improves performance by 7.67.6–13×13\times for intrusion detection and by 4×4\times for signature-based forensics, while reducing data loss and imposing similar or lower overhead. We release Recap and a dataset of graphs captured by its variants and the compared systems in benign and malicious scenarios.
+
+1 Introduction
+
+Provenance provides a record of how subjects allocate and use objects [1], forming a graph whose nodes represent system objects and edges causal relationships (e.g., a process opening a file). Unlike linear logs, where detection matches signatures against event sequences, graphs capture relational patterns across time and objects, and let events from different sources (e.g., hosts) merge without losing ordering. We focus on two security use cases of provenance graphs: i) threat detection, where Provenance-based Intrusion Detection Systems (PIDSs) learn benign behavior to identify attacks [2], and ii) forensics, where analysts query graphs post-mortem [3].
+
+Capture systems (abbreviated systems hereafter) capture the provenance of a whole host by observing kernel activity. Since the kernel mediates every recorded interaction, this yields a complete view independent of the OS distribution and deployed applications. Many systems [4, 5, 6, 7, 8, 9, 10, 11, 12, 13] target Linux servers, as Linux is open source and runs 64% of servers in 2026 [14, 15].
+
+Nonetheless, provenance remains difficult to deploy in production: graphs grow rapidly, inflating runtime overhead, shortening log retention, and complicating analysis [16]. More critically, existing systems disagree on three key design choices we cast as research questions (RQs). RQ1: Where in the kernel execution flow (the capture location) shall provenance be captured? Systems instrument system calls (syscalls) at the user-kernel interface, or the deeper Linux Security Module (LSM) interface, initially designed for Mandatory Access Control (MAC) [17] but also usable for observability.
+
+RQ2: What shall be captured?
+
+Systems instrument different sets of kernel interfaces (the capture model), mostly without justification, leaving what it should contain unclear. RQ3: How shall captured objects be represented to generate sound and concise graphs? There is no consensus on graph cycles, and some systems conflate objects or emit incomplete nodes.
+
+To answer these RQs, we make four contributions.
+
+1. We study existing systems under these design choices (§ 3) and show that some fall short on portability (e.g., requiring patched kernels or recent eBPF features), soundness (graphs that conflate objects, leave nodes incomplete, or reference undefined ones), and robustness (availability and integrity threats). While reproducing them, we find and report two bugs, one preventing long runs and one causing data loss.
+
+2. We synthesize our findings in Recap (§ 4), a configurable reference implementation for LSM-based capture systems with a security-focused capture model of 43 curated LSM hooks, all available in mainline Linux. Whereas existing systems rely on custom kernels or volatile attributes to identify objects, we identify them uniquely via eBPF object-local storage and emit them only once complete, yielding sound graphs on unpatched kernels.
+
+3. We evaluate all systems on capture performance (§ 5) and the usability of their graphs (§ 6). Recap runs on unpatched kernels, loses less data, and yields concise graphs far more efficient for the use cases we evaluate. An ablation study (§ 7) varying Recap’s configuration answers RQ2–3, with insights on how to configure capture systems for each downstream task.
+
+4. We open-source Recap and a graph dataset of 12 benign scenarios and 21 CVE exploits captured by it, its variants, and three other systems (see Appendix A).
+
+2 Related Work
+
+While some systems capture kernel activity from user space [7, 8], in-kernel capture lowers tampering risks, minimizes context switches, and offers full visibility [16].
+
+From the Linux kernel, provenance can be captured with different capture means, each exposing different interfaces to instrument.
+
+Built-in means such as ftrace [18] offer little control over the capture model.
+
+The kernel can instead be extended with kernel modules, custom LSMs (not in the kernel sources), or eBPF programs, which attach to kernel functions or predefined interfaces such as tracepoints and LSM hooks. The first two execute arbitrary code, risking kernel panics and memory corruption, and must be recompiled per kernel version (custom LSMs need a full kernel rebuild, as they cannot be loaded as modules). eBPF programs, by contrast, are verified for termination, memory safety, and type correctness [19, 20], and can run across kernel versions without recompilation. This made eBPF the de facto capture means of recent provenance work.
+
+We further distinguish systems by their capture location: syscall-based systems at the user-kernel interface, LSM-based systems at the LSM interface. Some complement these locations with tracepoints (static instrumentation points for kernel debugging and profiling) or Netfilter hooks (on network packets).
+
+Capturing at the LSM interface requires a capture LSM: either an eBPF program attached to BPF LSM (a minor LSM that coexists with major ones such as SELinux) or a custom LSM that must be compiled into the kernel. LSMs run in sequence at each hook, allowing or denying operations; the capture LSM runs last and always allows them (Fig. 1). It thus misses operations denied by the kernel or another LSM, which may indicate a failed attack step. Provenance, however, models only what actually happened.
+
+Figure 1: Capture locations (blue) in the kernel flow.
+
+Stacked LSMs run in sequence; each may deny the operation, except the capture LSM, which only traces and always allows it.
+
+Among LSM-based systems,  CamFlow [11] is a custom LSM that covers all information flows by patching the kernel with hooks absent from mainline. As no LSM hook covers outgoing packets at the packet layer (only at the message layer), it additionally uses a Netfilter hook. For containerized environments,  ProvBPF [12] patches the kernel with a new eBPF LSM attachment type, triggering only for specific containers (cgroups), and with object-local storage for additional kernel objects to identify them uniquely. ConProv [13] models container activity more accurately, resolving absolute file paths and capturing richer security context such as capability usage. It complements the LSM hooks with the execve, mount, and openat syscalls and a tracepoint on process cloning, events LSM hooks already cover.
+
+Among syscall-based systems, eAudit [5] uses eBPF to trace syscalls, focusing on data loss under load and log tampering. WinSeal [9] hardens eAudit against tampering, but as it reuses eAudit’s capture model and capture-layer implementation, we do not consider it in our study.
+
+Clarion [6], Winnower [10], and Trace [4] instead rely on auditd to trace syscalls.
+
+Though widely available, auditd was designed for debugging rather than continuous provenance capture, raising portability and efficiency challenges [16].
+
+§ 3 shows where these systems fall short for security use cases.
+
+3 Preliminary Study
+
+3.1 RQ1: Where shall provenance be captured?
+
+3.1.1 Robustness and Abstraction
+
+Prior work [16] compared provenance capture means and locations, and concluded that eBPF programs attached to LSM hooks are the best fit. In particular, it showed that LSM hooks, unlike syscalls, resist time-of-check to time-of-use (TOCTOU) race condition attacks [21]. These exploit the window between the time of check, when a tracer dereferences a user-space pointer, and the time of use, when the kernel dereferences it again. This window can be artificially extended [22, 23], letting an attacker modify user-space memory so the tracer records a benign value while the kernel consumes a malicious one. This flaw affects a large share of syscalls. Deeper in the execution flow (Fig. 1), LSM hooks only see arguments already copied into the kernel and are thus immune. This depth also provides a better abstraction level: a syscall is only one of several ways to cause a provenance event, whereas an LSM hook fires on the event itself (e.g., file_open fires on every file opening, whether caused by open, openat, openat2, or creat). i) Syscall-based systems must instrument a syscall’s entry, to parse the arguments that determine which events it causes, and its exit, to learn whether it succeeded, which adds overhead [16, 24]. An LSM hook requires neither: with the capture LSM last in the LSM chain, it fires only once the kernel’s checks and every other LSM have allowed the operation, so a single attachment suffices. ii) One LSM hook covers every syscall causing the same event and maps to a single causal event, i.e., one provenance graph edge. Fewer interfaces must thus be instrumented and maintained across kernel versions, yielding a simpler capture model.
+
+Prior work, however, leaves open whether LSM hooks are stable, which we now measure.
+
+Figure 2: Evolution of syscalls and LSM hooks across versions, architectures, and flavors, measured with DepSurf [25]: v6.8 vs. v5.15, v7.0 vs. v6.8, and each architecture and flavor vs. the amd64/generic build of its release (avg. over versions).
+
+3.1.2 Portability
+
+Introduced in Linux v5.7, eBPF LSM programs run on all current Ubuntu LTS kernels (v5.15, v6.8, and v7.0). Beyond this, a capture program is portable only if its attachment interfaces persist across kernels, as any change forces adaptation. In Fig. 2, we study their evolution across kernel versions: syscalls evolve mainly through additions (a single removal), whereas LSM hooks see 20 removals and 42 modifications. Both remain far more stable than kernel functions and tracepoints, which see thousands and over a hundred modifications per version, respectively (Appendix C). Though not guaranteed stable, the LSM interface ABI changes most often through hook additions. A capture model can absorb changes by using only hooks common to all targeted kernels (§ 4.3).
+
+LSM hooks are also identical across the four main data center CPU architectures [26] and in cloud and low-latency configuration flavors, whereas arm64 and riscv64 lack 44 and 49 syscalls (e.g., open, creat), forcing syscall-based systems to adapt per architecture.
+
+Table 1: Comparison of the entities and activities modeled by each capture system.
+
+capture
+
+system
+
+model
+
+entities
+
+activities
+
+regular file
+
+path
+
+symlink
+
+directory
+
+xattr, iattr
+
+process mem.
+
+mem. page
+
+msg
+
+shm
+
+device
+
+packet
+
+packet content
+
+named pipe
+
+socket
+
+address
+
+machine
+
+superblock
+
+argv
+
+envp
+
+task
+
+CamFlow [11]
+
+PROV-DM
+
+ProvBPF [12]
+
+PROV-DM
+
+ConProv [13]
+
+PROV-DM
+
+Trace [4]
+
+OPM
+
+eAudit [5]
+
+∅\emptyset
+
+not applicable since no provenance modeling was applied
+
+3.2 RQ2: What shall be captured?
+
+What a system captures depends first on the kernel objects it models as nodes.
+
+All systems but eAudit, which records events without indexing them into a graph, follow the PROV-DM [27] standard or its predecessor OPM [28], where activities act upon entities over time. Across systems, activities are represented by tasks (process threads), whereas the kernel objects modeled as entities vary widely, even between systems sharing the same capture location (Table 1).
+
+CamFlow models the broadest set, aiming to capture all information flows.
+
+Like the other LSM-based systems, it models paths (a file name linked to its inode) as distinct nodes; like  ProvBPF, extended attributes (xattr); and alone, execution arguments (argv), environment variables (envp), packet content, machine, and superblock. Node attributes (e.g., the file name of a regular file) are mostly the same across systems. Only their timestamp granularity differs:  ProvBPF and  ConProv record seconds, eAudit nanoseconds, and  CamFlow, Trace, Clarion, and Winnower milliseconds.
+
+Since a kernel object is only observable at hooks referring to it, this difference implies a distinct set of interfaces each system monitors (Fig. 3). Among the syscall-based systems, eAudit monitors all 66 syscalls of Trace and 13 more, whereas the three LSM-based systems agree on only 7 hooks. Clarion and Winnower do not list their syscalls, but build on Spade’s auditd reporter used by Trace and thus share its capture model.
+
+This reflects a fundamental issue: there is no consensus on what a system shall capture.
+
+Most systems justify their capture model only implicitly, tracing interfaces deemed important regardless of downstream needs.
+
+A capture model is qualified when each monitored interface is justified by the authors.
+
+Figure 3: Comparison of different capture models.
+
+We use the UpSet [29] representation, where a row gives the size of the capture model, and a column that of an intersection.
+
+Beyond the modeled nodes, a capture model is also defined by the causal events it records, whose selection first requires defining what complete provenance is. Prior work has argued that complete provenance must capture all information flows between objects [3]. However, because LSM was designed for MAC, it does not natively cover them all (e.g., memory page unmapping) [30, 31].
+
+CamFlow, for instance, relies on a patched kernel to do so.
+
+Most of its custom hooks have since been added to mainline.
+
+Moreover, the problem with such breadth is not the precision it adds but the noise of signals not always useful for downstream use cases, and the data volume, which raises storage and computational cost. This matters, as state-of-the-art PIDSs rely on much simpler graphs: only task, regular file, and socket nodes [2]. Although LSM hooks reportedly cover all relevant interactions between kernel objects [32, 33], the precise subset of interest remains ambiguous. This raises a central question for security-oriented provenance: must a system capture all information flows, or only a subset of causal events of interest?
+
+3.3 RQ3: How shall captured objects map to graph nodes soundly and concisely?
+
+Beyond where and what to capture, how captured kernel objects map to graph nodes determines the graph’s size and soundness.
+
+A graph is sound when:
+
+(S1) every node is complete, i.e., no attribute is left empty (e.g., a task node lacking its PID or executable name), which depends on state representation; (S2) each kernel object is represented by one node or one chain of versioned nodes: neither conflated with another (e.g., two processes successively assigned the same recycled PID shown as one task) nor split (e.g., one inode shown as two nodes), which depends on unique identification; and (S3) every edge relates two existing nodes, which requires emitting every referenced node, losing none.
+
+3.3.1 State Representation
+
+Emitting a new node per state yields an acyclic graph.
+
+Cycles are sometimes deemed problematic as they blur causal relationships between entities and activities [3], yet neither PROV-DM nor OPM imposes acyclicity. CamFlow,  ConProv, and Winnower create a new state for every interaction, even if the object is unmodified, an approach we term Exhaustive State Versioning (ESV). Linking each new state to its predecessor keeps the graph acyclic, but every interaction adds nodes and edges, inflating storage and runtime overhead. In contrast, collapsing all states onto a single node introduces cycles, an approach we term Persistent Object Identity (POI), adopted by Trace and Clarion. This yields smaller graphs, but discards when an object was modified, making some analyses less precise or impossible. ProvBPF takes a middle ground we term Selective State Versioning (SSV): it emits a new node only when an interaction modifies an attribute (e.g., a rename), and reuses it otherwise (example in Appendix D).
+
+To quantify their effect on graph size, we run 12 benign scenarios representative of production activity (e.g., an opensmtpd mail server sending and receiving mail; exhaustive list in Appendix E.1) for 10 minutes, 10 times. We capture provenance with  CamFlow, which natively implements ESV, then transform the graphs to emulate the other two approaches: i) removing version edges and merging same-object state nodes (POI); ii) versioning only state-modifying events (SSV).
+
+We merge redundant edges sharing source, destination, and type.
+
+We find that ESV produces the largest graphs (details in Appendix D), growing on average by 139k records/min. (nodes+edges), an order of magnitude more than SSV (16k/min.) and POI (15k/min.). SSV adds only 1.1k records/min. to POI: ESV thus spends nearly all its records on versioning unmodified states and on the redundant edges this versioning prevents merging.
+
+Moreover, the cycles introduced by reusing nodes (POI or SSV) do not necessarily prevent causal tracing, weakening ESV’s main justification. Structural properties preserve interpretability: each network connection maps to a distinct socket, and process lifecycle events create fresh nodes (i.e., fork/clone/execve create new task nodes).
+
+Cycles arise mainly from long-lived, repeatedly accessed objects such as files.
+
+Edges incident to the same node can be ordered by their timestamps, if their resolution is fine enough.
+
+SSV and POI, however, have a limitation at the LSM capture location: allocation hooks trigger before the object is fully initialized (e.g., at task_alloc, the task’s PID is not yet allocated). ESV mitigates this by linking an incomplete node to its later, more complete versions; POI does not, keeping only the node captured at allocation. SSV mitigates it only if the object is later modified, which is rare given the small POI–SSV size difference. Some nodes thus remain incomplete, violating (S1). SSV and POI hence require deferring node emission until initialization, or post-processing the graph.
+
+3.3.2 Unique Identification
+
+CamFlow and  ProvBPF annotate each traced object with a UUID drawn from an atomic counter, satisfying (S2). Both, however, require a custom kernel:  CamFlow stores it in the security blobs of its custom LSM,  ProvBPF in patched eBPF object-local storage for additional object types, still partly absent from mainline today.
+
+All the other systems instead identify entities with volatile attributes.
+
+Tasks, for instance, are sometimes identified by their PID, which the kernel recycles once a process exits and which is not unique across PID namespaces. Files are sometimes identified by their inode number or file name: inode numbers are unique only within filesystems and are reused after deletion, while a file name may denote different files over time (e.g., after a rename). Such volatile identifiers violate (S2): distinct objects may share one node, undermining downstream use cases.
+
+4 Recap: Capturing Qualified LSM Events
+
+Guided by the insights of § 3, we now propose and implement a novel capture system:  Recap. It captures provenance at the LSM interface, using one eBPF program per hook of its qualified capture model (Fig. 4). A user-space daemon loads and attaches each program, then receives the captured events and writes them to disk. Events pass through a 4 MiB ring buffer shared by all CPUs, the most efficient eBPF map for this purpose [34]; it keeps  Recap frugal while losing no record under nominal load and few under saturation (§ 5.4). Its size is adjustable.
+
+Each hook captures a causal event involving two or more kernel objects. We represent the objects as nodes and their causal relationships as edges in the provenance graph. We now present our threat model (§ 4.1), the objects  Recap models as nodes (§ 4.2), the capture model of hooks represented as edges (§ 4.3), and the capture mechanism (§ 4.4).
+
+4.1 Threat Model
+
+We consider attacks launched from user space against a monitored host or its deployed services, either remotely or locally. These attackers, initially unprivileged, control the user-space memory of their processes, and may thus attempt TOCTOU races against the capture (§ 3.1).
+
+They may also achieve privilege escalation.
+
+We adopt the standard threat model of systems studied in § 3.
+
+The Trusted Computing Base (TCB) comprises the kernel, every eBPF program it runs, and the capture’s user-space daemon and stored graphs. Since only privileged users can alter these components, the TCB also includes these users. We assume the TCB is uncompromised when the capture starts; attacks subverting it, such as rootkits, malicious eBPF programs, or physical attacks, could defeat any system and are out of scope. An attacker who escalates privileges thereby compromises the TCB: the escalation itself is captured, but only records already exported off-host remain trustworthy, as any record on the host may then be tampered with. Finally, as for any system relying on a bounded buffer, flooding it so that the records of malicious activity are lost [5] is out of scope.
+
+We discuss mitigations for these two limitations in § 8.
+
+Recap’s design follows from this model: LSM hooks resist TOCTOU races, and its eBPF programs run in the kernel, within the TCB, where only privileged users can load, detach, or even list them.
+
+Figure 4: Architecture of  Recap: 43 eBPF programs (one per hook), attached via BPF LSM after all other LSMs. Nodes and edges are sent to a user-space daemon via a ring buffer.
+
+4.2 Captured Kernel Object Types (Nodes)
+
+Capture systems differ in the kernel objects they model (§ 3.2).
+
+CamFlow models the largest set of entities, some of which complicate the graph’s topology.
+
+Recap instead adopts a more compact set.
+
+We model as nodes only kernel objects with their own lifetime and identity whose interactions carry security-relevant causality. As entities, we model all inode types (regular file, directory, character and block device, named pipe, socket, and symlink), superblocks (filesystems), ipc_permission objects (System V IPC), and addresses (network endpoints).
+
+As in prior work, activities are task nodes.
+
+Recap omits several node types of prior work, folding their information into node or edge attributes. Where  CamFlow and  ProvBPF model inode attributes (iattr, xattr) as distinct nodes,  Recap keeps only important ones (e.g., the file mode) as attributes of inode nodes.
+
+Covering every access and modification is costly and adds no value.
+
+Likewise, where some systems model file paths and open files as nodes,  Recap records the path as an attribute of inode nodes, and execution arguments and environment variables as edge attributes instead of argv and envp nodes. Recap also has no process memory node (state shared by a process’s threads: credentials and thread-group): it records the credentials as attributes of task nodes (real and effective UID/GID, and capabilities).
+
+The remaining omissions avoid fragmenting one interaction into many short-lived objects.
+
+Instead of packet and packet content nodes,  Recap captures a socket’s connection to a network address. Similarly, rather than a msg node per IPC message, it models only the IPC object (ipc_permission), which outlives its messages.
+
+This simplifies the graph but keeps security-relevant causality.
+
+4.3 Qualified Capture Model (Edges)
+
+Other systems’ hooks raise two issues: i) some redundantly cover the same causal event (e.g.,  CamFlow covers file creation with both inode_alloc and inode_create); ii) some events are partially covered (e.g.,  ProvBPF captures only received network packets, as it hooks the packet layer instead of the message layer).
+
+Instead of capturing all information flows,  Recap adopts a selective yet qualified capture model, keeping only the hooks needed for our security use cases and justifying every exclusion. As LSM covers all MAC operations, object allocation, deallocation, and interactions [32, 33], we start from the 273 LSM hooks of kernel v7.0. Since the LSM interface evolves (§ 3.1), we exclude the 48 hooks not in every Ubuntu LTS kernel (v5.15, v6.8, v7.0).
+
+We then remove the 46 hooks functionally outside security use cases (Appendix F.1):
+
+LSM helpers serving only MAC modules (converting security IDs and contexts, initializing labels), observability hooks (e.g., perf), and hooks the eBPF verifier blacklists [35].
+
+We next discard the 102 hooks covering irrelevant events and objects (exhaustive list in Appendix F.2). A hook is irrelevant if it covers: (a) a kernel object we do not model (§ 4.2); (b) an event carrying no security-relevant causality between distinct objects; or (c) an event whose security relevance is real but marginal, while its high frequency would drown the graph in noise. By (a), we discard the hooks covering the message ring (the kernel log buffer), keys (caching cryptographic tokens), memory addresses (e.g., mappings), loaded data, filesystem contexts, mount-option structures, System V semaphores, and the credential structure. Since we model the socket as a single entity, we exclude its network-layer representation (sock). We drop the Android-specific Binder IPC hooks. We do not model hard-link creation either: the linked inode is observed whenever a task accesses it. By (b), we drop the credential-reading hooks, which carry no causality. We also drop process-group changes, reported in only two uninformative cases: a self-promotion to group leader and a change right after a fork, which the task allocation hook already covers. Likewise, we drop the hooks reading and writing socket options, which govern protocol- and link-layer behavior. By (c), we capture neither object deallocation, scheduling and resource-limit changes, nor the reads and writes of inode attributes and extended attributes. The latter mostly record an inode’s timestamps, size, or metadata such as MIME types or access-control labels. All report minor but very frequent changes, a major source of noise. Lastly, instead of modeling open files as nodes, we abstract inode access through file openings, each a relation from a task to an inode. This is cheaper than the generic access hooks (file_permission and inode_permission), which fire on nearly every read and write and require parsing their arguments to recover the causal event. It also remains complete, as an inode’s content is only accessible via an open file. A dedicated hook covers file descriptors shared across processes (e.g., over a Unix socket).
+
+We then remove 34 redundant LSM hooks.
+
+Several retained hooks capture a causal event another one already records; from each such group, we keep the hook giving access to every argument we need. The first form of redundancy arises when several hooks intercept the same operation along its execution path, either at different times (e.g., before and after a socket is created) or at different VFS layers (the inode- and path-level variants of a filesystem operation).
+
+The inode/path pairs are the most frequent (six cases).
+
+We prefer the path-level hook: it fires earlier, while the full struct path is still in scope, and resolves semantically meaningful paths. The inode-level hook sees only the raw struct inode and may fire again on overlayfs copy-up, creating hard-to-attribute duplicate events. The second arises when a generic hook lies in the same execution flow as more specific hooks (e.g., a single hook covers the allocation of any inode, whatever its type, subsuming the per-type creation hooks). We keep the generic hook.
+
+This leaves 43 hooks.
+
+These 43 qualified hooks (Appendix F.3) cover five event categories.
+
+i) I/O: filesystem operations on every inode type:
+
+creation, regular-file deletion, renaming, permission and ownership changes, and access, plus superblock lifecycle and mount activity (mounting, unmounting, chroot/pivot_root, quota operations). ii) task: creation and execution, credential changes (UID/GID and capabilities), process control (prctl), and inter-task operations (ptrace, signal delivery).
+
+iii) IPC: System V message queues and shared memory.
+
+iv) network: socket creation, binding, connection, listening, accepting, sending, receiving, and shutdown.
+
+v) kernel extension: eBPF and kernel-module loading.
+
+The main blind spot is user-space memory activity.
+
+Other operations are unobserved by design: they concern unmodeled objects (§ 4.2) or omitted events.
+
+Among the non-portable hooks we removed, one matters for security: userns_create. It covers user namespace creation, a vector for privilege escalation and container escapes in cloud-native environments [36]. Introduced in Linux v6.1, it is missing only from older LTS series, all reaching end of life by December 2026. For now, we cover user namespace creation only when it occurs through clone with the CLONE_NEWUSER flag, a limitation discussed in § 8.
+
+4.4 Capture Mechanism
+
+Each hook’s eBPF program emits graph nodes and edges.
+
+Both are timestamped with nanosecond granularity, preserving the ordering required for causal tracing.
+
+Table 2 lists the kernel object types represented as nodes and their captured attributes.
+
+Some edges carry additional attributes: execution events record program arguments and environment variables, and permission changes the new mode.
+
+Table 2:  Recap’s data schema: tasks and inodes are keyed by a UUID in eBPF local storage, others by their bold attributes.
+
+entities and activities
+
+attributes
+
+task
+
+real and effective UID/GID, executable name, cgroup ID, PID, PID namespace, effective capability set
+
+boot_id, hostname, timestamp
+
+regular file, directory, device, named pipe, socket, symlink (inodes)
+
+inode number, absolute path, mode; type and state for sockets; target for symlinks
+
+superblock
+
+s_uuid, device number
+
+ipc_permission
+
+id, ipc_ns, ipc_class (msg or shm)
+
+address
+
+IP, port, net_ns, address family
+
+4.4.1 State Representation
+
+Recap adopts SSV: an object is versioned only when one of the attributes modeled in the provenance graph changes (§ 3.3.1).
+
+Versioning edges link successive states.
+
+Unlike  ProvBPF, which uses an in-kernel filter on each event to decide whether to version the object,  Recap takes this decision by construction: the monitored hooks are partitioned at design time into state-modifying hooks (e.g., path_rename), which emit a new object version, and use-only hooks, which only emit an edge to the existing node. No attribute is stored or compared and no condition is evaluated at runtime: the firing hook alone decides whether to version the object. To avoid re-emitting full nodes,  Recap identifies each object by a UUID, which edges refer to.
+
+4.4.2 Unique Identification and Deferred Emission
+
+Each modeled kernel object needs an identifier stable over its lifetime.
+
+For some object types, kernel attributes suffice (Table 2): s_uuid and device number for superblocks, as pseudo-filesystems (e.g., tmpfs) share a null s_uuid; id and IPC namespace for ipc_permission objects; and IP address, port, and network namespace for addresses. Stable and unique per boot, they form a primary key with the boot ID.
+
+Tasks and inodes, however, cannot be reliably identified using their attributes alone.
+
+PIDs are reused over time and are not globally unique across PID namespaces.
+
+Likewise, inode numbers are scoped to a filesystem and may be reused after deletion.
+
+Moreover, other attributes change over an object’s lifetime (e.g., renaming a file changes its path, not its inode number). Using such attributes would therefore risk combining distinct objects or splitting the same object across multiple nodes. To address this,  Recap uses eBPF object-local storage to attach a generated UUID directly to each task and inode. A global atomic counter assigns a new UUID when the object is allocated, or upon first observation if allocation was not captured.
+
+The UUID remains attached to the kernel object for the duration of its lifetime.
+
+As the counter never hands out the same value twice, no identifier is shared by two objects (S2), a portable guarantee that requires no kernel patch. This also reduces capture overhead: once a node is emitted, later events only reference its UUID instead of retransmitting its attributes. For example, if a task opens a file repeatedly, all its edges refer to the UUID stored on the inode.
+
+A complication arises from where LSM hooks sit. To implement MAC, an LSM labels an object during its creation; the hooks covering object allocation therefore fire before the object is fully initialized. For instance, an inode lacks its inode number when its allocation hook fires, and a task its PID.
+
+Emitting nodes there would leave them incomplete, so we propose a two-phase scheme:
+
+- 1.
+
+Allocation phase. When a new object is observed at allocation time,  Recap assigns it a UUID and marks it incomplete, without emitting it to the ring buffer.
+
+- 2.
+
+Finalization phase. On the first interaction with the object,  Recap checks whether it is initialized:
+
+- •
+
+if the object has no UUID, it was not seen at allocation;  Recap assigns one and emits the node immediately;
+
+- •
+
+if it already has a UUID but is flagged incomplete,  Recap emits the node, now with all its attributes, and clears the flag.
+
+Deferring emission cannot miss a state change, since every security-relevant modification is instrumented and, as an interaction, triggers the finalization phase.
+
+This ensures that every used object is emitted with complete attributes (S1).
+
+Since its node is emitted before the first edge, only data loss could cause dangling edges (S3). It also avoids partially initialized nodes for never-used objects (e.g., a file created but never accessed).
+
+It is a prerequisite for SSV at the LSM interface, not an optimization (§ 3.3).
+
+4.5 Comparison with Existing Capture Systems
+
+Table 3 compares  Recap with prior systems along the capture means (eBPF being the most suitable) and the three RQs of § 3.
+
+Like  ConProv,  CamFlow, and  ProvBPF,  Recap captures provenance at the LSM interface (RQ1). CamFlow and  Recap have the only qualified capture models, but  Recap curates 43 hooks, not all information flows (68 hooks), with nanosecond timestamps like eAudit, finer than the others’ (RQ2). For object representation (RQ3),  Recap adopts SSV like  ProvBPF, but only  Recap versions by construction and ensures complete nodes. It is also the only one identifying objects uniquely on an unpatched kernel:  CamFlow and  ProvBPF attach UUIDs but need a custom kernel, while others rely on volatile attributes, violating (S2).
+
+Table 3:  Recap vs. related work on RQ1 (capture location), RQ2 (capture model), and RQ3 (representation).
+
+capture
+
+system
+
+eBPF
+
+RQ1
+
+RQ2
+
+RQ3
+
+#
+
+qualified
+
+timestamp
+
+state representation
+
+unique id.
+
+Trace
+
+syscalls
+
+66
+
+ms
+
+POI
+
+∼\sim (volatile
+
+attributes)
+
+Clarion
+
+–
+
+ms
+
+POI
+
+Winnower
+
+–
+
+ms
+
+ESV
+
+eAudit
+
+79
+
+ns
+
+∅\emptyset
+
+ConProv
+
+LSM
+
+9
+
+s
+
+ESV
+
+CamFlow
+
+68
+
+ms
+
+ESV
+
+(patched
+
+kernel)
+
+ProvBPF
+
+35
+
+s
+
+SSV (runtime filter)
+
+Recap
+
+43
+
+ns
+
+SSV (by construction)
+
+(unpatched
+
+kernel)
+
+5 Evaluating the Capture
+
+We evaluate  Recap along the axes on which our preliminary study in § 3 showed existing capture systems fall short. First, we compare  Recap against all existing systems on capture model coverage (§ 5.1) and portability (§ 5.2). Trace represents Clarion and Winnower as they share the same implementation based on Spade. Then, we compare  Recap’s overhead (§ 5.3) and robustness to data loss (§ 5.4) against the LSM-based systems only ( CamFlow,  ProvBPF, and  ConProv). Despite their potential efficiency and robustness to data loss [5], we exclude syscall-based systems from these experiments. Provenance is best captured at the LSM interface (§ 3.1), and prior work [16] shows they differ too much in implementation for a meaningful empirical comparison (e.g., eAudit emits raw binary logs, not a provenance graph). More fundamentally, eAudit and Trace record syscall logs: the graph is later built by parsing the syscall arguments, which identify objects only by volatile attributes distinct objects may share (e.g., two files with the same path in two containers, or two processes with the same PID in two PID namespaces), so the reconstructed graph merges them, violating (S2). The LSM-based systems, by contrast, all deploy as systemd services and share  Recap’s data model (PROV-DM) and file format (JSONL). We slightly modify  ConProv to make it capture the whole system instead of scoping the capture to a single container as originally intended, and fix a buffer overflow preventing long runs (a bug we reported). Each system runs on its own Fedora Server 35 VM (the only OS running the patched kernels of  CamFlow and  ProvBPF), with 12 vCPUs and 8 GiB RAM.
+
+5.1 Coverage
+
+Except for  CamFlow, whose capture model covers all information flows by construction [3], the completeness of capture systems has only been tested dynamically, e.g., with ProvMark [37], which compares the graph recorded for a test activity against a known ground truth and thus only covers the activities it exercises. In contrast, we justify the inclusion and exclusion of every LSM hook in our capture model (§ 4.3), and compare it with the others in Table 4. Information flow, entirely covered by  CamFlow, does not encompass all causal events of interest: many security-relevant events are not flows between kernel objects but changes to the state of a task or of the system (e.g., capability change, prctl, chroot, mounting).
+
+CamFlow predates the LSM hooks covering eBPF, so it misses eBPF program loading.
+
+It also covers signals only partially, as kill signal handling is still left as a TODO in its source code. Signals raised by the kernel itself (e.g., SIGSEGV on an invalid memory access) are not seen by any system, as neither LSM hooks nor syscalls cover them. The last rows list events  Recap omits (§ 4.3): memory mapping and file locks concern unmodeled objects (§ 4.2), ioctl is redundant with file openings, and attribute accesses and deallocations are frequent, adding noise for little security value.
+
+Table 4: Event coverage of  Recap and related capture systems: fully (), partially (), and not () captured.
+
+causal events
+
+Recap
+
+CamFlow
+
+ProvBPF
+
+ConProv
+
+eAudit
+
+Trace
+
+inode access, lifecycle
+
+inode metadata change
+
+symlink read, FD sharing
+
+superblock, mount op.
+
+task creation, execution
+
+signal delivery
+
+ptrace
+
+task identity change
+
+capability change
+
+prctl
+
+module, eBPF loading
+
+user namespace creation
+
+IPC
+
+socket setup
+
+socket send, receive
+
+socket shutdown
+
+extended inode attributes
+
+open file lock, ioctl
+
+memory mapping
+
+object deallocation
+
+To assess which malicious activity  Recap sees, we quantify its coverage against the MITRE ATT&CK Enterprise matrix [38], which models the enterprise threat surface as the objectives an attacker may pursue (tactics), the techniques achieving them, and the data components needed to identify a technique (e.g., File Deletion for command history clearing). Restricting the matrix to the Linux and Containers platforms and excluding Windows-specific components,  Recap covers 73 of the 96 remaining components. Labeling a technique fully visible when at least one of its analytics relies solely on covered components and partially visible when only some are observed, we find  Recap fully sees 259 of the 368 techniques and sub-techniques, partially sees 106, and misses only 3 (per-tactic distribution in Appendix G). These gaps stem mostly from Network Traffic Content (66 cases), Application Log Content (34), and OS API Execution (15). The latter is only partially covered as our capture model misses some syscalls (e.g., memory mapping and time retrieval); the rest concern metadata or web-application data such as Web Credential usage. Recap thus offers a comprehensive basis for host monitoring, to be complemented by application-level tools.
+
+Figure 5: Overhead of the LSM-based systems when capturing provenance graphs.
+
+5.2 Portability
+
+We evaluate the portability of each system across the kernels of current Ubuntu LTS releases (22.04, 24.04, and 26.04, with kernels v5.15, v6.8, and v7.0). For eBPF-based systems, we verify the availability of every eBPF feature they rely on in addition to the attachment symbols included in their capture models; for non-eBPF systems, we check only attachment symbols. Table 5 shows that all eBPF features are available on every evaluated kernel, with one exception:  ProvBPF relies on three map types absent from v5.15 (e.g., the bloom filter map).
+
+This confirms eBPF’s maturity as an alternative to kernel modules for capture systems.
+
+Table 5: Availability on amd64/generic kernels of attachment symbols (LSM hooks or syscalls) and eBPF features (helpers, maps, program types).
+
+✓: all available; ✕: partial (available/total). Those marked with † need a kernel patch.
+
+capture means
+
+system
+
+location
+
+v5.15
+
+v6.8
+
+v7.0
+
+eBPF
+
+Recap
+
+LSM
+
+✓
+
+ConProv
+
+LSM
+
+✓
+
+ProvBPF †
+
+LSM
+
+✕ maps 4/7
+
+✓
+
+eAudit
+
+syscall
+
+✓
+
+custom LSM
+
+CamFlow †
+
+LSM
+
+✕ 61/68 LSM hooks
+
+auditd
+
+Trace
+
+syscall
+
+✓
+
+Regarding attachment symbols, the capture models of the eBPF LSM-based systems ( ConProv,  ProvBPF, and  Recap) rely only on hooks present in all three kernels, confirming LSM portability. CamFlow’s does not: 7 of its 68 hooks come from its kernel patch and are absent from every mainline version, a structural limitation unrelated to kernel evolution.
+
+eAudit and Trace likewise use only syscalls present on all three kernels.
+
+CamFlow and  ProvBPF further require a patched kernel:  CamFlow adds LSM hooks to cover all information flows, and  ProvBPF adds eBPF object-local storage for more kernel object types to identify them uniquely.
+
+5.3 Overhead
+
+We quantify the performance overhead with three benchmarks from the eAudit evaluation suite [5], each saturating a different subsystem: i) postmark, 80k file transactions (create, delete, read, append) over 4.5k files; ii) httperf, 50k HTTP GET requests to a local nginx server; and iii) shbm, 12k echo invocations. Split across 12 threads, every benchmark runs on its system’s VM in 10 paired rounds, with capture disabled (the baseline) then enabled. Fig. 5 compares the four LSM-based systems, each against its own baseline: a) CPU time; b) throughput in MiB/s (disk for postmark, network for httperf); and c) RAM usage, sampled every second from its cgroup.
+
+Recap’s overhead is among the lowest: about 25% on postmark and httperf, and 6.8% on shbm.
+
+It retains 80% of the baseline disk throughput and 85% of the network throughput.
+
+ConProv (23.2% on postmark, 6.4% on shbm) and  CamFlow (4.5% on shbm) are cheaper there only because they miss most records (§ 5.4). Otherwise,  ConProv’s ESV and costly file_permission hook (omitted by  Recap) make it expensive despite its compact capture model. ProvBPF has the highest overhead on postmark and shbm (299% and 22.4%), despite SSV, as it instruments high-frequency hooks. CamFlow models every network packet and its content as separate nodes, which is costly under heavy network load. On httperf, this triggers many retransmissions and a 4855% overhead (≤60%{\leq}60\% for the others), dropping its throughput to 6% of its baseline.
+
+Recap’s RAM footprint is small and stable, around 16 MiB on all three benchmarks.
+
+Only  ProvBPF (on httperf and shbm) and  CamFlow (on shbm) use clearly less.
+
+ConProv uses the most on postmark and shbm, and  CamFlow on httperf, where its median reaches 186 MiB ( ConProv: 35,  ProvBPF: 9 MiB).
+
+5.4 Data Loss
+
+These benchmarks deliberately saturate the host, so every system loses records (incomplete graphs) when its transport buffer (e.g., eBPF ring buffer) overflows. The loss depends on the volume the capture model emits and on the buffer, whose size varies widely across systems:  ProvBPF,  Recap, and  ConProv each share one buffer across CPUs (256 KiB, 4 MiB, and 16 MiB resp.), whereas  CamFlow uses a 128 MiB buffer per CPU. ProvBPF’s small buffer fits its intended use case, capturing selected containers (§ 2) rather than the whole host: our host-wide benchmarks far exceed the load it targets, partly explaining its loss. For fairness, we patch the other systems (  ) to use  Recap’s single shared 4 MiB buffer (and fix a  ProvBPF bug, see below). We rerun the benchmarks, varying i) the number of threads (set to 12 in § 5.3) and ii) a slowdown factor stretching each run over a proportionally longer window. We estimate loss by counting distinct witness edges (postmark opens, httperf connects, shbm clones) against the ground truth.
+
+Figure 6: Estimated data loss (%, logit scale) by thread count and slowdown factor. Per sweep, left panels show the four systems with default buffers (   ); right panels,  Recap against the others patched to use its buffer (  ).
+
+With default buffers (Fig. 6, left panels), a lighter load (fewer threads or a longer window) generally lets the buffer keep pace, lowering the loss. On every benchmark,  Recap loses no record up to four threads, ≤15%{\leq}15\% beyond, and none from a 2×2\times slowdown on.
+
+The others lose 49–99.7% flat-out (12 threads, no slowdown).
+
+CamFlow recovers best, owing to its far larger buffer: on postmark and shbm, a 2×2\times slowdown cuts its loss from over 91% to zero, but not on httperf, as it models every packet (see § 5.3). ConProv loses the most despite its 16 MiB buffer: slowing down helps notably only on httperf (from 98% to 53% at 10×10\times slowdown), and on postmark it misses >89%{>}89\% of files at any rate, as it never registers tmpfs inodes, a limit of its capture model. ProvBPF inverts the trend on shbm: its loss rises as the load drops, from 49% at 12 threads to 98% at 1 thread or under a 2×2\times slowdown. The cause is a bug we found in its daemon (and reported), which sleeps one second whenever it finds the buffer empty: a flat-out load never empties it, but the slower the workload, the more often it “naps,” losing records.
+
+Equal 4 MiB buffers (right panels) show that  Recap’s lower loss does not stem from its buffer. CamFlow no longer recovers when slowed down, still losing 89–98% at 10×10\times, and  ConProv loses over 99% flat-out. Without the sleep,  ProvBPF loses no shbm record in any setting, and its 16×16\times larger buffer cuts its flat-out postmark loss from 99.7% to 24%. Averaged over all settings,  Recap loses 1.8%, against 9.9% for  ProvBPF and 94% for  CamFlow and  ConProv.
+
+6 Evaluating the Provenance Graphs
+
+We evaluate the graphs that the four LSM-based systems capture during benign and malicious activity. We first assess their soundness and size, then whether they help or hinder the two primary security use cases of provenance: i) PIDSs, which learn benign behavior from the graph to detect malicious activities as deviations from it, and ii) forensic analysis, where analysts examine graphs to hunt known threats or reconstruct an attack’s impact. Existing datasets (e.g., DARPA E3 [39]) only cover a limited set of syscalls, which does not give us the freedom to transform them to represent different capture models (RQ2) or ways to model the graph (RQ3).
+
+The benign activity consists of 12 scenarios (as in § 3.3), each representing a tool a production server could use. We run each scenario 10 times for 10 minutes, stochastically triggering independent steps of its workload (e.g., sending an email for the opensmtpd scenario), totaling 120 benign graphs, captured by each system. We then exploit 21 CVEs, each within one scenario, preceded and followed by 1 minute of its benign activity, totaling 21 malicious graphs per system. We drew them from the Cage4Deno [40] (a kernel-level sandbox benchmark) and ImageTragick [41] corpora, plus four other CVEs (Appendix E.2). They span diverse tools and impacts (e.g., RCE), date from 2016 to 2026, and score 3.3–9.9 on CVSSv3. We reproduce each with public exploits in a DECRET [42] Docker container.
+
+This activity is far lighter than the benchmarks of § 5: the scenarios create 220×220\times, 300×300\times, and 100×100\times fewer tasks, files, and sockets per second than shbm, postmark, and httperf at a 2×2\times slowdown, where  Recap loses no record (§ 5.4). We thus assume  Recap loses none here and use its graphs as ground truth to estimate the other systems’ loss (§ 6.2). We keep their default buffers (  ), not the patched ones of § 5.4 (  ), to assess their graphs in practice.
+
+6.1 Soundness
+
+Table 6 counts defects in each system’s 120 benign graphs: (S1) unnamed file and task nodes, (S2) identifiers shared by distinct objects, (S3) dangling edges and placeholders of never-emitted nodes.
+
+Table 6: Soundness defects in the 120 benign graphs we captured with each system (mean, std. dev., in %).  Recap has none by design: it emits each node complete (S1) and uniquely identified (S2) before its edges, so only loss can break (S3).
+
+(S1) unnamed
+
+(S2) reused
+
+(S3)
+
+files
+
+tasks
+
+identifiers
+
+dangling edges
+
+placeholders
+
+CamFlow
+
+22.922.9±12.3
+
+41.941.9±20.9
+
+0.000.00±0.00
+
+0.90.9±1.5
+
+0.40.4±0.7
+
+ProvBPF
+
+76.876.8±14.5
+
+86.986.9±26.1
+
+0.000.00±0.00
+
+73.673.6±5.2
+
+62.762.7±1.9
+
+ConProv
+
+68.568.5±9.9
+
+0.000.00±0.00
+
+0.050.05±0.05
+
+39.439.4±7.7
+
+24.724.7±4.1
+
+(S1) and (S2) stem from design flaws.
+
+All three systems emit nodes at LSM hooks firing before the object is initialized (§ 3.3.1): all leave files unnamed, and  CamFlow and  ProvBPF also leave tasks unnamed. ESV only partly mitigates this for  CamFlow and  ConProv by linking each incomplete node to its later versions. On average,  CamFlow,  ProvBPF, and  ConProv leave 22.9%, 76.8%, and 68.5% of files unnamed, and the first two 41.9% and 86.9% of tasks.
+
+ConProv names all tasks by complementing its LSM hooks with a tracepoint on clone.
+
+Only  ConProv conflates objects (0.05% of identifiers), identifying them by volatile attributes (§ 3.3.2), whereas the other two draw UUIDs from an atomic counter.
+
+(S3) can indicate loss but does not measure it, as it depends on how each system emits records:  CamFlow loses nodes together with their edges, leaving few dangling edges (0.9%) and placeholder nodes (0.4%) despite considerable loss, whereas  ProvBPF and  ConProv lose nodes independently of their edges, hence far more dangling edges (73.6% and 39.4%) and placeholder nodes (62.7% and 24.7%), though all three lose records (§ 6.2). (S3) can also stem from a faulty implementation:  ProvBPF’s edges reference link inodes and process memory nodes it never emits, for unknown reasons.
+
+6.2 Provenance Graph Size
+
+Fig. 7 shows the average size of the 120 benign graphs (growth rate over time in Appendix H.1). Assuming records are lost at the same rate as witness events,  CamFlow,  ProvBPF, and  ConProv lose an estimated 30%, 32%, and 55% of their graphs (in grey).
+
+Figure 7: Avg. size of each system’s 120 benign graphs (ten 10-minute runs per scenario), with estimated loss.
+
+Recap produces by far the smallest graphs (73k records), 1111–20×20\times smaller than the others’, and up to 34×34\times with their estimated loss. Unlike the others,  Recap’s capture model (RQ2) omits redundant and high-volume hooks (§ 4.3) and folds several node types into attributes (§ 4.2), yet covers more events than  ProvBPF and  ConProv (Table 4); these node types and their edges alone make up 35% of the others’ records.
+
+§ 7 isolates each choice’s share.
+
+6.3 PIDS Use Case
+
+We assess whether each capture system’s graph retains enough signal for a PIDS to learn nominal behavior and detect attacks.
+
+6.3.1 Evaluation Methodology
+
+Methods. We consider four state-of-the-art PIDSs covering different aspects of behavior modeling: events, node relationships, and temporal evolution. The four models are implemented in PIDSMaker v4.0.0 [43], an open-source framework with a common experimental pipeline, which we adapt to read graphs from the four capture systems.
+
+Magic [44]:
+
+A graph-based model that focuses on individual nodes, each represented by its type and the topology of its local directed neighborhood, aggregating the types of nearby nodes over adjacent edges.
+
+It ignores edge types and timestamps.
+
+Velox [2]:
+
+An embedding-based model that focuses on individual directed edges.
+
+Each edge is represented by the attributes of its source and destination nodes and by its own type.
+
+It ignores surrounding nodes and edges.
+
+Orthrus [45]:
+
+Like Velox, but also considers the nodes and edges around both endpoints.
+
+Kairos [46]:
+
+Like Velox, but also considers, for each endpoint, the order and timing of a fixed number of recent edges leading to it. Compared to Orthrus, it focuses on how endpoints’ behaviors evolve rather than their surrounding topology.
+
+Dataset and metrics. We use the dataset introduced above to compare the four capture systems, applying the same split to each. The 120 benign graphs comprise 10 captures of each of 12 scenarios. To avoid leakage, all captures of a scenario stay in the same split: 8 scenarios (80 graphs, 66.7%) for training, 1 (10 graphs, 8.3%) for validation, and 3 (30 graphs, 25%) for testing.
+
+We add the 21 CVE exploit graphs to the test set, yielding 51 test graphs.
+
+Performance is measured at the node level using Attack Detection Precision (ADP), a metric defined by PIDSMaker [43] that rewards a PIDS for identifying at least one node involved in each of the 21 attacks and penalizes benign nodes reported as suspicious. A high ADP lets analysts find more distinct attacks while reviewing fewer false alerts. Other metrics are in Appendix H.2.
+
+Table 7: Mean ADP ± standard deviation over five seeds.
+
+PIDS
+
+CamFlow
+
+ProvBPF
+
+ConProv
+
+Recap
+
+Magic
+
+0.0540.054±0.021
+
+0.1490.149±0.149
+
+0.1050.105±0.054
+
+0.7880.788±0.033
+
+Velox
+
+0.0350.035±0.006
+
+0.2920.292±0.015
+
+0.0330.033±0.005
+
+0.9160.916±0.023
+
+Orthrus
+
+0.0440.044±0.007
+
+0.1170.117±0.034
+
+0.0360.036±0.012
+
+0.8620.862±0.007
+
+Kairos
+
+0.0530.053±0.016
+
+0.2040.204±0.004
+
+0.0680.068±0.002
+
+0.9180.918±0.014
+
+avg.
+
+0.046
+
+0.190
+
+0.060
+
+0.871
+
+Training methodology. We perform hyperparameter optimization (HPO) separately for each PIDS–capture system pair using Successive Halving (SHA) [47]. HPO tests candidate combinations of hyperparameter values (e.g., of learning rate, weight decay, and model dimension) and keeps the best one. SHA evaluates them over successive stages, each time selecting the best-performing combinations and progressively increasing the number of epochs.
+
+Following the methodology used by Bilot et al. [2], we use ADP as our selection metric.
+
+For fairness, we apply the same HPO setup to all capture systems for a given method, determined by the largest number of combinations that every capture system could test in our 600 GPU-hour budget. The search consists of three SHA stages with eight, four, and three candidate combinations, respectively (8→4→38\rightarrow 4\rightarrow 3). After HPO selects the best hyperparameters for each PIDS–capture system pair, we repeat training and evaluation with four other seeds under the same hyperparameters, data splits, and epochs. Table 7 reports the five-run mean and standard deviation.
+
+6.3.2 Performance Analysis
+
+On average, PIDSs trained on  Recap achieve the highest ADP, followed by those trained on  ProvBPF as a distant second. CamFlow and  ConProv seemingly do not provide enough information for the PIDSs to learn normal behavior or set a detection threshold. On  Recap, all four PIDSs achieve 7.67.6–13.1×13.1\times their respective mean ADP on the other three systems, with Orthrus having the largest gains.
+
+While it is difficult to reliably attribute these performance discrepancies to exact causes, multiple choices probably compound to explain this ranking. For instance, our performance results (Table 7) are strongly correlated with data loss (§ 5.4), suggesting that the resulting lack of soundness hinders detection performance. Likewise,  ProvBPF uses the closest LSM selection to  Recap’s fully qualified model, whereas  ConProv’s 9 LSM hooks would miss information, and  CamFlow’s exhaustive capture of the information flow might generate too much noise. Stability, a known PIDS issue [2], does not seem significantly impacted by the capture systems but rather by the models themselves; e.g., Magic systematically has the highest variance across all systems.
+
+6.3.3 Impact of Information Density
+
+Table 8 compares the computational cost of the experiment for each PIDS–system pair (breakdown in Appendix H.2). Methods trained on  Recap have the shortest runtimes (32.1–92.3 minutes) and lowest RAM usage (7.2–13.8 GiB). Against the cheapest other system, the process is 55–11×11\times faster and uses 22–9×9\times less RAM thanks to  Recap’s smaller graphs. This smaller footprint would make retraining more practical, allowing to cope with data drift in a deployment setting.
+
+Table 8: Maximum runtime (minutes) and peak RAM (GiB) across five seeds.
+
+PIDS
+
+CamFlow
+
+ProvBPF
+
+ConProv
+
+Recap
+
+min.
+
+GiB
+
+min.
+
+GiB
+
+min.
+
+GiB
+
+min.
+
+GiB
+
+Magic
+
+397
+
+186.3
+
+160
+
+105.3
+
+354
+
+110.6
+
+32.1
+
+12.1
+
+Velox
+
+591
+
+68.9
+
+363
+
+21.3
+
+630
+
+121.5
+
+52.0
+
+10.7
+
+Orthrus
+
+816
+
+73.0
+
+632
+
+21.2
+
+597
+
+87.4
+
+58.6
+
+7.2
+
+Kairos
+
+1779
+
+271.8
+
+1037
+
+71.9
+
+1177
+
+215.0
+
+92.3
+
+13.8
+
+6.4 Forensics Use Case
+
+We examine each attack with forensic queries to pinpoint where and how each system’s graphs hinder the detection. To do so, we index each system’s 21 malicious and 120 benign graphs in a LadybugDB [48] graph database. For each of the 21 CVE exploits, we propose a signature that describes how the attack behaves (e.g., for CVE-2020-7247, the mail.local process executes an unrelated program), and that is specific enough to raise no false positive (FP), i.e., to match neither a benign graph nor another attack’s graph. Because the four systems differ in data model or versioning, each signature becomes four queries, 84 in total. To limit the authors’ bias, we delegate this translation to an LLM (Claude Opus 5.5), which writes each query into the Cypher language [49]; we then verify them manually. An exploit is thus identified only if the graph lets its signature be expressed without any FP.
+
+Table 9: Query-based detection performance.
+
+CamFlow
+
+ProvBPF
+
+ConProv
+
+Recap
+
+identifiable CVEs
+
+7/217/21
+
+0/210/21
+
+8/218/21
+
+20/2120/21
+
+failure
+
+uncovered event
+
+2
+
+4
+
+1
+
+uncovered object
+
+0
+
+2
+
+0
+
+unsound graph
+
+12
+
+17
+
+7
+
+0
+
+query time (ms)
+
+69.5±4.2\pm{}4.2
+
+17.0±0.6\pm{}0.6
+
+15.1±0.6\pm{}0.6
+
+8.6±0.4\pm{}0.4
+
+Recap’s graphs let us identify 20 of 21 CVE exploits (Table 9), versus 8 for  ConProv, 7 for  CamFlow, and 0 for  ProvBPF (4×4\times more on average). We attribute every failure to a specific gap, not a miswritten query (per CVE in Appendix H.3): either an incomplete capture model (missing an event or object) or an unsound graph (incomplete, missing, or collapsed nodes, § 6.1). An unsound graph blocks the query before revealing whether its event was covered, so coverage gaps, the minority, are only a lower bound.
+
+Of all 49 failing signatures, unsound graphs cause 36 (73%): 12 on  CamFlow’s (due to S1 & S3), 17 on  ProvBPF’s (due to S1 & S3), and 7 on  ConProv’s (due to S1, S2 & S3). The other 13 stem from capture model gaps, mostly shared:  ProvBPF and  ConProv record no argv node (2 failures each),  ConProv also misses an unlink and a write to /etc, and all three miss the same two signal events. The first is a kill signal, which  CamFlow instruments but leaves unhandled (§ 5.1) and  Recap captures. The second is sent by the kernel itself on an invalid memory access: as no LSM hook mediates it,  Recap misses it too, a limit we discuss in § 8.
+
+Recap also runs queries up to 8.1×8.1\times faster (8.6 vs. 15.1–69.5 ms), mostly due to its graph size and state versioning approach. Though also using SSV,  ProvBPF is slower: its incomplete task nodes (S1) force retracing process names (5.2 traversals per signature vs. 1.8).
+
+7 Ablation Study
+
+§ 5 and § 6 show that  Recap outperforms the other systems, but leave RQ2 and RQ3 open: these systems differ in their capture model and their state versioning approach (SSV for  Recap and  ProvBPF, ESV for  CamFlow and  ConProv).
+
+Their unsound and lossy graphs mask both effects.
+
+We thus rerun our experiments to compare four variants of  Recap:  Recap-SSV is the default state representation, while  Recap-ESV and  Recap-POI adopt  CamFlow’s ESV and the unversioned POI of Trace and Clarion (RQ3);  Recap-Ext restores the 13 LSM hooks we excluded as costly and redundant (generic inode access) or marginally relevant (attribute accesses, deallocation) in § 4.3 (RQ2).
+
+All variations keep  Recap’s soundness guarantees.
+
+On the same benign activity as in § 6,  Recap-ESV and  Recap-Ext produce larger graphs than  Recap-SSV (73k records):  Recap-ESV versions objects at every interaction, doubling the nodes (117k records, 1.6×1.6\times), whereas  Recap-Ext’s extra hooks mostly record repeated accesses to existing objects, multiplying the edges by 7.37.3 (476k records, 6.5×6.5\times). This raises their overhead (resp. 29–41% and 48–113%, against  Recap-SSV’s 7–25%) and data loss (resp. 6.6% and 6.7% on average, against 1.8%).
+
+Recap-POI’s graphs are only 2% smaller but lose state changes (§ 7.2).
+
+7.1 PIDS Use Case
+
+Figure 8: Detection performance by capture variant.
+
+We assess how the capture model and object versioning affect attack detection.
+
+For each PIDS, we tune the hyperparameters separately on each of the three
+
+variants using the HPO procedure described in § 6.3.
+
+Fig. 8 shows the resulting mean ADP over five seeds.
+
+Restoring the 13 high-volume hooks in  Recap-Ext does not improve mean ADP for any of the four PIDSs (RQ2).
+
+On the contrary, Kairos is negatively impacted by this additional noise.
+
+Since it relies on a history of recent edges, the extended capture model can saturate this history, making later stages of the attack harder to detect.
+
+State versioning seems to have little impact on context-aware edge prediction models, such as Orthrus or Kairos.
+
+Magic and Velox, on the other hand, are negatively impacted by  Recap-ESV.
+
+Its bigger graphs probably generate too much noise for models where nodes influence decisions the most. This is exacerbated for Magic, whose high variance on  Recap-ESV is likely due to the varying neighborhoods depending on the seed.
+
+Although  Recap-POI gives the highest mean ADP for three of the four PIDSs, its advantage over  Recap-SSV is always small.
+
+Detection alone thus gives little reason to prefer either approach.
+
+7.2 Forensics Use Case
+
+Recap-ESV and  Recap-Ext let us identify the same 20 of 21 CVE exploits as  Recap-SSV, with the same signatures (Appendix H.3), but their larger graphs make queries more complex and slower: 11.4 ms ( Recap-ESV) and 45.5 ms ( Recap-Ext) on average, against 8.6 ms for  Recap-SSV. Under ESV, the edges of a task spread over a chain of its versions, so the 10 signatures joining two of its edges (e.g., the task that executes convert then opens /etc/passwd) must first join these versions on their UUID.
+
+Under  Recap-Ext, each query scans 7.3×7.3\times more edges.
+
+Recap-POI identifies the same 20 exploits about as fast since it has slightly fewer nodes, but more edges per node.
+
+Our short exploits rarely depend on state changes.
+
+Only CVE-2021-3156’s does, as it escalates privileges.
+
+Recap-POI still matches it as a task that executes sudo, changes its UID, then executes a shell. Longer attacks would depend more on such changes, which  Recap-POI does not version: queries must instead inspect an object’s edges and order them by timestamp to infer when its state changed, which is costlier than matching a version.
+
+8 Discussion and Future Work
+
+We now revisit RQ2 and RQ3.
+
+Capturing too little hurts: capture model gaps cause at least 13 of the 49 failing signatures (§ 6.4). Capturing more does not help: the 13 high-volume hooks we exclude add cost, identify no new exploit, and lower mean ADP by 0.082 (§ 7). Even with them,  Recap-Ext’s graphs remain 1.71.7–3×3\times smaller than the others’ (88–40×40\times fewer nodes, 1.41.4–2.2×2.2\times fewer edges), likely owing to folding node types into attributes (not ablated) and the hooks we still omit. Unlike prior work, which prunes or compresses graphs after capture [50, 51, 52], ours are concise by construction.
+
+Versioning matters less to  Recap’s conciseness than its capture model: ESV enlarges its graphs 1.6×1.6\times, the 13 excluded hooks 6.5×6.5\times (§ 7). Yet the two compound, as ESV versions every recorded interaction: it inflates  CamFlow’s broader model nearly 9×9\times (§ 3.3). As  Recap-SSV emits complete nodes, ESV’s healing benefit for (S1) is moot (§ 6.1), leaving only its costs, from overhead to lower ADP for Magic and Velox (§ 7). Recap-POI, conversely, is barely smaller than  Recap-SSV and detects about as well, but loses the state changes that forensics on longer attack chains needs (§ 7.2). Soundness needs no ablation, as the other systems already show the cost of its absence: how they capture and identify objects causes defects (S1, S2) that  Recap avoids by design (§ 6.1). Together with data loss (S3), these cause 73% of failed forensic signatures (§ 6.4) and likely hinder PIDSs, which are sensitive to node attributes [53].
+
+A reference implementation.  Recap is sound by design and more efficient than existing systems, so it can serve as a reference implementation. Our ablation study is a first step: varying other capture aspects on  Recap would isolate their influence on downstream use cases.
+
+Our methodology also lets the capture model be adapted when needed, for
+
+i) fitting new environments, such as cloud-native ones, where user namespace creation matters; ii) covering events the capture LSM misses, such as signals raised by the kernel itself (§ 6.4) or operations denied by discretionary access control (DAC) or another LSM, which may reveal attack attempts, with a hybrid extension adding a syscall or tracepoint, mindful of the limitations of RQ1; and iii) revisiting the tradeoff on events we omit for their very high frequency, despite their limited security relevance (e.g., object deallocation): such omissions hide small attack steps but prevent noise that hurts downstream use cases more than these events serve them.
+
+Tamper resistance. Our threat model leaves two vectors open (§ 4.1), orthogonal to this work, with known mitigations. First, a root attacker can kill the daemon and detach its eBPF programs (preventable by LSM hooks denying bpf calls and signals, e.g., in FISEL [54]), or alter stored records (authenticated streaming to an append-only remote host, e.g., in WinSeal [9], would preserve emitted ones). Second, eAudit’s per-CPU caches and priority flushing [5], or throttling flooders [55], would counter buffer flooding.
+
+Evaluation.  Recap emits JSONL for comparability with other LSM-based systems. An eAudit-style binary format [5] would further reduce its overhead and data loss. A more realistic environment, with longer multi-step attacks, would strengthen our evaluation and clarify the tradeoff between SSV and POI (§ 7.2) by showing how often use cases need what POI loses.
+
+OS portability. Provenance is equally needed on Windows [50, 56, 57] and Android [58, 59]; the latter builds on Linux and exposes the same LSM interface, and is thus a natural next target for  Recap.
+
+9 Conclusion
+
+Security-oriented provenance remains difficult to deploy, partly because capture systems disagree on three key design choices: where, what, and how provenance shall be captured. Studying existing systems, we find that some fall short on portability, soundness, and robustness. We synthesize our findings in Recap, a configurable reference implementation instrumenting 43 curated LSM hooks that yields sound graphs on unpatched kernels by uniquely identifying each object and emitting its node only once complete. Against three state-of-the-art LSM-based systems, Recap loses less data with similar or lower overhead, and its concise graphs make PIDS-based and forensic analysis more reliable and far cheaper, hence more practical. Our ablation study shows that the hooks we exclude and versioning objects at every interaction (ESV) inflate graphs while either degrading or not improving the security use cases we studied.
+
+References
+
+- [1]
+
+L. Carata, S. Akoush, N. Balakrishnan, T. Bytheway, R. Sohan, M. Seltzer, and A. Hopper (2014)
+
+A primer on provenance.
+
+CACM 57 (5), pp. 52–60 (en).
+
+External Links: ISSN 0001-0782, 1557-7317,
+
+Link,
+
+Document
+
+Cited by: §1.
+
+- [2]
+
+T. Bilot, B. Jiang, Z. Li, N. E. Madhoun, K. A. Agha, A. Zouaoui, and T. Pasquier (2025)
+
+Sometimes simpler is better: a comprehensive analysis of State-of-the-Art Provenance-Based intrusion detection systems.
+
+In USENIX Security Symposium,
+
+Seattle, WA, pp. 7193–7212.
+
+External Links: ISBN 978-1-939133-52-6,
+
+Link
+
+Cited by: §H.2,
+
+§1,
+
+§3.2,
+
+item Velox []:,
+
+§6.3.1,
+
+§6.3.2.
+
+- [3]
+
+T. Pasquier, X. Han, T. Moyer, A. Bates, O. Hermant, D. Eyers, J. Bacon, and M. Seltzer (2018)
+
+Runtime Analysis of Whole-System Provenance.
+
+In Conference on Computer and Communications Security,
+
+Toronto, Canada, pp. 1601–1616 (en).
+
+External Links: ISBN 978-1-4503-5693-0,
+
+Link,
+
+Document
+
+Cited by: §1,
+
+§3.2,
+
+§3.3.1,
+
+§5.1.
+
+- [4]
+
+H. Irshad, G. Ciocarlie, A. Gehani, V. Yegneswaran, K. H. Lee, J. Patel, S. Jha, Y. Kwon, D. Xu, and X. Zhang (2021)
+
+TRACE: Enterprise-Wide Provenance Tracking for Real-Time APT Detection.
+
+IEEE Transactions on Information Forensics and Security 16, pp. 4363–4376.
+
+External Links: ISSN 1556-6021,
+
+Link,
+
+Document
+
+Cited by: §1,
+
+§2,
+
+Table 1.
+
+- [5]
+
+R. Sekar, H. Kimm, and R. Aich (2024)
+
+eAudit: A Fast, Scalable and Deployable Audit Data Collection System.
+
+In IEEE Symposium on Security and Privacy,
+
+San Francisco, CA, USA, pp. 3571–3589.
+
+External Links: Document
+
+Cited by: §1,
+
+§2,
+
+Table 1,
+
+§4.1,
+
+§5.3,
+
+§5,
+
+§8,
+
+§8.
+
+- [6]
+
+X. Chen, H. Irshad, Y. Chen, A. Gehani, and V. Yegneswaran (2021)
+
+CLARION: Sound and Clear Provenance Tracking for Microservice Deployments.
+
+In USENIX Security Symposium,
+
+Virtual Event, pp. 3989–4006 (en).
+
+External Links: ISBN 978-1-939133-24-3
+
+Cited by: §1,
+
+§2.
+
+- [7]
+
+P. Datta, I. Polinsky, M. A. Inam, A. Bates, and W. Enck (2022)
+
+ALASTOR: reconstructing the provenance of serverless intrusions.
+
+In USENIX Security Symposium,
+
+Boston, MA, pp. 2443–2460.
+
+External Links: ISBN 978-1-939133-31-1,
+
+Link
+
+Cited by: §1,
+
+§2.
+
+- [8]
+
+L. Yu, Y. Ye, Z. Zhang, and X. Zhang (2024)
+
+Cost-effective attack forensics by recording and correlating file system changes.
+
+In USENIX Security Symposium,
+
+Philadelphia, PA, pp. 1705–1722.
+
+External Links: ISBN 978-1-939133-44-1,
+
+Link
+
+Cited by: §1,
+
+§2.
+
+- [9]
+
+S. Mishra and R. Sekar (2026)
+
+Sealing the Window: Efficient Tamper Protection for Provenance Logs.
+
+In IEEE Symposium on Security and Privacy,
+
+Los Alamitos, CA, USA, pp. 2424–2441.
+
+External Links: ISSN ,
+
+Document,
+
+Link
+
+Cited by: §1,
+
+§2,
+
+§8.
+
+- [10]
+
+W. U. Hassan, M. Lemay, N. Aguse, A. Bates, and T. Moyer (2018)
+
+Towards Scalable Cluster Auditing through Grammatical Inference over Provenance Graphs.
+
+In Network and Distributed System Security Symposium,
+
+San Diego, CA, USA (en).
+
+External Links: ISBN 978-1-891562-49-5,
+
+Link,
+
+Document
+
+Cited by: §1,
+
+§2.
+
+- [11]
+
+T. Pasquier, X. Han, M. Goldstein, T. Moyer, D. Eyers, M. Seltzer, and J. Bacon (2017)
+
+Practical whole-system provenance capture.
+
+In ACM Symposium on Cloud Computing,
+
+Santa Clara, California, US, pp. 405–418 (en).
+
+External Links: ISBN 978-1-4503-5028-0,
+
+Document
+
+Cited by: §1,
+
+§2,
+
+Table 1.
+
+- [12]
+
+S. Y. Lim, B. Stelea, X. Han, and T. Pasquier (2021)
+
+Secure Namespaced Kernel Audit for Containers.
+
+In ACM Symposium on Cloud Computing,
+
+Seattle, WA, USA, pp. 518–532 (en).
+
+External Links: ISBN 978-1-4503-8638-8,
+
+Document
+
+Cited by: §1,
+
+§2,
+
+Table 1.
+
+- [13]
+
+Q. Deng, Y. Zhang, Z. Xu, Q. Tan, and Y. Zhang (2024)
+
+ConProv: A Container-Aware Provenance System for Attack Investigation.
+
+In Annual Computer Security Applications Conference,
+
+Honolulu, HI, USA, pp. 89–101 (en).
+
+External Links: Document
+
+Cited by: §1,
+
+§2,
+
+Table 1.
+
+- [14]
+
+Fortune Business Insights (2026)
+
+Server operating system market volume, share & industry analysis, by operating system (windows, linux, unix, and others), by virtualization status, by subscription model, by enterprise type, and regional forecast, 2026–2034.
+
+Market Research Report
+
+Technical Report FBI106601, Fortune Business Insights.
+
+Note: Last updated: June 15, 2026
+
+External Links: Link
+
+Cited by: §1.
+
+- [15]
+
+W3Techs (2026)
+
+Usage statistics of Linux for websites.
+
+Note: https://w3techs.com/technologies/details/os-linux
+
+Cited by: §1.
+
+- [16]
+
+P. R. Houssel, O. Levillain, S. Laniepce, N. Dejon, and H. Debar (2026)
+
+A study of kernel telemetry options for security-oriented provenance.
+
+Note: arXiv:2608.11418
+
+External Links: Document
+
+Cited by: §1,
+
+§2,
+
+§3.1.1,
+
+§5.
+
+- [17]
+
+S. Smalley, C. Vance, and W. Salamon (2003)
+
+Implementing SELinux as a Linux security module.
+
+Technical report
+
+Technical Report 01-043, NAI Labs.
+
+Cited by: §1.
+
+- [18]
+
+S. Rostedt (2008)
+
+Ftrace - Function Tracer — The Linux Kernel documentation.
+
+External Links: Link
+
+Cited by: §2.
+
+- [19]
+
+H. Vishwanathan, M. Shachnai, S. Narayana, and S. Nagarakatte (2023)
+
+Verifying the Verifier: eBPF Range Analysis Verification.
+
+In International Conference on Computer Aided Verification, C. Enea and A. Lal (Eds.),
+
+Cham, pp. 226–251 (en).
+
+External Links: ISBN 978-3-031-37709-9,
+
+Document
+
+Cited by: §2.
+
+- [20]
+
+B. Gbadamosi, L. Leonardi, T. Pulls, T. Høiland-Jørgensen, S. Ferlin-Reiter, S. Sorce, and A. Brunström (2024)
+
+The eBPF Runtime in the Linux Kernel.
+
+arXiv.
+
+External Links: Link,
+
+Document
+
+Cited by: §2.
+
+- [21]
+
+R. N. M. Watson (2007)
+
+Exploiting concurrency vulnerabilities in system call wrappers.
+
+In Workshop on Offensive Technologies,
+
+WOOT ’07, USA.
+
+Cited by: §3.1.1.
+
+- [22]
+
+R. Guo and J. Zeng (2022)
+
+Trace Me If You can: BypassingLinux Syscall Tracing.
+
+Las Vegas, US (en).
+
+Note: DEF CON 30
+
+Cited by: §3.1.1.
+
+- [23]
+
+R. Guo and J. Zeng (2021)
+
+Phantom Attack: Evading System Call Monitoring.
+
+Las Vegas, US (en).
+
+Note: DEF CON 29
+
+Cited by: §3.1.1.
+
+- [24]
+
+M. Craun and D. Williams (2025)
+
+Pairwise bpf programs should be optimized together.
+
+In eBPF@SIGCOMM,
+
+Coimbra, Portugal, pp. 22–27.
+
+External Links: Document
+
+Cited by: §3.1.1.
+
+- [25]
+
+S. W. Zhong, J. Liu, A. Arpaci-Dusseau, and R. Arpaci-Dusseau (2025)
+
+Revealing the unstable foundations of ebpf-based kernel extensions.
+
+In European Conference on Computer Systems,
+
+Rotterdam, Netherlands, pp. 21–41.
+
+External Links: Document
+
+Cited by: Figure 2,
+
+Figure 2.
+
+- [26]
+
+Future Market Insights (2025)
+
+Data center CPU market share analysis: market leaders & share in the data center CPU industry.
+
+Market Research Report
+
+Future Market Insights.
+
+External Links: Link
+
+Cited by: §3.1.2.
+
+- [27]
+
+K. Belhajjame, R. B’far, J. Cheney, S. Coppens, S. Cresswell, Y. Gil, P. Groth, G. Klyne, T. Lebo, J. McCusker, et al. (2013)
+
+PROV-DM: The PROV Data Model.
+
+Technical report
+
+World Wide Web Consortium (W3C).
+
+External Links: Link
+
+Cited by: §3.2.
+
+- [28]
+
+L. Moreau, B. Clifford, J. Freire, J. Futrelle, Y. Gil, P. Groth, N. Kwasnikowska, S. Miles, P. Missier, J. Myers, et al. (2011)
+
+The Open Provenance Model core specification (v1.1).
+
+Future generations computer systems 27 (6), pp. 743–756.
+
+External Links: ISSN 0167-739X,
+
+Link,
+
+Document
+
+Cited by: §3.2.
+
+- [29]
+
+A. Lex, N. Gehlenborg, H. Strobelt, R. Vuillemot, and H. Pfister (2014)
+
+UpSet: visualization of intersecting sets.
+
+IEEE transactions on visualization and computer graphics 20 (12), pp. 1983–1992.
+
+External Links: Document
+
+Cited by: Figure 3,
+
+Figure 3.
+
+- [30]
+
+L. Georget, M. Jaume, F. Tronel, G. Piolle, and V. V. T. Tong (2017)
+
+Verifying the Reliability of Operating System-Level Information Flow Control Systems in Linux.
+
+In 2017 IEEE/ACM 5th International FME Workshop on Formal Methods in Software Engineering (FormaliSE),
+
+Buenos Aires, Argentina, pp. 10–16 (en).
+
+External Links: ISBN 978-1-5386-0422-9,
+
+Link,
+
+Document
+
+Cited by: §3.2.
+
+- [31]
+
+L. Georget, M. Jaume, G. Piolle, F. Tronel, and V. V. T. Tong (2017)
+
+Information Flow Tracking for Linux Handling Concurrent System Calls and Shared Memory.
+
+In IEEE International Conference on Software Engineering and Formal Methods, A. Cimatti and M. Sirjani (Eds.),
+
+Vol. 10469, pp. 1–16 (en).
+
+Note: Series Title: Lecture Notes in Computer Science
+
+External Links: ISBN 978-3-319-66196-4 978-3-319-66197-1,
+
+Link,
+
+Document
+
+Cited by: §3.2.
+
+- [32]
+
+A. Edwards, T. Jaeger, and X. Zhang (2002)
+
+Runtime verification of authorization hook placement for the linux security modules framework.
+
+In Conference on Computer and Communications Security,
+
+CCS ’02, New York, NY, USA, pp. 225–234.
+
+External Links: ISBN 1581136129,
+
+Link,
+
+Document
+
+Cited by: §3.2,
+
+§4.3.
+
+- [33]
+
+T. Jaeger, A. Edwards, and X. Zhang (2004)
+
+Consistency analysis of authorization hook placement in the Linux security modules framework.
+
+TSEC 7 (2), pp. 175–205.
+
+External Links: ISSN 1094-9224,
+
+Link,
+
+Document
+
+Cited by: §3.2,
+
+§4.3.
+
+- [34]
+
+C. Liu, B. Tak, and L. Wang (2024)
+
+Understanding Performance of eBPF Maps.
+
+In eBPF@SIGCOMM,
+
+eBPF ’24, New York, NY, USA, pp. 9–15.
+
+External Links: ISBN 979-8-4007-0712-4,
+
+Link,
+
+Document
+
+Cited by: §4.
+
+- [35]
+
+K. Xu (2024)
+
+Lsm: add disabled bpf lsm hook list.
+
+Note: https://lore.kernel.org/bpf/20240711111908.3817636-12-xukuohai
+
+Cited by: §4.3.
+
+- [36]
+
+O. Jarkas, R. Ko, N. Dong, and R. Mahmud (2025)
+
+A Container Security Survey: Exploits, Attacks, and Defenses.
+
+ACM Computing Surveys 57 (7), pp. 1–36.
+
+External Links: ISSN 0360-0300,
+
+Link,
+
+Document
+
+Cited by: §4.3.
+
+- [37]
+
+S. C. Chan, J. Cheney, P. Bhatotia, T. Pasquier, A. Gehani, H. Irshad, L. Carata, and M. Seltzer (2019)
+
+ProvMark: a provenance expressiveness benchmarking system.
+
+In International Middleware Conference,
+
+Davis, CA, USA, pp. 268–279.
+
+External Links: Document
+
+Cited by: §5.1.
+
+- [38]
+
+MITRE ATT&CK (2013)
+
+Enterprise matrix (v19.1).
+
+Note: https://attack.mitre.org/matrices/enterprise/Accessed: 2026-07-09
+
+Cited by: §5.1.
+
+- [39]
+
+DARPA I2O (2018)
+
+Transparent Computing Engagement 3 Data Release.
+
+Note: https://github.com/darpa-i2o/Transparent-Computing/blob/master/README-E3.md
+
+Cited by: §6.
+
+- [40]
+
+M. Abbadini, D. Facchinetti, G. Oldani, M. Rossi, and S. Paraboschi (2023)
+
+Cage4Deno: a fine-grained sandbox for deno subprocesses.
+
+In Proceedings of the 2023 ACM Asia Conference on Computer and Communications Security,
+
+ASIA CCS ’23, New York, NY, USA, pp. 149–162.
+
+External Links: ISBN 9798400700989,
+
+Link,
+
+Document
+
+Cited by: §6.
+
+- [41]
+
+ImageTragick (2016)
+
+ImageTragick: make imagemagick great again (corpus of vulnerabilities in ImageMagick).
+
+Note: https://imagetragick.com/
+
+Cited by: §6.
+
+- [42]
+
+C. Parssegny, O. Levillain, M. Belair, M. Bacou, and G. Thomas (2023)
+
+Reproduction automatisée de vulnérabilités logicielles dans un environnement conteneurisé DECRET : DEbian Cve REproducer Tool.
+
+HAL.
+
+Note: Talk at SSTIC 2023 - Symposium sur la Sécurité des Technologies de l’Information et de la Communication, Rennes, France
+
+External Links: Link
+
+Cited by: §6.
+
+- [43]
+
+T. Bilot, B. Jiang, and T. Pasquier (2026)
+
+PIDSMaker: building and evaluating provenance-based intrusion detection systems.
+
+In Proceedings of the 32nd ACM SIGKDD Conference on Knowledge Discovery and Data Mining V.2,
+
+KDD ’26, New York, NY, USA, pp. 8659–8670.
+
+External Links: ISBN 9798400722592,
+
+Link,
+
+Document
+
+Cited by: §6.3.1,
+
+§6.3.1.
+
+- [44]
+
+Z. Jia, Y. Xiong, Y. Nan, Y. Zhang, J. Zhao, and M. Wen (2024)
+
+MAGIC: detecting advanced persistent threats via masked graph representation learning.
+
+In USENIX Security Symposium,
+
+Philadelphia, PA, pp. 5197–5214.
+
+External Links: ISBN 978-1-939133-44-1,
+
+Link,
+
+Document
+
+Cited by: item Magic []:,
+
+item Magic []:.
+
+- [45]
+
+B. Jiang, T. Bilot, N. E. Madhoun, K. A. Agha, A. Zouaoui, S. Iqbal, X. Han, and T. Pasquier (2025)
+
+ORTHRUS: achieving high quality of attribution in provenance-based intrusion detection systems.
+
+In USENIX Security Symposium,
+
+Seattle, WA, pp. 7173–7192.
+
+External Links: ISBN 978-1-939133-52-6,
+
+Link
+
+Cited by: item Orthrus []:,
+
+item Orthrus []:.
+
+- [46]
+
+Z. Cheng, Q. Lv, J. Liang, Y. Wang, D. Sun, T. Pasquier, and X. Han (2024)
+
+Kairos: practical intrusion detection and investigation using whole-system provenance.
+
+In IEEE Symposium on Security and Privacy,
+
+Vol. , San Francisco, CA, USA, pp. 3533–3551.
+
+External Links: Document
+
+Cited by: item Kairos []:,
+
+item Kairos []:.
+
+- [47]
+
+Z. Karnin, T. Koren, and O. Somekh (2013)
+
+Almost optimal exploration in multi-armed bandits.
+
+In International Conference on Machine Learning, S. Dasgupta and D. McAllester (Eds.),
+
+Proceedings of Machine Learning Research, Vol. 28, Atlanta, Georgia, USA, pp. 1238–1246.
+
+External Links: Link
+
+Cited by: §6.3.1.
+
+- [48]
+
+LadybugDB (2025)
+
+LadybugDB: a graph database.
+
+Note: https://github.com/LadybugDB/ladybug
+
+Cited by: §6.4.
+
+- [49]
+
+N. Francis, A. Green, P. Guagliardo, L. Libkin, T. Lindaaker, V. Marsault, S. Plantikow, M. Rydberg, P. Selmer, and A. Taylor (2018)
+
+Cypher: an evolving query language for property graphs.
+
+In Proceedings of the 2018 International Conference on Management of Data,
+
+SIGMOD ’18, New York, NY, USA, pp. 1433–1445.
+
+External Links: ISBN 9781450347037,
+
+Link,
+
+Document
+
+Cited by: §6.4.
+
+- [50]
+
+J. Liu, M. A. Inam, A. Goyal, D. Greenenwald, A. Bates, and S. Chittal (2026)
+
+How to effectively trace provenance on windows endpoint detection & response telemetry.
+
+In Proceedings 2026 Workshop on Attack Provenance, Reasoning, and Investigation for Security in the Monitored Environment,
+
+San Diego, CA, USA.
+
+External Links: Document
+
+Cited by: §8,
+
+§8.
+
+- [51]
+
+T. Taylor, F. Araujo, and X. Shu (2020)
+
+Towards an open format for scalable system telemetry.
+
+In 2020 IEEE International Conference on Big Data (Big Data),
+
+Vol. , Atlanta, GA, USA, pp. 1031–1040.
+
+External Links: Document
+
+Cited by: §8.
+
+- [52]
+
+H. Li, P. Liu, B. Lin, and Y. Huang (2025)
+
+IPMES+: enhancing incremental ttp detection with frequency and flow semantics.
+
+In Dependable Systems and Networks,
+
+Vol. , Naples, Italy, pp. 246–255.
+
+External Links: Document
+
+Cited by: §8.
+
+- [53]
+
+L. Guerra, T. Chapuis, G. Duc, P. Mozharovskyi, and V. Nguyen (2026)
+
+How benchmarks and evaluation protocols shape conclusions in provenance-based intrusion detection.
+
+Note: Accepted at NDSS 2027arXiv:2608.01454
+
+External Links: Document
+
+Cited by: §8.
+
+- [54]
+
+L. Piette, G. Rosinosky, and M. Südholt (2026)
+
+FISEL: Isolate and secure processes from privileged attackers using eBPF and Linux Security Modules.
+
+Note: working paper or preprint
+
+External Links: Link
+
+Cited by: §8.
+
+- [55]
+
+S. Mishra, S. Venkatesh, and R. Sekar (2026)
+
+Multilayer defense for syscall flooding attacks on audit collection systems.
+
+In Conference on Computer and Communications Security,
+
+New York, NY, USA, pp. 792–806.
+
+External Links: ISBN 9798400728716,
+
+Link,
+
+Document
+
+Cited by: §8.
+
+- [56]
+
+R. Yang, S. Ma, H. Xu, X. Zhang, and Y. Chen (2020)
+
+UIScope: accurate, instrumentation-free, and visible attack investigation for gui applications..
+
+In Network and Distributed System Security Symposium,
+
+Vol. 24, San Diego, CA, USA, pp. 141.
+
+External Links: Document
+
+Cited by: §8.
+
+- [57]
+
+M. N. Arefi, G. Alexander, H. Rokham, A. Chen, M. Faloutsos, X. Wei, D. Oliveira, and J. R. Crandall (2018)
+
+FAROS: illuminating in-memory injection attacks via provenance-based whole-system dynamic information flow tracking.
+
+In Dependable Systems and Networks,
+
+Vol. , Luxembourg City, Luxembourg, pp. 231–242.
+
+External Links: Document
+
+Cited by: §8.
+
+- [58]
+
+M. Gordon, J. Eikenberry, A. Eden, J. Perkins, and M. Rinard (2019)
+
+Precise and comprehensive provenance tracking for android devices.
+
+Massachusetts Institute of Technology.
+
+External Links: Link
+
+Cited by: §8.
+
+- [59]
+
+N. Husted, S. Qureshi, D. Tariq, and A. Gehani (2013)
+
+Android provenance: diagnosing device disorders.
+
+In Workshop on the Theory and Practice of Provenance,
+
+Lombard, IL.
+
+External Links: Link,
+
+Document
+
+Cited by: §8.
+
+- [60]
+
+M. Bailey, D. Dittrich, E. Kenneally, and D. Maughan (2012)
+
+The menlo report.
+
+IEEE Security and Privacy 10 (2), pp. 71–75.
+
+External Links: Document
+
+Cited by: Appendix B.
+
+Appendix A Open Science
+
+The implementation of  Recap and the code reproducing every empirical experiment of this publication will be open-sourced under the GPLv2 license, and are currently available at https://anonymous.4open.science/r/RECAP-BB62. The PIDS experiments (§ 6.3) are hosted at https://anonymous.4open.science/r/pids-across-capture-tools-artifact-B787. Our dataset is published at https://zenodo.org/records/24691253.
+
+Appendix B Ethical Considerations
+
+We evaluated the ethical implications of our research [60] and identified no concerns. We reproduced only publicly disclosed CVEs, using public exploits. Our released dataset is synthetic, generated in an isolated environment on a fresh system without personal data.
+
+Appendix C Kernel Interface Portability
+
+Fig. 9 extends Fig. 2 (§ 3.1) with kernel functions and tracepoints, the other interfaces eBPF programs can attach to (§ 2). Kernel functions are internal to the kernel and carry no stability guarantee: thousands are added, removed, or modified at each release, and thousands more differ across architectures. Tracepoints are more stable, yet over 100 change their ABI at each release and over 100 are removed on each non-amd64 architecture, whereas LSM hooks are identical across architectures and flavors.
+
+Figure 9: Evolution of all kernel interfaces eBPF programs can attach to, across versions, architectures, and flavors, measured as in Fig. 2.
+
+Appendix D State Versioning Approaches
+
+Fig. 10 illustrates the three state versioning approaches: ESV creates a copy of “p1” and “f1” on every operation, SSV only when an operation modifies a modeled attribute (here, renaming “f1” changes its path), and POI keeps their identity and updates them in place.
+
+Figure 10: Illustrative example of the three state versioning approaches: Exhaustive State Versioning (ESV), Selective State Versioning (SSV), and Persistent Object Identity (POI).
+
+Fig. 11 plots the graph growth each approach yields on the 12 benign scenarios (§ 3.3.1): ESV’s graphs grow an order of magnitude faster than those of SSV and POI, which nearly overlap.
+
+Figure 11: Graph growth (nodes + edges) under the three state versioning approaches (ESV, SSV, and POI) averaged over the 12 benign scenarios.
+
+Appendix E Dataset
+
+Raw provenance graphs across  CamFlow,  ProvBPF,  ConProv,  Recap, and its three variants comprise 987 captures: 840 benign runs over 12 scenarios and 147 attack runs over 21 CVE exploits. The dataset is publicly available (see Appendix A).
+
+E.1 Benign Scenarios
+
+Table 10: Benign activity of each scenario.
+
+benign scenario
+
+description of benign activity
+
+exiftool
+
+reading and writing PPM/JPEG/TIFF/PNG images and their metadata, copying tags between files, exporting sidecar JSON/XMP
+
+ffmpeg
+
+generating test videos, transcoding (mp4→\rightarrowavi/mkv), sine-wave audio, HLS playlists, HTTP input, pipe I/O, ffprobe inspection
+
+ghostscript
+
+creating PostScript/EPS files and rendering to PNG, PDF, JPEG, TIFF, and PPM through six devices, -dSAFER sandbox mode, PDF-to-image conversion
+
+graphicsmagick
+
+creating SVG images with shapes, text, xlink:href attributes and gradients; gm convert/composite/identify/mogrify; multi-format input
+
+imagemagick
+
+converting MVG/SVG/EPS to PNG/JPEG/GIF/PDF, label: and caption: rendering, delegate chains, batch resize/crop/composite
+
+opensmtpd
+
+sending mail via sendmail and swaks with varied MAIL FROM formats, multiple recipients, MIME attachments and SMTP verb probing; queue and stats inspection, reading /var/mail, log review
+
+openssl
+
+generating RSA/EC keys, CSRs, and self-signed certificates, c_rehash, CA→\rightarrowleaf chain verification, PEM→\rightarrowDER/PKCS12 conversion
+
+pip
+
+installing local Python packages, pip download from PyPI, requirements.txt, and --target installs, pip hash and pip check
+
+sudo
+
+creating/deleting users, visudo -c, sudoedit with EDITOR, su, sudo -l/-k, integrity checks, curl+python3 execution, service restarts
+
+tar
+
+creating .tar/.tar.gz archives with nested paths and symlinks, extracting with -C/--strip-components, --exclude, --diff, incremental backups
+
+unrar
+
+listing, integrity testing, extraction to target directories, overwrite modes, streaming output (unrar p)
+
+unzip
+
+listing, integrity testing, full and glob-filtered extraction, -o/-n overwrite modes, zipinfo inspection
+
+E.2 Reproduced Vulnerabilities
+
+From the Cage4Deno corpus we exclude CVE-2022-2566, whose vulnerable package we could not locate. Table 11 summarizes the 21 CVEs.
+
+Table 11: CVE dataset summary.
+
+CVE
+
+CVSSv3
+
+CWE(s)
+
+impact
+
+scenario
+
+corpus
+
+2016-3714
+
+8.4 (High)
+
+20
+
+code execution
+
+imagemagick
+
+ImageTragick, Cage4Deno
+
+2016-3715
+
+5.5 (Medium)
+
+552
+
+file deletion
+
+imagemagick
+
+ImageTragick
+
+2016-3716
+
+3.3 (Low)
+
+264
+
+file move
+
+imagemagick
+
+ImageTragick
+
+2016-3717
+
+5.5 (Medium)
+
+200
+
+file read
+
+imagemagick
+
+ImageTragick
+
+2016-3718
+
+5.5 (Medium)
+
+918
+
+SSRF
+
+imagemagick
+
+ImageTragick
+
+2016-1897
+
+5.5 (Medium)
+
+200
+
+file read
+
+ffmpeg
+
+Cage4Deno
+
+2016-1898
+
+5.5 (Medium)
+
+200
+
+file read
+
+ffmpeg
+
+Cage4Deno
+
+2019-12921
+
+6.5 (Medium)
+
+77
+
+file read
+
+graphicsmagick
+
+Cage4Deno
+
+2016-6321
+
+7.5 (High)
+
+22
+
+file overwrite
+
+tar
+
+Cage4Deno
+
+2021-3781
+
+9.9 (Critical)
+
+78, 20
+
+code execution
+
+ghostscript
+
+Cage4Deno
+
+2021-22204
+
+7.8 (High)
+
+94
+
+code execution
+
+exiftool
+
+Cage4Deno
+
+2022-0529
+
+5.5 (Medium)
+
+787
+
+DoS, code execution
+
+unzip
+
+Cage4Deno
+
+2022-0530
+
+5.5 (Medium)
+
+n/a
+
+DoS, code execution
+
+unzip
+
+Cage4Deno
+
+2022-1292
+
+9.8 (Critical)
+
+78
+
+code execution
+
+openssl
+
+Cage4Deno
+
+2019-20916
+
+7.5 (High)
+
+22
+
+file overwrite
+
+pip
+
+Cage4Deno
+
+2022-30333
+
+7.5 (High)
+
+22
+
+file overwrite
+
+unrar
+
+Cage4Deno
+
+2020-29599
+
+7.8 (High)
+
+91
+
+code execution
+
+imagemagick
+
+Cage4Deno
+
+2020-7247
+
+9.8 (Critical)
+
+78, 755
+
+code execution
+
+opensmtpd
+
+–
+
+2021-3156
+
+7.8 (High)
+
+193
+
+LPE
+
+sudo
+
+–
+
+2023-22809
+
+7.8 (High)
+
+269
+
+LPE
+
+sudo
+
+–
+
+2026-31431
+
+7.8 (High)
+
+669
+
+LPE
+
+sudo
+
+–
+
+Appendix F LSM Hook Categorization
+
+This appendix lists every LSM hook considered when constructing our capture model (§ 4) and the stage at which each is sieved out; in Tables 13–17, hooks in black pass the first three stages, and Table 18 gives the 43 left after removing the 34 redundant ones. Hooks in red are excluded because the object they cover lies outside the set we model (§ 4.2), because the event carries no security-relevant causality between two modeled objects, or because their security relevance is marginal against a very high occurrence rate. Strike-through marks the non-portable hooks; underlined ones are the 13 hooks  Recap-Ext adds back (§ 7).
+
+F.1 Removal of LSM Hooks with Out-of-Scope Functionality
+
+Table 12: LSM hooks with out-of-scope functionality.
+
+functional
+
+scope
+
+LSM hooks
+
+LSM
+
+helpers
+
+secid_to_secctx secctx_to_secid sk_getsecid inode_getsecctx inode_setsecctx inode_invalidate_secctx ismaclabel release_secctx inode_notifysecctx xfrm_decode_session sk_clone sock_graft req_classify_flow socket_getpeersec_stream socket_getpeersec_dgram sctp_sk_clone fs_context_dup inet_csk_clone xfrm_policy_clone secmark_relabel_packet secmark_refcount_inc secmark_refcount_dec sb_clone_mnt_opts key_getsecurity kernel_act_as d_instantiate task_to_inode dentry_create_files_as dentry_init inode_init_security inode_init_security_anon sb_eat_lsm_opts getselfattr setselfattr inode_get_acl inode_post_set_acl inode_xattr_skipcap inode_remove_acl inode_post_remove_acl lsmprop_to_secctx ipc_getlsmprop cred_getlsmprop current_getlsmprop_subj task_getlsmprop_obj inode_getlsmprop
+
+observability
+
+perf_event_alloc perf_event_open perf_event_read perf_event_write post_notification watch_key path_notify audit_rule_init audit_rule_known audit_rule_match audit_rule_free bpf_map bpf_map_create bpf_map_free bpf_token_create bpf_token_capable bpf_token_cmd bpf_token_free
+
+blacklisted
+
+LSM hooks
+
+setprocattr getprocattr
+
+F.2 Removal of Hooks Covering Out-of-Scope Objects and Events
+
+Tables 13–17 give, per in-scope functional category, the hooks passing this stage and, in red, those we exclude. Rows group hooks by the kernel object they cover, and every exclusion follows criterion (a), (b), or (c) of § 4.3.
+
+Table 13: LSM hooks of the “IPC” scope.
+
+object
+
+LSM hooks
+
+ipc_permission
+
+shm_shmat shm_alloc shm_associate shm_shmctl msg_queue_msgsnd msg_queue_msgrcv msg_queue_alloc msg_queue_associate msg_queue_msgctl ipc_permission
+
+ipc_permission (freeing)
+
+shm_free msg_queue_free
+
+msg
+
+msg_msg_free msg_msg_alloc
+
+System V semaphore
+
+sem_free sem_alloc sem_associate sem_semctl sem_semop
+
+binder
+
+binder_set_context_mgr binder_transfer_file binder_transaction binder_transfer_binder
+
+Table 14: LSM hooks of the “network” scope.
+
+object
+
+LSM hooks
+
+socket
+
+socket_listen socket_shutdown socket_create socket_post_create socket_socketpair socket_accept socket_sendmsg socket_recvmsg
+
+address
+
+socket_bind socket_connect
+
+socket (attributes)
+
+socket_getsockname socket_getpeername socket_getsockopt socket_setsockopt
+
+sock
+
+sk_free inet_conn_request inet_conn_established unix_may_send sk_alloc unix_stream_connect socket_sock_rcv_skb
+
+protocol-specific hooks
+
+ib_endport_manage_subnet ib_alloc ib_pkey_access xfrm_policy_free xfrm_state_free xfrm_policy_delete xfrm_state_delete xfrm_policy_alloc xfrm_state_alloc xfrm_state_alloc_acquire xfrm_policy_lookup xfrm_state_pol_flow_match tun_dev_attach_queue tun_dev_attach tun_dev_create tun_dev_alloc tun_dev_open sctp_assoc_request sctp_bind_connect netlink_send mptcp_add_subflow sctp_assoc_established
+
+Table 15: LSM hooks of the “I/O operations” scope.
+
+object
+
+LSM hooks
+
+all file types
+
+inode_alloc inode_rename path_rename path_chmod path_chown file_send_sigiotask path_truncate inode_unlink path_unlink kernel_read_file kernel_post_read_file inode_need_killpriv inode_killpriv inode_post_setattr
+
+file_release inode_set_acl inode_setintegrity file_truncate inode_post_create_tmpfile
+
+all file types (freeing)
+
+inode_free inode_free_rcu
+
+all file types (generic access)
+
+inode_permission
+
+all file types (hard link)
+
+inode_link path_link
+
+all special files
+
+inode_mknod path_mknod path_post_mknod
+
+regular file
+
+inode_create
+
+symlink
+
+inode_symlink path_symlink inode_readlink inode_follow_link
+
+directory
+
+inode_mkdir path_mkdir inode_rmdir path_rmdir
+
+device
+
+file_ioctl bdev_free bdev_setintegrity bdev_alloc file_ioctl_compat
+
+inode attributes
+
+inode_setattr inode_getattr
+
+inode extended attributes (access-control labels)
+
+inode_setxattr inode_post_setxattr inode_removexattr inode_getxattr inode_listxattr inode_setsecurity inode_listsecurity inode_getsecurity inode_copy_up_xattr inode_post_removexattr
+
+open file
+
+file_open file_receive file_free file_permission file_set_fowner inode_file_setattr inode_file_getattr file_lock file_fcntl file_alloc file_post_open
+
+superblock
+
+sb_alloc sb_mount sb_mnt_opts_compat sb_remount sb_umount sb_pivotroot sb_set_mnt_opts sb_kern_mount sb_show_options sb_statfs quotactl quota_on move_mount path_chroot
+
+fs_context_submount initramfs_populated
+
+superblock (freeing)
+
+sb_free sb_delete
+
+mount options
+
+sb_free_mnt_opts
+
+filesystem
+
+kernfs_init fs_context_parse_param
+
+Table 16: LSM hooks of the “kernel extension” scope.
+
+object
+
+LSM hooks
+
+kernel extension
+
+kernel_module_request bpf bpf_prog bpf_prog_load
+
+kernel extension (freeing)
+
+bpf_prog_free
+
+Table 17: LSM hooks of the “task” scope.
+
+object
+
+LSM hooks
+
+task
+
+bprm_creds_for_exec bprm_creds_from_file bprm_check bprm_committing_creds bprm_committed_creds
+
+ptrace_access_check ptrace_traceme
+
+task_fix_setuid task_fix_setgid
+
+capset userns_create task_fix_setgroups
+
+task_prctl task_kill task_alloc
+
+task (freeing)
+
+task_free
+
+task (process groups)
+
+task_setpgid
+
+credential object
+
+cred_free cred_transfer cred_prepare cred_alloc_blank kernel_create_files_as inode_copy_up cred_getsecid uring_override_creds uring_sqpoll uring_cmd uring_allowed
+
+task (reading credentials)
+
+capable capget task_getsid task_getpgid
+
+task (resource limits)
+
+task_setrlimit task_prlimit
+
+task (scheduling)
+
+task_setnice task_setioprio task_getioprio task_getscheduler task_setscheduler
+
+message ring
+
+syslog
+
+key
+
+key_alloc key_permission key_post_create_or_update
+
+data
+
+kernel_load_data kernel_post_load_data
+
+memory address
+
+file_mprotect mmap_addr mmap_file vm_enough_memory task_movememory
+
+machine
+
+settime locked_down
+
+F.3 Resulting Capture Model
+
+The sieve leaves the 43 LSM hooks forming  Recap’s capture model (Table 18), with the kernel objects each hook concerns.
+
+Table 18:  Recap’s capture model.
+
+LSM hook
+
+task
+
+regular file
+
+symlink
+
+directory
+
+device
+
+named pipe
+
+socket
+
+superblock
+
+ipc_permission
+
+address
+
+bpf_
+
+prog
+
+⚫
+
+bprm_
+
+committed_creds
+
+⚫
+
+capset
+
+⚫
+
+file_
+
+send_sigiotask
+
+⚫
+
+open receive
+
+⚫
+
+inode_
+
+alloc readlink
+
+⚫
+
+ipc_
+
+permission
+
+⚫
+
+kernel_
+
+module_request
+
+⚫
+
+move_mount
+
+⚫
+
+msg_queue_
+
+alloc msgrcv msgsnd
+
+⚫
+
+path_
+
+chmod chown chroot truncate unlink rename
+
+⚫
+
+ptrace_
+
+access_check traceme
+
+⚫
+
+quotactl quota_on
+
+⚫
+
+sb_
+
+mnt_opts_compat mount pivotroot set_mnt_opts statfs umount
+
+⚫
+
+shm_
+
+alloc
+
+⚫
+
+socket_
+
+recvmsg sendmsg listen shutdown accept
+
+⚫
+
+bind connect
+
+⚫
+
+task_
+
+alloc fix_setgid fix_setuid kill prctl
+
+⚫
+
+Appendix G MITRE ATT&CK Coverage
+
+Fig. 12 details  Recap’s visibility per tactic.
+
+Figure 12:  Recap’s visibility over the MITRE ATT&CK v19.1 Enterprise techniques and sub-techniques of the Linux and Containers platforms, per tactic.
+
+Appendix H Evaluating the Provenance Graphs
+
+H.1 Graph Size
+
+Fig. 13 details how the nodes and edges of each system’s graphs grow over the 10 minutes of the benign scenarios (§ 6.2).
+
+Figure 13: Provenance graph growth over 10 minutes, as edges (solid) and nodes (dashed), averaged over the 12 benign scenarios, with  Recap-Ext and  Recap-ESV. Sizes other than  Recap-SSV’s are lower bounds, as these systems lose records. For readability, we omit  Recap-POI, which is only slightly smaller than  Recap-SSV, with a similar edge and node count growth over time.
+
+H.2 PIDS
+
+Fig. 14 reports HPO compute, including trial runs and timeouts.  CamFlow is the computational bottleneck among the compared capture systems, consuming 546.1 GPU-hours compared with 297.0 for  ProvBPF and 381.9 for  ConProv. Its higher cost determines the 8→4→38\rightarrow 4\rightarrow 3 HPO schedule shared by all systems. In contrast,  Recap consumes only 24.9 GPU-hours.
+
+Figure 14: HPO compute by phase and PIDS, in GPU-hours.
+
+Table 19: Detection metrics; higher is better, colors normalized per metric.
+
+capture system
+
+Magic
+
+Velox
+
+Orthrus
+
+Kairos
+
+AUC
+
+CamFlow
+
+0.41327
+
+0.56928
+
+0.58343
+
+0.54231
+
+ProvBPF
+
+0.57086
+
+0.54528
+
+0.53580
+
+0.49708
+
+ConProv
+
+0.37441
+
+0.60705
+
+0.59732
+
+0.62426
+
+Recap
+
+0.51022
+
+0.77830
+
+0.59826
+
+0.64858
+
+AP
+
+CamFlow
+
+0.00367
+
+0.00578
+
+0.00674
+
+0.00639
+
+ProvBPF
+
+0.01251
+
+0.01705
+
+0.01338
+
+0.01520
+
+ConProv
+
+0.00677
+
+0.01344
+
+0.01240
+
+0.01536
+
+Recap
+
+0.20919
+
+0.53976
+
+0.34371
+
+0.33524
+
+precision
+
+CamFlow
+
+0.00352
+
+0.00000
+
+ProvBPF
+
+0.01207
+
+0.00000
+
+0.97143
+
+ConProv
+
+0.00561
+
+0.00000
+
+Recap
+
+0.18461
+
+0.50000
+
+1.00000
+
+0.00000
+
+recall
+
+CamFlow
+
+0.41047
+
+0.00000
+
+ProvBPF
+
+0.39028
+
+0.00000
+
+0.00171
+
+ConProv
+
+0.30207
+
+0.00000
+
+Recap
+
+0.63258
+
+0.00001
+
+0.00005
+
+0.00000
+
+F1
+
+CamFlow
+
+0.00697
+
+0.00000
+
+ProvBPF
+
+0.02342
+
+0.00000
+
+0.00342
+
+ConProv
+
+0.01102
+
+0.00000
+
+Recap
+
+0.28580
+
+0.00003
+
+0.00011
+
+0.00000
+
+Table 19 complements the ADP results with the remaining detection metrics.  Recap achieves the highest average precision (AP) for all four PIDSs and the highest area under the ROC curve (AUC) for three of them; it also gives Magic the strongest recall and F1, while the recall and F1 of the other methods remain close to zero. Our evaluation focuses on comparing capture systems and does not optimize the decision threshold. Selecting robust thresholds remains an open challenge in PIDS research [2].
+
+For the ablation in § 7.1,
+
+Table 20 gives the five-seed mean ADP and standard
+
+deviation for each PIDS and capture variant shown in
+
+Fig. 8. The last row gives the average
+
+across the four PIDSs and, in parentheses, its difference from  Recap-SSV.
+
+Table 20: Detection performance by  Recap capture variant
+
+(mean ADP ±\pm SD over five seeds).
+
+PIDS
+
+Recap-SSV
+
+Recap-ESV
+
+Recap-POI
+
+Recap-Ext
+
+Magic
+
+0.788±0.033
+
+0.733±0.151
+
+0.776±0.101
+
+0.737±0.083
+
+Velox
+
+0.916±0.023
+
+0.841±0.037
+
+0.927±0.011
+
+0.837±0.025
+
+Orthrus
+
+0.862±0.007
+
+0.857±0.036
+
+0.881±0.030
+
+0.829±0.025
+
+Kairos
+
+0.918±0.014
+
+0.919±0.006
+
+0.927±0.009
+
+0.751±0.032
+
+avg.
+
+0.871
+
+0.838 (−0.033-0.033)
+
+0.878 (+0.007+0.007)
+
+0.789 (−0.082-0.082)
+
+H.3 Forensics
+
+Table 21 details, per capture system, the signatures failing to identify their CVE (§ 6.4), grouped by root cause. Recap’s variants keep its signatures, but restate 10 ( Recap-ESV), 20 ( Recap-Ext), and 1 ( Recap-POI) of its 21 queries for their graph shape.
+
+Table 21: Signatures failing to identify their CVE, by capture system. Cause: unsound graph, violating the given property (S1–S3), or uncovered object or event. Targets are given in Table 11. No signature matches benign activity.
+
+cause
+
+reason
+
+CVEs
+
+CamFlow (14 of 21 fail)
+
+S3
+
+spawned exploit’s records dropped
+
+2016-3714, 2021-3781, 2021-22204
+
+S1, S3
+
+argv orphaned, execs dropped
+
+2016-1898, 2016-6321, 2021-3156, 2026-31431
+
+S1, S3
+
+path orphaned, no file node
+
+2016-3716, 2016-3718, 2019-20916
+
+S3
+
+read resolves to unknown entity
+
+2016-3717
+
+S1
+
+read captured, task unnameable
+
+2016-1897
+
+event
+
+task_kill hooked, unimplemented
+
+2022-0529
+
+event
+
+SIGSEGV raised by the kernel itself
+
+2022-0530
+
+ProvBPF (21 of 21 fail)
+
+S1
+
+no exec name
+
+2016-3714, 2020-7247, 2020-29599, 2021-3781, 2021-22204, 2022-1292, 2026-31431
+
+S1
+
+no exec or file name
+
+2016-1897, 2016-3717, 2016-6321, 2019-12921, 2022-30333
+
+S1
+
+file name absent
+
+2016-3716, 2016-3718, 2023-22809
+
+S1
+
+file names reduced to basenames
+
+2019-20916
+
+S3
+
+delete unattributed
+
+2016-3715
+
+object
+
+no argv recorded
+
+2016-1898, 2021-3156
+
+event
+
+no signal relation
+
+2022-0529, 2022-0530
+
+ConProv (13 of 21 fail)
+
+S1, S3
+
+coder open dropped, path absent
+
+2016-3716, 2016-3718
+
+S3
+
+coder load dropped; matching the read alone yields false positives
+
+2016-3717
+
+S3
+
+exploit’s records dropped
+
+2019-12921, 2021-3781, 2023-22809
+
+S2
+
+shell writes attributed to pip
+
+2019-20916
+
+object
+
+no argv recorded
+
+2016-1898, 2021-3156
+
+event
+
+no delete relation
+
+2016-3715
+
+event
+
+write to /etc not attributable
+
+2016-6321
+
+event
+
+no signal relation
+
+2022-0529, 2022-0530
+
+Recap-SSV,  Recap-ESV,  Recap-Ext, and  Recap-POI (1 of 21 fail each)
+
+event
+
+SIGSEGV raised by the kernel itself
+
+2022-0530

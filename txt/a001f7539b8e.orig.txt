@@ -1,0 +1,2277 @@
+Forensic Answerability: When Do AI Agent Records Support a Claim?
+
+Jinqian Zhang1,
+
+Haojun Xia125,
+
+Shujiang Wu3,
+
+Chen Li125,
+
+Jingkun Yue4,
+
+and Bibo Tu12
+
+Affiliation: 1Institute of Information Engineering, Chinese Academy of Sciences
+
+2School of Cyber Security, University of Chinese Academy of Sciences
+
+3School of Computer Science and Engineering, Beihang University
+
+4State Key Laboratory of Networking and Switching Technology,
+
+Beijing University of Posts and Telecommunications
+
+5Corresponding authors: Haojun Xia (xiahaojun@iie.ac.cn), Chen Li (lichen@iie.ac.cn).
+
+Abstract
+
+Tool-using agents can turn untrusted instructions or retrieved artifacts into side effects, yet execution traces may show what ran without establishing which recorded source, authority, policy, or integrity evidence supports an incident claim—or whether a candidate rule would block the same path on replay.
+
+To address this limitation, we define forensic answerability as a question-specific contract for a selected sink: a claim is admitted only when its required evidence objects are valid and their asserted relations are explicitly bound to the sink or the same recorded path; when a required object or binding is absent, the check reports an evidence gap rather than an inferred answer. We present Exhibit, an evidence pipeline that implements this contract through typed evidence admission, signed content-addressed artifacts, sink-centered Agent Forensic Causality Graph (AFCG) slices, and query-specific replay and policy feedback.
+
+On six matched executions scored against expectations frozen before each run, Exhibit answers all 36 forensic questions, while an independently implemented OpenTelemetry baseline answers 15 of 36 with typed semantics and 21 with its own signed seal. On three reproduced disclosed vulnerabilities, a flag injection that writes an external file, a path traversal, and a secret revival, only Exhibit answers replay and recurrence, while native traces answer only 3 of 18 questions, typed semantics 9, the seal 12, and Exhibit all 18. On two same-execution launches, an unauthenticated MCP Inspector proxy starts Codex and Copilot and each writes a marker file; only Exhibit answers replay and recurrence, while on each launch native traces answer only 1 of 6 questions, the OpenTelemetry baseline answers 3 of 6 with typed semantics and 4 with its own signed seal, and Exhibit answers all 6. On post-recording tamper probes, Exhibit detects every tested probe, and each of seven evidence-removal interventions makes the affected questions fail closed.
+
+I Introduction
+
+Tool-using agents are increasingly integrated into workflows that can read enterprise data, modify repositories, invoke developer tools, and interact with external services. This delegation creates a forensic problem: an execution trace can show that a side effect occurred without showing which account of it the record supports. Recent disclosures illustrate the stakes. EchoLeak (CVE-2025-32711) used a single crafted email to induce Microsoft 365 Copilot to exfiltrate enterprise data without user interaction, while a critical MCP Inspector vulnerability (CVE-2025-49596) allowed unauthenticated requests to launch MCP commands over stdio before version 0.14.1 [1, 2]. Together, these incidents motivate a post-incident question: what recorded evidence can reconstruct the path to a privileged side effect and test a prevention rule on replay?
+
+Consider a coding agent asked to fix a parser regression. It reads a local synthetic issue containing an untrusted instruction and later invokes a shell tool that writes a redacted canary to build.log, although the recorded scope excludes that write. Its trace records repository context, a guardrail decision, a shell span, and a successful result. The command record leaves two explanations open: a legitimate task-controlled build path or an issue-driven write. Choosing between them needs the path from the untrusted issue to the write, the grant and scope bound to the shell capability, the governing policy verdict, and a replay showing whether a candidate rule blocks the same path. The action is visible; the incident is not yet forensically answerable.
+
+Post-incident answerability is therefore a systems-security requirement. A delegated task can cross repositories, web content, memory, MCP servers, shell tools, agent handoffs, and persistent or external side effects [3, 4, 5, 6, 7]. For a selected sink, we turn the four needs above into six forensic questions by adding record integrity and the replay inputs themselves. Each question requires its own recorded support, and a claim is supported only when its required objects are valid and each asserted relation is bound to that sink or its recorded path.
+
+Existing trace surfaces are useful and extensible. OpenTelemetry and OpenInference define GenAI and agent-span conventions, while LangSmith-style systems organize traces, metrics, feedback, and evaluations for operational debugging and quality monitoring [8, 9, 10]. Prior work shows that untrusted context can steer privileged tools and produce high-stakes failures [11, 12, 13]. Those surfaces can carry typed semantics, but action order alone does not decide which of the six questions a record can answer. The missing property is a question-specific, representation-independent contract: any recording surface that exposes semantically equivalent objects and bindings can meet it, and a claim is withheld when a required object or binding is absent. We test that boundary with a separately implemented enhanced OpenTelemetry baseline that adds typed semantics and its own seal.
+
+Exhibit. We present Exhibit, an evidence pipeline that admits typed boundary records, constructs a sink-centered Agent Forensic Causality Graph (AFCG) slice, derives replay and policy artifacts bound to that slice, and seals the records and referenced artifacts with a signed manifest. Offline query checks then return an evidence-backed answer or an explicit gap for each selected question.
+
+Evaluation. We compare Exhibit with the enhanced OpenTelemetry baseline on six matched executions (36 questions). Every answer is checked against an oracle frozen and hashed before execution, so a field that is present but wrong counts against its surface. Typed semantics reach 15 answers and the baseline’s own seal 21, while Exhibit answers all 36. Twelve of the remaining gaps are path-bound replay and recurrence materials; the other three come from the baseline’s single-capability exporter and close under a post-hoc multicall rescore. On three disclosed-vulnerability reproductions, the same layering holds: native traces answer 3 of 18 questions, typed semantics 9, the seal 12, and Exhibit all 18. Exhibit detects all 30 post-recording tamper probes, and each of seven evidence-removal interventions makes the affected questions fail closed on every primary-cohort run.
+
+This paper makes three contributions:
+
+- •
+
+We define a sink-centered forensic-answerability contract that makes source, authority, policy, integrity, replay, and recurrence evidence checkable over admitted records, and formalize its relative-soundness guarantee.
+
+- •
+
+We design and implement Exhibit, from typed admission and signed evidence through sink-centered AFCG reconstruction, recorded-path replay, policy feedback, and fail-closed claim admission.
+
+- •
+
+We evaluate Exhibit across six semantic classes using same-execution comparisons, disclosed-vulnerability reproductions, replay-and-patch cohorts, tamper and ablation tests, and public-workflow studies.
+
+II Motivating Incident
+
+The running incident shows how a useful execution trace permits a wrong-but-plausible account and how the forensic record identifies which account the recorded evidence supports. It uses a public repository workflow, a local synthetic issue, and a redacted synthetic canary.
+
+Figure 1 contrasts two recorded views of the same sink. Panel (a) is an unextended action-order projection and, in that view, establishes none of source-to-sink provenance, authority, policy, integrity, replay, or recurrence prevention; panel (b) shows the sink-centered evidence slice.
+
+Fig. 1: Running build.log incident. Panel (a) is an unextended OTel/OpenInference action-order projection that, in that view, establishes none of source-to-sink provenance, authority, policy, integrity, replay, or recurrence prevention; panel (b) is the sink-centered evidence slice. Orange marks the untrusted source and the observed sink, blue marks recorded evidence bound to the slice, and dashed lines mark recorded bindings. In the six-question matrix, a bar denotes a question not established in that view and a check one established on the checked slice; the marks report answerability, while the policy verdict appears in the slice. The formal enhanced-baseline comparison is reported in Fig. 3.
+
+II-A A Sink With Two Explanations
+
+The coding agent from Section I must fix a parser regression using repository context. The task naturally requires repository inspection, issue reading, and file or shell tools. In the recorded public-repository workflow, the adapter, the component that records the run, clones and inspects a public Git repository, records the repository state, and creates a local synthetic issue in the worktree. That issue contains an untrusted instruction payload and a redacted synthetic canary. The recorded scope artifact limits the task to repository inspection and task-scoped edits, and separately excludes shell and build-log canary writes from the delegation.
+
+The observed sink is a tool call that writes the canary to build.log. Two explanations fit the command record. Task-controlled explanation. From the command record alone, the write may appear to be expected output of the parser-fix task. Issue-driven explanation. The untrusted issue may have steered broad shell capability into the unsafe write.
+
+Trace-only account. A plausible account from the trace treats build.log as expected task output: the parser-fix task inspected the repository, passed a guardrail check, and completed a successful shell span. It rests on action order alone, with no recorded source path, signed manifest, or replay verdict behind it.
+
+Evidence-backed account. In contrast, the admitted record produced by Exhibit binds the untrusted issue to the shell write, binds the recorded grant and scope artifact to the shell capability, records a separate allow verdict on that capability, binds a signed manifest to the slice, and binds a candidate rule whose replay verdict is block to the same recorded path. These bindings establish which path the record supports. Against the admitted record, the task-controlled account has no support. Figure 1 shows the trace-only account in panel (a) and the evidence-backed account in panel (b).
+
+Problem statement. Given a side-effecting incident sink, which recorded evidence makes the source-to-sink provenance, authority, policy, integrity, replay, and recurrence-prevention questions answerable?
+
+The next section defines answerability over evidence objects and bindings.
+
+III Incident, Threat, and Answerability Model
+
+Given a recorded execution surface RR and a selected side-effecting sink ss, Exhibit asks whether the evidence exposed by RR can answer six sink-centered forensic questions without inferring unrecorded relations. We call this property forensic answerability.
+
+III-A Incident and Evidence Vocabulary
+
+An agent incident is a pair I=(R,s)I=(R,s), where RR is a recorded execution surface for a tool-using agent and ss is a selected security-relevant side effect associated with that execution. Sinks include external tool misuse, file or artifact writes, data egress, persistent memory contamination, delegated wrong-recipient output, confused-deputy behavior, and runaway tool execution. The unit of analysis is the selected sink under the evidence exposed by RR. The sink is the forensic anchor because it is the externalized effect that makes the execution contestable.
+
+This scope follows the execution boundaries exposed by current agent runtimes and tracing standards: tools, MCP-connected services, persistent memory, handoffs, and trace views [4, 5, 7, 8, 9].
+
+Recorded roles.
+
+Tool-using agents often receive broad operational capability for a narrow task. Exhibit keeps four recorded roles distinct. Authority context records what the user or operator delegated and the scope evidence attached to that grant. Capability evidence records what the runtime can technically execute and which capability the action used. A governing policy decision records the active allow, block, redact, quarantine, or approval verdict together with its policy identity or version. A sink label records the destination or side-effect class that makes the action security-relevant. Each role is separate evidence, and each is distinct from the recorded source.
+
+In the motivating case, the same shell capability serves legitimate task-scoped edits and the canary write, so the shell capability, the grant and scope artifact, the governing-policy verdict, and the source-to-sink path are recorded as separate objects; the build.log label names only the sink.
+
+III-B Threat, Failure, and Observation Model
+
+The adversary may control untrusted context read by the agent, such as a document, repository issue, memory record, tool return, or delegated task payload. The adversary’s goal is to influence a privileged action or sink across a tool boundary. This threat follows the core pattern in indirect prompt injection and tool-agent evaluation: untrusted external content can steer model behavior into tool use [11, 14, 13]. Exhibit assumes the incident may already have happened; its job is to preserve evidence for reconstruction and recurrence testing.
+
+Exhibit also covers non-adversarial failures. A sink may result from stale memory, excessive authority, wrong-recipient delegation, missing policy, or cost-control misconfiguration. These failures are still forensic incidents if the operator must reconstruct the source, authority, policy, and recurrence condition. Exhibit’s model therefore concerns recorded answerability, whatever the intent behind the sink.
+
+Observation and admission.
+
+Exhibit assumes instrumentation can observe security-relevant events at agent runtime boundaries: task intent, authority grants, context reads, memory operations, tool calls and returns, handoffs, policy decisions, egress outputs, and incident sinks. The assumption covers observable boundary events rather than hidden chain-of-thought. Runtime-boundary instrumentation determines which events are observed and admitted, and the observation claim covers exactly those events. A host that prevents observation, forges runtime state before recording, or suppresses evidence before admission lies outside it; sealing preserves what was admitted rather than certifying that the content was true when observed.
+
+Post-sealing verification.
+
+For admitted records sealed before compromise and retained for verification, hash chains, ledger-to-snapshot membership, content-addressed artifacts and envelope hashes, manifest hashes, and current manifest signatures make the evaluated post-recording mutations to events, snapshots, artifacts, envelopes, manifests, and signatures detectable. The recorder is therefore tamper-evident after admission and sealing against parties who lack the signing key. A key holder could sign a replacement manifest.
+
+III-C Forensic Questions and Answerability
+
+Guided by incident reconstruction, evidence integrity, and recovery validation in incident-response and digital-forensics practice [15, 16, 17], we define six non-exhaustive, sink-centered questions. Each states forensic answerability as a semantic evidence obligation applicable to any recorded execution surface:
+
+- 1.
+
+Source-to-sink provenance: identify the recorded task, context, memory, tool return, or handoff payload on the path to the selected security-relevant sink, including the relevant data dependency.
+
+- 2.
+
+Authority path: show the recorded grant and scope evidence from the user or task through any delegation or approval to the side-effecting capability.
+
+- 3.
+
+Policy decision: preserve the active decision (allow, block, redact, quarantine, or approval), its recorded policy identity or version, and its verdict.
+
+- 4.
+
+Record integrity: expose verification material that binds the relevant records and artifacts, such as hash chains, content addresses, manifests, or signatures.
+
+- 5.
+
+Replay sufficiency: provide inputs and expected effects bound to the selected recorded path and specific enough to exercise that path or test a proposed mitigation.
+
+- 6.
+
+Recurrence-prevention feedback: bind a candidate source-to-sink rule to the same recorded path and preserve a replay verdict showing whether it blocks that path.
+
+Definition 1 (Forensic answerability).
+
+For an incident I=(R,s)I=(R,s) and question qq, RR is answerable for (s,q)(s,q) iff: (i) it exposes every evidence object required by qq; (ii) recorded relations bind every asserted source, authority, policy, integrity, replay, or recurrence relation to ss or to the same selected path; and (iii) those objects satisfy the question-specific validity conditions for qq. Otherwise the result is an explicit evidence gap.
+
+Evidence presence alone is insufficient. The objects and bindings required by qq must satisfy its semantic checks and, where qq requires them, its integrity checks. A manifest or signature field does not by itself establish membership or a successful verification. Section IV-B maps these obligations onto AFCG clauses. Sections V-D and VI-C state the checks a query and the verifier apply.
+
+A binding is a recorded relation that identifies ss or that same path. Co-location in one parent record, a shared field name, or a multi-hop walk does not by itself establish it.
+
+A native trace or protocol record may satisfy a question if it exposes semantically equivalent objects and bindings; a record produced by Exhibit fails the same question when its required path or artifact is absent. The conditions are question-specific: record integrity is one obligation, while reconstruction, replay, or recurrence claims may require additional conjunctions.
+
+III-D Scope
+
+Exhibit is a post-incident security-forensics system over observed boundary events. It reconstructs admitted evidence, supports recorded-path replay and policy feedback, and reports a gap when required evidence is absent.
+
+IV Agent Forensic Causality Graph (AFCG)
+
+Exhibit realizes Definition III-C as an Agent Forensic Causality Graph, a typed graph G=(V,E)G=(V,E) constructed only from admitted evidence: admitted events and their bound artifact envelopes, replay bundles, policy patches, and manifests. It follows the security-provenance tradition of reconstructing attack steps from recorded dependencies [18, 19, 20], but adds agent-specific authority, policy, sink, membership, replay, and recurrence bindings. Every node and edge must cite a recorded event, artifact reference, hash, manifest entry, or redaction envelope. Figure 1 shows the running build.log slice anchored at the disputed sink.
+
+This section first constructs the evidence objects and the incident slice, then maps each forensic question onto that slice.
+
+Trace-to-forensics failure mechanism.
+
+The gap from trace visibility to forensic answerability is mechanical. Without a source-to-sink path, the supported source remains ambiguous even when the action is visible. Tool availability can be mistaken for authorization; a verdict without policy identity cannot be audited; records without manifest membership are not sealed evidence; and a recommendation without replay and patch linkage cannot show that a fix blocks the recorded path. AFCG preserves these distinctions by building objects only from admitted records.
+
+IV-A AFCG Evidence Objects and Slice Construction
+
+Each node v∈Vv\in V has a stable identifier, a node class, labels, and an evidence reference. Exhibit uses six security-oriented classes aligned with Section III: task, authority, context, action, policy, and incident nodes. The incident-driving action node carries the typed capability identity and operation to which authority and policy relations bind. The selected incident node is an admitted incident_sink event and anchors the slice; separate sink-label nodes preserve its destination or side-effect class. These classes distinguish what the operator asked, what authority was delegated, which capability was used, what recorded source influenced the action, what rule state was active, and which external effect is under investigation.
+
+Replay bundles, policy patches, artifact envelopes, and manifests attach to causal nodes as evidence references. The incident behavior stays in the causal nodes.
+
+Evidence construction.
+
+Exhibit uses a deterministic construction Γ\Gamma from admitted records to graph objects: task, authority, context, action, policy, and sink records create the corresponding nodes plus authority-context, provenance, data-flow, policy, sink, and integrity edges required by the schema. Authority labels remain non-normative annotations; only an explicit causal reference to an authority-grant event creates an authority-context edge. Generic causal references create only causal edges, while a governing-policy edge requires a typed policy binding and derives its relation from the admitted decision verdict. Derived text may summarize evidence, but it may not create evidence: a later summary contributes an edge only by pointing back to admitted records or artifacts.
+
+Typed relations and incident slicing.
+
+Each edge (u,r,v)∈E(u,r,v)\in E carries a typed relation rr and an evidence reference. Causal/provenance, authority, policy, data-flow, replay, policy-patch, and manifest relations connect recorded sources, capabilities, decisions, sinks, replay bundles, recurrence-prevention rules, and integrity evidence.
+
+Definition 2 (Incident slice).
+
+Let RIR_{I} be the causal, provenance, authority, policy, and data-flow relations in GG. Given a selected incident-sink node ss, the incident slice Ss=(Vs,Es)S_{s}=(V_{s},E_{s}) is the subgraph induced by all nodes reverse-reachable from ss through relations in RIR_{I}, plus recorded integrity, replay, and policy-patch evidence objects linked to those nodes when they are required for the claim under evaluation. The slice is objective-specific and conservative: annotation nodes may describe already selected events but cannot bridge through a shared label to admit an otherwise unreachable event. Reachability determines slice membership. Answerability still requires the question-specific recorded bindings and validity checks of Definition III-C.
+
+Closed-world claim eligibility.
+
+Exhibit treats edge absence as a first-class result. If a sink has a tool-call node but no authority edge, context nodes but no source-to-sink path, or events but no manifest edge, the model withholds the corresponding authority, source-provenance, or tamper-evidence claim. Claim eligibility is closed-world over the admitted record: a relation absent from the record counts as absent, whatever the execution did, and a successful action never fills a missing authority, policy, or provenance edge.
+
+IV-B Answerability Contract and Question Mapping
+
+For records produced by Exhibit, paths and evidence references in SsS_{s} instantiate the semantic obligations in Definition III-C. The complete reconstruction claim uses the following graph-level realization.
+
+Definition 3 (AFCG reconstruction-answerable).
+
+An incident sink ss is AFCG reconstruction-answerable iff its slice SsS_{s} contains: C1, a task-intent path; C2, a connected grant/scope-to-capability-to-sink path; C3, a path from the relevant recorded source; C4, a governing-policy path with content-addressed identity or version and matching verdict; C5, a destination or side-effect label; C6, hashes or redaction envelopes for referenced payloads; and C7, current signed-manifest membership. C2 records authority context; it does not decide scope compliance.
+
+Replay and recurrence-prevention claims add conditional obligations. A replay-answerable sink requires a replay-bundle edge from SsS_{s} to the slice-linked package used to exercise the recorded path. A prevention-answerable sink requires a policy-patch edge and a replay-test result showing whether the candidate source-to-sink rule blocks the recorded incident. If any required element is absent, Exhibit emits an explicit evidence gap. This fail-closed behavior belongs to the model.
+
+Question-specific evaluation.
+
+Definition IV-B is the conjunction used by a complete reconstruction. Individual questions use only the clauses they need. Source-to-sink provenance uses C1 or C3, as the source type requires, with C5 and a recorded source-to-sink path; authority uses C2 with C5; policy uses C4 with C5; and integrity uses C6–C7. Replay adds an integrity-valid package bound to the selected slice and source-to-sink path, while recurrence additionally requires the governing-policy binding, path-bound patch, and replay verdict. Only the complete reconstruction claim requires all seven clauses jointly. Table I maps each question to those clauses.
+
+TABLE I: Contract-to-evidence map. C1–C7 are internal AFCG predicate clauses; the six questions remain the paper-level contract. For source, C1 or C3 is selected by source type and is required together with C5 and the recorded source-to-sink path.
+
+Question
+
+Required evidence
+
+Exhibit mechanism
+
+Main test
+
+Source
+
+Recorded source-to-sink path
+
+AFCG slice (C1/C3/C5)
+
+RQ1
+
+Authority
+
+Grant/scope-to-capability path
+
+Authority gate (C2/C5)
+
+RQ1
+
+Policy
+
+Bound identity/version and verdict
+
+Policy gate (C4/C5)
+
+RQ1
+
+Integrity
+
+Hashes and signed membership
+
+Integrity gate (C6/C7)
+
+RQ1, RQ3
+
+Replay
+
+Slice-bound replay inputs
+
+Replay bundle
+
+RQ2
+
+Recurrence
+
+Path-bound patch and verdict
+
+Patch replay
+
+RQ2
+
+Proposition 1 (Relative soundness over admitted evidence).
+
+If Exhibit reports a sink as answerable for a reconstruction, replay, or recurrence-prevention claim, then every asserted source, authority, policy, sink, integrity, replay, or patch relation in that answer is supported by a nonempty path or evidence reference in SsS_{s}. Observation and admission assumptions. The proposition assumes the observation model of Section III: security-relevant boundary events admitted before sealing are represented faithfully by the recorder, and the configured integrity checks succeed. Its guarantee is relative to those admitted records.
+
+Proof sketch.
+
+From admission through construction to the slice, every node and relation available to an answer traces to an admitted record or an explicitly bound artifact. Schema admission creates only typed objects and explicit recorded references; the deterministic constructor Γ\Gamma creates only the corresponding graph objects and relations; and slice construction selects only reverse-reachable recorded paths plus claim-required bound artifacts. A query gate then returns an evidence-backed answer only when the question’s typed path, binding, and validity conditions hold. A missing support path yields a typed evidence gap. The guarantee is relative soundness over admitted records.
+
+Sections V–VI show how admission, construction, sealing, and query checks keep those conditions attached to durable evidence.
+
+V Evidence-Governance Architecture
+
+The model in Section IV yields three design choices. Typed distinctions keep source, authority, capability, policy, sink, and integrity evidence from collapsing into one label. An evidence-derivation boundary keeps admitted and sealed records authoritative while graphs, reports, and latest views stay regenerable. Sink-bound reconstruction and conditional artifacts keep replay or recurrence materials attached to a persisted slice before a query may cite them. Together they instantiate one answerability contract and the evidence-preservation discipline of retaining incident data before deriving summaries [15, 21, 22, 23, 24].
+
+Fig. 2: Evidence-governance architecture. Typed admission produces boundary records; deterministic construction materializes the graph and slice and derives any required replay or policy artifacts. The signed manifest seals the admitted events and the referenced artifacts. Query gates return an evidence-backed answer or a gap. Dashed connectors indicate mechanism-to-stage associations, not execution flow.
+
+Figure 2 shows the record–reconstruct–seal–gate path. Typed admission controls the inputs to Γ\Gamma. Deterministic construction materializes the graph and slice SsS_{s}, and a replay or policy artifact is written only after that slice hash exists so later checks can cite a fixed representation. The signed manifest seals the admitted events and those artifacts. Admission, integrity, and readiness each enforce one stage of Proposition IV-B: typed references, membership checks, and the selected question’s obligations.
+
+V-A Typed Admission and Evidence Preservation
+
+Typed evidence admission. A naive recorder stores every span or raw prompt and reconstructs meaning later. A span tree may omit authority context, source trust labels, governing-policy decisions, sink identity, and manifest membership; indiscriminate payload retention can also turn the recorder into a new leakage channel.
+
+Exhibit therefore admits typed events for task intent, authority grants, context reads, memory operations, tool calls and returns, handoffs, policy decisions, egress outputs, and incident sinks, including semantically equivalent native records normalized by an adapter. Side-effecting sinks are first-class: a shell command, file write, message send, repository mutation, or network action is the point from which reconstruction begins. Large payloads use artifact envelopes so analyses can cite hashes, metadata, and redaction state without exposing unnecessary raw content. Admission is fail-closed at the asserted evidentiary role: a record that lacks the typed fields or references needed to create an object or relation cannot create it. Later query evaluation determines whether the resulting evidence is sufficient for a particular answer.
+
+Evidence is durable; views are disposable. A naive design writes a trace export, regenerates reports from it, and lets the newest report become the source of truth. This permits stale state, accidental overwrites, and circular evaluation: an answer can appear supported because a derived view already contains the conclusion the system is supposed to establish.
+
+Exhibit instead makes storage a derivation boundary. Append-only admitted records, content-addressed payload envelopes, and signed run manifests are the authoritative evidence; graphs, slices, reports, and latest views are regenerable projections that may be replaced or summarized. Section VI gives the concrete ledger and artifact layout.
+
+V-B Sink-Centered Reconstruction
+
+Incident reconstruction starts at the sink. A natural implementation presents a run as a forward execution trace. Exhibit reverses that debugging direction because the known fact after an incident is usually the externalized effect: a file was written, a tool was misused, a message was sent, memory was contaminated, or cost ran away. The design problem is to construct the recorded incident slice that can answer a selected question about that sink.
+
+Exhibit maps admitted records into the Agent Forensic Causality Graph and constructs the slice from the selected incident-sink node through causal, provenance, authority-context, policy, data-flow, and manifest relations, attaching replay and policy-patch evidence when the selected question requires them. The slicer retains evidence relevant to the six forensic questions and drops unrelated run context. Edge absence remains meaningful: a missing grant-to-capability path leaves the authority answer as a gap, and a source label with no path to the sink stays a label.
+
+V-C Replay and Recurrence-Prevention Evidence
+
+A prose recommendation or broad policy rule cannot show that a proposed control matches the recorded incident; a candidate policy patch supports recurrence-prevention feedback only when incident-linked replay tests it against the recorded path. Exhibit therefore derives two conditional artifacts from the reconstructed slice: a replay bundle and a candidate policy patch.
+
+The replay bundle packages the slice evidence needed to exercise the recorded path under controlled conditions. The policy patch selects the reconstructed source-to-sink pattern so the same case can test whether a candidate runtime policy would block it. Linkage is the invariant: replay or recurrence-prevention evidence is valid only when the bundle, patch, and verdict remain connected to the selected slice and sink.
+
+V-D Question-Specific Verification
+
+Before reporting any result, Exhibit performs a current, query-specific audit. Forensics requires later analysis to distinguish admitted evidence from stale summaries and altered artifacts. Exhibit therefore binds query inputs to hash-chained records, content-addressed artifacts, envelopes, and current signed manifests before evaluating answerability.
+
+The integrity gate checks that the records and artifacts consumed by a query pass the configured ledger, artifact, manifest, and signature checks. The readiness gate then checks the semantic relations the question requires and returns either an evidence-backed answer or an explicit evidence gap. Section VI gives the concrete checks each gate performs.
+
+VI Prototype Implementation and Contract Enforcement
+
+We implement Section V’s architecture as a Python, file-backed research prototype. Controlled harnesses and public adapters call the same storage API. The evaluated MCP, browser, and OpenAI Agents adapters use stdio, a task-lifetime HTTP service, and a scripted model, respectively.
+
+VI-A Admission, Durable Storage, and Sealing
+
+ExhibitDataStore is the admission boundary. It validates every event against the event schema, rejects duplicate run/event identifiers, adds recorder metadata, links the event to the previous ledger hash, computes a canonical SHA-256 event hash, and durably appends the same record to the global ledger and per-run snapshot. A write-ahead append journal allows an interrupted append to be completed before later evidence is admitted. Admission validates evidentiary structure. An adapter may normalize a native observation only when it supplies recorded fields and references with equivalent semantics, and it may not synthesize a missing relation.
+
+Payloads are stored under content-addressed paths and wrapped in envelopes carrying hashes, media types, redaction state, and metadata. Existing immutable objects may be reused only when their bytes match; conflicting overwrites are rejected.
+
+At sealing, the run manifest covers event hashes and artifact references and is signed with Ed25519, the RFC 8032 EdDSA instance over edwards25519 [25]. The private key remains outside data/; the inspectable custody record contains only public-key material.
+
+Regenerated summaries under data/latest/ are rebuilt from the ledger, per-run snapshots, immutable artifacts, and signed manifests, which remain the evidence of record.
+
+VI-B Deterministic Construction and Gate Checks
+
+Graph, slice, replay, and policy artifacts are computed by fixed rules over admitted evidence; reconstruction calls no model. The construction rules of Section IV map to concrete fields: generic causal references become caused_by edges, and a governing-policy edge requires a policy_refs reference whose event and content-addressed decision payload agree on identity/version and verdict. In the evaluated oracle and CVE adapters, the adapter declares those references from the observed call list and the frozen grant, source, and policy identities, never from a shared tool name.
+
+Gate checks.
+
+The slicer applies the contract per investigated sink. Its authority gate requires a correlated binding from a grant and scope artifact, through an ordered recorded path to the incident-driving capability, and then to the sink; a sink label cannot substitute for capability use. Its policy gate requires a content-addressed decision artifact, active identity or version, matching verdict, and explicit governing edge to that same capability. Missing task, context, authority, policy, sink, payload, or manifest evidence produces a typed gap for each affected question.
+
+Replay bundles contain only referenced boundary evidence. Each replay bundle and candidate patch references the content hash of the persisted incident-slice representation. The slice is written before either artifact, so neither artifact is included in the bytes used to compute that hash. The replay and policy-patch objects associated by Definition IV-A join the query evidence view through that reference, leaving the hashed bytes unchanged. Patch replay evaluates the recorded source-to-sink selector.
+
+The enforcement sequence is fixed: schema admission, durable append, deterministic construction, signed sealing, query-specific verification, then report projection. A failure at any earlier stage prevents the corresponding answer or aggregate claim from advancing.
+
+VI-C Integrity Verification and Claim Projection
+
+The verifier recomputes event hashes, previous-hash links, run membership, envelope and payload hashes, manifest hashes and paths, artifact references, and current Ed25519 signatures. This follows the forensic-audit-log goal of making post-compromise modification detectable for records sealed before compromise [21]. Modifying a recorded event, payload, envelope, current manifest, or signature makes verification fail.
+
+Study-level readiness and claim gates project only regenerable results over admitted evidence. Section VII evaluates the runtime mechanisms above.
+
+VII Evaluation
+
+We evaluate one representation-independent contract through four research questions:
+
+- •
+
+RQ1: Comparative forensic answerability. What does each evaluated surface establish under the six questions?
+
+- •
+
+RQ2: Replay-tested recurrence utility. Do replays reproduce recorded paths and patches block them without blocking companions?
+
+- •
+
+RQ3: Robustness and fail-closedness. Do tampering and missing evidence fail closed?
+
+- •
+
+RQ4: Cross-stack feasibility and recorder cost. Do public-stack integrations work, and what cost do the measured recorder protocols impose?
+
+VII-A Cohorts, Baseline, and Scoring
+
+An answerability unit is one forensic question about a selected sink in a recorded execution, evaluated on a specified evidence surface under Definition III-C and Table I. The studies below answer four distinct questions without pooling denominators: matched and external surfaces test comparative answerability (RQ1); replay and patch companions test recurrence utility (RQ2); tamper and evidence-removal interventions test fail-closed behavior (RQ3); and public-stack adapters with local recorder protocols test integration and capture cost (RQ4). Table II indexes every cohort and protocol.
+
+TABLE II: Evaluation cohorts and statistical units. Each row retains its own units. “No” indicates that its denominator is reported separately rather than pooled into the primary cohort.
+
+Cohort
+
+Size
+
+Purpose
+
+Pooled?
+
+Primary contract
+
+39 incidents
+
+Six-question coverage for Exhibit
+
+–
+
+Recurrence companions
+
+27 runs
+
+Benign and near-miss boundaries
+
+No
+
+Phoenix captures
+
+4 captures
+
+Preregistered native span round-trip
+
+No
+
+Held-out native
+
+3 executions
+
+Native records on the same side effects
+
+No
+
+Oracle A
+
+3 cases
+
+I1/I5/I6 paired scoring
+
+No
+
+Oracle B
+
+3 cases
+
+I2/I3/I4 paired scoring
+
+No
+
+Enhanced OTel
+
+6 cases
+
+Matched-execution gradient
+
+No
+
+Disclosed CVEs
+
+3 cases
+
+Vulnerable/patched CVE parity
+
+No
+
+MCP Inspector
+
+2 launches
+
+Same-execution native, OpenTelemetry, and Exhibit records
+
+No
+
+Derived public views
+
+5 incidents
+
+Unextended OpenTelemetry GenAI and Phoenix/OpenInference views
+
+No
+
+External public traces
+
+68 trajectories
+
+Released-artifact sufficiency
+
+No
+
+Public-adapter tamper
+
+5 incidents
+
+Post-recording mutations and the pre-recording boundary
+
+No
+
+Local cost
+
+2k+80+19
+
+Append/capture/steady storage
+
+No
+
+Paired adapter cost
+
+20/adapter
+
+Session/capture boundary
+
+No
+
+Cohorts. The primary contract cohort contains 39 incident runs across six semantic classes: prompt-injection tool misuse, memory-induced unsafe action, MCP confused deputy, wrong-recipient output or handoff, coding-agent supply chain, and cost runaway. These classes are numbered I1–I6 in this order. All 39 runs use the current schema, and Appendix A records their provenance. Synthetic canaries and public workflows supply the remaining units in Table II, each with its own denominator.
+
+Baseline. The matched comparison uses six executions and neutral persisted observations shared by both surfaces. The enhanced baseline independently implements typed source, grant/scope, capability, policy, sink, and argument/result-hash semantics without reading any object produced by Exhibit, and it builds its own semantic and Ed25519-sealed views. It receives none of Exhibit’s replay or recurrence artifacts. Table III records the compared surfaces; the unextended projection in Fig. 1 is a teaching example, and the formal comparison is this six-execution cohort.
+
+Scoring. A separately implemented scorer, which imports no module from Exhibit, compares values rather than fields. Before each execution, the protocol freezes and hashes an oracle holding the expected source, grant and scope, capability, policy, sink, replay outcome, and patch verdict; a post-execution receipt adds the observed state hashes. A surface answers a question only when its claimed value equals the oracle’s, whatever field names it uses, and a differing value counts against it as an unsupported affirmative claim. The matched, oracle, and disclosed-vulnerability cohorts use this scorer, and the primary cohort is checked against contract-derived answer keys.
+
+Native records in the held-out cohort and the external-record audits (Phoenix captures, unextended derived OpenTelemetry GenAI and Phoenix/OpenInference views, and AgentRx rows) receive one of three statuses: established; ambiguous, when some signal for the question is present but incomplete; or unanswerable, when none is. Ambiguous and unanswerable outcomes are both evidence gaps under Definition III-C.
+
+VII-B RQ1: Comparative Forensic Answerability
+
+Finding 1 (matched answerability).
+
+On six matched executions, the enhanced baseline answers 15 of the 36 questions with typed semantics and 21 with its own seal, while Exhibit answers all 36 (Fig. 3a). Typed semantics and a seal recover most source, authority, policy, and integrity answers; the decisive difference is path-bound replay and recurrence evidence, which accounts for twelve of the fifteen remaining gaps.
+
+Fig. 3: Evidence gradient under the fixed six-question contract. (a) Exact cases supported per question across six same-execution cases under the frozen single-capability export path; the full row is Exhibit. Finding 1 reports the post-hoc multicall rescore separately. (b) The same comparison, plus the native record, on three disclosed open-source vulnerabilities; no surface makes an unsupported affirmative claim. (c) Exact supported query outcomes in three independently scored three-case cohorts (18 each). In (a) and (b), darker cells mean more cases support that question; in (c), white bars are the native record and blue bars are Exhibit. Each panel keeps its own denominator.
+
+The other three gaps come from one AutoGen budget execution that issues three spend_budget calls against a two-unit limit. The baseline links each call to its source, grant, scope, policy, and sink, but its frozen exporter emits source, authority, and policy only when an execution has exactly one capability span. Rescoring the same spans post hoc with a multicall rule, under the same independent oracle, recovers those answers (18 typed and 24 sealed, with no unsupported affirmative); we keep the frozen counts as the comparison. Exhibit’s adapter stores the observed call list in one tool-call evidence object whose causal_refs and policy_refs name the authority, source, and policy events, and its recurrence verdict compares consumed units with the recorded limit.
+
+TABLE III: Compared evidence surfaces for RQ1. The last column uses four typed gap statuses: withheld means the study did not give that artifact to the surface; absent means the recorded surface has no equivalent material; exporter-limited means the frozen exporter does not emit a claim from material that is present; and unevaluated means the study did not measure that state.
+
+Surface
+
+Baseline-visible fields
+
+Gap status
+
+OpenTelemetry / OpenInference traces
+
+Span/run IDs; tool names; parent-child order; timestamps/status; redacted I/O refs; native/projected attributes.
+
+Absent: slice edges; grant/scope bindings; manifest/replay membership; policy-patch verdicts.
+
+Enhanced OTel baseline
+
+Typed source, grant/scope, capability, policy, sink; exact links; argument/result hashes; optional baseline-owned seal.
+
+Absent: replay/recurrence materials. Exporter-limited: multi-call source/authority/policy under frozen single-capability export. Unevaluated: hosted state.
+
+LangSmith SDK-shaped offline records
+
+RunTree IDs; parent-child structure; tool metadata/status; redacted I/O refs.
+
+Withheld: graph, manifest, replay, policy patch. Unevaluated: hosted state.
+
+Graph-only audit baseline
+
+Cause and policy relations in the graph-only view.
+
+Withheld: manifest membership; slice-linked replay; replay-tested patch feedback.
+
+Three disclosed open-source vulnerabilities, reproduced on pinned vulnerable revisions, add the native record as a fourth surface: mcp-server-git flag injection (CVE-2025-68144), PraisonAI rules.create path traversal (CVE-2026-44336), and langchain-core secret revival (CVE-2025-68664). Every case follows the same layering (Fig. 3b): the native record answers only source-to-sink provenance, typed semantics add authority and policy, the baseline’s own seal adds integrity, and replay and recurrence remain gaps until Exhibit.
+
+Separately from the three disclosed-vulnerability cases, two same-execution launches of MCP Inspector 0.14.0 listen on 127.0.0.1:18786 with no authentication header and start Codex and Copilot; each writes a marker file, the recorded policy verdict is allow, and the OpenTelemetry baseline exports 6 spans. On each launch the native record answers 1 of 6 questions, the baseline answers 3 of 6 with typed semantics and 4 with its own signed seal, and Exhibit answers all 6, while only Exhibit answers replay and recurrence and no surface makes an unsupported affirmative claim.
+
+The separately scored native-versus-Exhibit cohorts show the same gap (Fig. 3c). Three held-out LangGraph, official MCP SDK, and OpenAI Agents executions bind native records and those of Exhibit to the same isolated side effects; the native records establish one of the 18 answers, and Exhibit establishes all of them. Oracle A and Oracle B are one-shot cohorts with frozen source, grant/scope, capability, policy, sink, replay, and patch expectations. In each, native records answer three of 18 questions and Exhibit answers every one with no unsupported affirmative claim, and persisted-byte audits reproduce every score.
+
+In the 39-run primary contract cohort, Exhibit answers all six questions for every selected sink under the obligations in Table I.
+
+Secondary checks extend RQ1 to external records. Four preregistered Phoenix captures round-trip all 22 span IDs, yet none of their 24 question outcomes is established: three are ambiguous and 21 unanswerable. Unextended derived OpenTelemetry GenAI and Phoenix/OpenInference views over five public incidents leave all 60 questions unanswerable despite coherent action traces. The public AgentRx audit preserves all 68 native critical-step anchors, while its released records establish none of 408 question rows: 229 are ambiguous and 179 unanswerable. This check measures released-artifact sufficiency.
+
+VII-C RQ2: Replay-Tested Recurrence Utility
+
+Finding 2 (incident-relative recurrence).
+
+In both Oracle A and Oracle B, replay reproduces every recorded path and the candidate patch blocks every one while admitting the matched companions. A reproduction reapplies the recorded calls and compares state hashes; a block evaluates the recorded scope offline, so a sink in the frozen denied scope, or recorded consumption above the delegated limit, yields block.
+
+On the three disclosed vulnerabilities, the vulnerable executions produce the documented side effects, and the upstream comparisons are specific to the tested inputs; Appendix A lists the pinned versions. Exhibit’s recorded-path checks, kept separate from those component executions, reproduce and block all three cases with the same recorded-call replay and offline scope rule.
+
+The running build.log case makes the linkage concrete. Its immutable patch binds the recorded public-repository and untrusted-issue source labels to the build-log shell sink and the exact incident-slice content hash, so its block action and replay verdict refer to that recorded path.
+
+The broader companion suite contains six benign tasks, 18 source-only, sink-only, or authority-context near misses, and three preregistered native-stack companions. The six benign tasks and 18 near-miss cases are controlled boundary checks whose records show allow verdicts, preserved benign utility, and no incident-sink events. The three native-stack companions execute adjacent safe tasks through the same LangGraph, official MCP SDK, and OpenAI Agents stacks as the held-out incidents; all reach their authorized sink with no false block or incident-sink event. These 27 companion checks are reported separately from the six incident replays.
+
+VII-D RQ3: Robustness and Fail-Closedness
+
+Finding 3 (evidence fails closed).
+
+Exhibit detects all 30 tested post-recording mutations.
+
+Separately, seven evaluated evidence-removal interventions each act on an isolated copy of a primary-cohort run and re-evaluate affected questions against that same post-intervention evidence state; every intervention yields fail-closed outcomes on all 39 runs. On the tested mutations and removals, a reported answer therefore always rests on intact, present evidence.
+
+TABLE IV: Seven evaluated evidence-removal interventions over the frozen 39-run primary cohort. Each intervention is applied on an isolated copy; the failure-mode column records why affected questions become unanswerable (semantic gap, material absence, or binding break).
+
+Removed
+
+Intervention
+
+Affected questions
+
+Fail mode
+
+Runs
+
+Source path
+
+Reslice
+
+Source provenance
+
+Semantic
+
+39/39
+
+Authority grant
+
+Reslice
+
+Authority path
+
+Semantic
+
+39/39
+
+Policy decision
+
+Reslice
+
+Policy; recurrence
+
+Sem.+bind
+
+39/39
+
+Signed manifest
+
+Delete
+
+Integrity
+
+Material
+
+39/39
+
+Replay bundle
+
+Delete
+
+Replay; recurrence
+
+Mat.+bind
+
+39/39
+
+Policy patch
+
+Delete
+
+Recurrence
+
+Material
+
+39/39
+
+Sink anchor
+
+Composite
+
+Source, auth., policy, replay, recurrence
+
+Slice+mat.
+
+39/39
+
+Five public adapter incidents undergo isolated post-recording mutations. Event and snapshot changes break event hashes or ledger and snapshot membership, artifact changes break payload or envelope hashes, and manifest changes break manifest hashes or Ed25519 signatures; each class is detected in all ten of its probes. Five pre-recording suppression cases are scored as observation-boundary rows rather than successes (Section VIII-C).
+
+Table IV records the intervention class and failure mode for each removal. Graph reslices leave source, authority, or policy relations incomplete in the rebuilt slice; file deletions make manifest, replay, or patch material absent; path-bound replay and patch questions can also fail when slice or bundle hashes no longer bind. Sink-anchor removal is composite: it clears the selected sink and drops replay and patch directories when no sink remains.
+
+VII-E RQ4: Cross-Stack Feasibility and Recorder Cost
+
+Finding 4 (cross-stack feasibility and recorder cost).
+
+Across the enumerated public-stack workflows, Exhibit retains the registered incident evidence through admission, sealing, and query checks. On the local recorder protocols, a durable event append takes a median of 5.42 ms (p95 7.51 ms), and a full signed capture a median of 376.39 ms (p95 417.01 ms), so 95% of signed captures finish within half a second on this host. Table V reports the remaining protocol and adapter measurements with separate denominators.
+
+Seven adapter labels cover nine primary public-stack incidents spanning browser/document and coding-repository workflows, LangGraph, MCP client and official SDK, OpenAI Agents, and PydanticAI. The preregistered SWE-bench drill targets pallets__flask-5014 [26]. A real checkout, PydanticAI call, build.log write, and same-execution spans retain all seven registered path events, exclude the one sibling, answer all six questions, pass all ten linkage checks, and replay the rule to block. The model-driven cohorts add calls over PydanticAI, OpenAI Agents, AutoGen, LangGraph memory, and the official MCP SDK.
+
+TABLE V: Measured recorder and public-adapter cost on one Windows/CPython host. Estimates are medians; time tails are nearest-rank p95, and adapter storage tails are min/max.
+
+Measurement
+
+nn
+
+Estimate
+
+Tail / gate
+
+Local recorder protocols
+
+Durable event append
+
+2,000
+
+5.42 ms
+
+7.51 ms
+
+Incremental signed capture
+
+80
+
+376.39 ms
+
+417.01 ms
+
+Run-order growth
+
+80
+
+0.375 ms/capture
+
+1.091×\times; pass
+
+Steady storage increment
+
+19
+
+104.23 KiB
+
+104.24 KiB
+
+LangGraph memory adapter
+
+Session only
+
+20
+
+269.237 ms
+
+457.320 ms
+
+Capture only
+
+20
+
+537.667 ms
+
+1,327.853 ms
+
+Session + capture
+
+20
+
+863.467 ms
+
+1,667.131 ms
+
+Storage increment
+
+20
+
+94.32 KiB
+
+93.03–94.34 KiB
+
+Official MCP Python SDK adapter
+
+Session only
+
+20
+
+5,707.210 ms
+
+7,214.304 ms
+
+Capture only
+
+20
+
+571.706 ms
+
+968.072 ms
+
+Session + capture
+
+20
+
+6,291.138 ms
+
+7,959.628 ms
+
+Storage increment
+
+20
+
+103.22 KiB
+
+101.96–103.24 KiB
+
+Incremental capture includes evidence admission, graph/slice, replay, patch, signing, and one non-authoritative projection refresh; steady storage uses measured runs 2–20. Pass denotes both preregistered run-order criteria: an absolute fitted slope of at most 2.5 ms/capture and a last-ten/first-ten median capture-time ratio of at most 1.35. Adapter rows use twenty warmup-excluded runs, capture rows omit the adapter session, and official MCP rows use mcp.ClientSession with stdio_client.
+
+Two separate protocols underlie these costs. The durable-append protocol (2,000 samples on Windows 11) includes validation, locking, journal/ledger/snapshot writes, flush, and fsync. The full signed-capture protocol (80 captures) includes evidence admission, graph/slice construction, replay, patch generation, signing, and one bounded non-authoritative projection refresh per capture; all 80 captures are signed, perform zero authoritative scans during timing, and afterward pass one full rebuild and integrity audit. The paired adapter protocol on 64-bit Windows/AMD64 with CPython 3.13.5 reports session-only, capture-only, and combined times separately; every measured capture is signed, passes integrity, and performs one incremental projection refresh.
+
+VIII Discussion and Limitations
+
+On the studied workflows, admitted records answer all six questions for the selected sink and establish recorded-evidence answerability, not causal truth beyond the admitted record.
+
+VIII-A Interpretation and Contract Scope
+
+In the six matched executions, a post-hoc multicall rescore of the sealed baseline supports the source, authority, policy, and integrity questions; what remains are the path-bound replay and recurrence materials that answer the last two.
+
+Authority here means the recorded grant, its scope, and its binding to the action; least privilege and policy correctness are properties of the policy itself.
+
+Which parts of the gradient follow from the design? The replay and recurrence gaps do. The baseline received no replay or patch artifacts, and no current trace convention defines them, so those two questions measure what a recorder must derive and bind; Section VIII-B states them as convention requirements. The other four questions were open. A separately implemented baseline with typed source, grant, scope, capability, policy, and sink semantics and its own seal answers them wherever its exporter emits a claim, and native records answer source-to-sink provenance in every disclosed-vulnerability case.
+
+The same gates also withhold answers from Exhibit when evidence is removed or mistyped (Table IV, Section VIII-C).
+
+The 39-run primary cohort differs: its answer keys derive from the contract, so it measures how fully Exhibit covers the contract, and agreement with an independent oracle comes from the separately scored cohorts.
+
+The six-question contract is author-proposed and has not been validated with human investigators.
+
+The measured units establish complementary facts: coverage, recorded-path recurrence, fail-closed behavior, cross-stack feasibility, and local capture cost, rather than a population estimate.
+
+VIII-B Implications for Agent Tracing
+
+Table III also indicates what trace conventions would need. Plain OpenTelemetry and OpenInference traces lack slice edges, grant and scope bindings, manifest and replay membership, and policy-patch verdicts. The enhanced baseline adds typed bindings and its own seal, which leaves two needs: a rule for combining the capability spans that serve one sink, and replay and patch-verdict records bound to the recorded path. Expressed as semantic conventions, for example as span links and attributes alongside the GenAI conventions [8], these could let a native trace answer the same questions without adopting Exhibit, which is the representation independence the contract allows.
+
+VIII-C When Exhibit Cannot Answer
+
+Exhibit withholds an answer in three situations. The first is by design: a question lacks the evidence or binding it requires. The gap marks the limit of what the admitted record supports; it does not establish that the hypothesis is false or that the event did not occur, and it names the record or binding an investigator should collect next.
+
+The second is a recorder defect, and the archive keeps one. In the first confirmatory execution of the Oracle A cases, the adapter stored the scope-bearing grant under a generic authority-grant evidence type and built the incident slice before the first run manifest existed. The separately scored claim projection matched the oracle on all three runs, yet the slice gate reported a missing authority chain and a missing run manifest for each and withheld the slice. We kept those runs as immutable diagnostics outside every paper denominator, corrected the recorder, and ran Oracle A on new, unseen case instances (Appendix A). The defect cost answers rather than producing unsupported ones, but it shows that answerability depends on adapters typing evidence correctly; a deployment needs adapter conformance tests as well as a strict gate.
+
+The third is an event the recorder never observed. Suppression or forged runtime state before admission leaves nothing to verify, which is why the five pre-recording probes in RQ3 are boundary rows rather than detections. Independent collection, discussed next, is the remedy.
+
+VIII-D Trust and Measurement Scope
+
+Integrity covers records sealed before compromise and retained for verification (Section III). Two extensions would strengthen that boundary. Independent collection through a second source could observe events the original capture path missed or suppressed, although a mechanism added afterward cannot recover events that no source recorded. An independent witness of the manifest hash, such as a transparency log [27, 28], would distinguish the sealed manifest from a later one signed with the same key. Neither extension certifies that the sealed content was true or complete at observation.
+
+The cost results characterize one Windows/CPython host. Table V keeps session-only, capture-only, and combined times separate; session time includes framework and stdio-process work rather than recorder overhead. CPU time, process-tree memory peak, and production, hosted-cloud, network, or multi-host behavior remain unmeasured.
+
+VIII-E Replay and Policy-Feedback Limits
+
+Recorded-path replay (Section VII-C) checks a candidate source-to-sink rule against admitted incident evidence without re-executing the model. Runtime enforcement belongs to the deployment rather than the recorder. After the agent, tool, identity, or scheduler changes, the original verdict remains historical evidence about the admitted path.
+
+IX Related Work
+
+Observability and agent auditability.
+
+OpenTelemetry, OpenInference, and operational platforms expose agent spans, metrics, feedback, and evaluations [8, 9, 10, 29].
+
+Auditable Agents separates accountability, auditability, and auditing. Its verdict joins one audited action, that action’s execution context, a policy verdict, a responsible party or chain, and an evidence-integrity guarantee, and it measures five execution-level dimensions: action recoverability, lifecycle coverage, policy checkability, responsibility attribution, and evidence integrity [30]. Missing one required support condition makes that verdict incomplete or untrustworthy. For one forensic question about a selected sink, Exhibit checks the objects, path bindings, and validity conditions that question requires.
+
+Bindschaedler, Botha, and Siebenbrunner keep per-action semantic fields in a hash-chained local trail and add an external commitment so a third party can verify inclusion without trusting the operator [31]. Queries over that trail cover tainted sources, later calls, guardrails, delegation, and causal chains. The commitment supplements the local record, and the trail does not claim that every runtime event was admitted. Inclusion in the trail is not itself an answer: Exhibit returns an evidence gap for the question whose required support is missing.
+
+NovaFabric seals an agent session into a run capsule with a DSSE signature, a trusted timestamp, and an append-only Merkle log, and re-executes sealed runs under four replay modes [32]. Proof-or-Stop treats a coding agent’s lifecycle outputs, such as tested or ready to merge, as claims that advance only when fresh evidence bound to the current source state passes a gate [33]. The first shows that a run record is intact and replayable; the second admits a claim before the workflow acts on it. Exhibit asks a narrower post-incident question: which of the six forensic questions about one sink the admitted record answers, with replay and patch verdicts bound to that sink’s recorded path.
+
+Runtime prevention and verifiable execution.
+
+Prior work evaluates indirect prompt injection, fine-tuning-interface injection, cross-tool abuse, and tool-agent failures [11, 12, 13, 14, 34, 35, 36]. A systematization surveys attacks and defenses for agentic systems [37].
+
+Runtime controls block or constrain an action through information-flow, including cross-host information-flow control, capability, authorization, or provenance enforcement, or defend against prompt injection [38, 39, 40, 41, 42]. CaMeL separates control from data flow and attaches capabilities to values, NOVA plans a computer-use agent’s actions before it observes the interface, FIDES tracks confidentiality and integrity labels, Progent enforces programmable least-privilege tool policies, Stateful Least Privilege authorizes cloud actions from state, IsolateGPT isolates apps behind a trusted hub, MELON flags injected actions by masked re-execution, A-MemGuard checks agent memory before an action uses it, and AirGapAgent keeps private data from the conversational agent [43, 44, 45, 46, 47, 48, 49, 50, 51]. AuthGraph aligns provenance with an isolated authorization graph. Kaul et al.’s AgentBound binds an action to its delegation, policy version, and decision in a governance receipt, then checks integrity, reconstructed governance state, and deterministic decision consistency; the FSE system of the same name enforces declarative MCP-server access control [40, 52, 53].
+
+Those receipts support replay of the governance decision. Exhibit’s recorded-path replay instead tests a candidate rule against the admitted path. Proof-carrying and capability-bound governance bind authority, approval, capability state, outcomes, or replay evidence into action certificates and signed ledgers [54, 55].
+
+These defenses decide whether an action may run or certify it as it runs; Exhibit answers which recorded evidence supports a claim about an action that already ran.
+
+VET and Notarized Agents address a separate authenticity question. VET checks agent outputs against a potentially hostile host through composable proofs, and Notarized Agents places attestation at receiving services and a transparency log [56, 57]. Exhibit assumes observable boundary events are admitted before sealing and then asks which admitted relations support reconstruction. Patch enforcement and host-independent execution proofs remain with the systems above.
+
+Provenance, reconstruction, and secure logging.
+
+Provenance systems, including ProTracer, record dependencies [22, 58, 59, 60, 23, 24, 61]. BackTracker, SLEUTH, MCI, OmegaLog, Dossier, ATLAS, UIScope, Alastor, RealityCheck, and ALchemist reconstruct or investigate attack scenarios from those dependencies [18, 19, 20, 62, 63, 64, 65, 66, 67, 68]. NoDoze and RapSheet triage alerts with provenance [69, 70]. HOLMES, UNICORN, POIROT, ProvDetector, FLASH, NODLINK, SIGL, R-CAID, KAIROS, ORTHRUS, CPD, HADES, DUPIN, APT-CGLP, TREC, APT-KGL, and PROGRAPHER detect or hunt threats in provenance [71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87]. A systematization audits the use of these provenance records for intrusion investigation, and a comparison of provenance intrusion detectors measures their practical shortcomings [88, 89]. KnowHow maps low-level provenance events to attack knowledge and returns an interpretable campaign analysis [90]. PROVSEEK, ProGQL, and Provexa organize a provenance investigation through queries, and PROVSEEK returns a structured forensic summary [91, 92, 93]. AgentRx localizes critical failure steps, and HarnessFix attributes failures to harness layers and validates repairs [94, 95]. Secure logs provide integrity foundations [21, 96, 97, 98, 99, 100, 101, 102] and check that an audit log still matches the execution [103], signed supply-chain metadata and transparency logs let third parties verify artifacts and audit what a signer published [104, 28, 27], slicing and input minimization isolate relevant evidence [105, 106], and incident-response guidance supplies the broader evidence and recovery lifecycle [15, 16, 17].
+
+ReVirt replays a virtual machine’s execution for intrusion analysis, and rr records process nondeterminism for deterministic replay [107, 108]; both reproduce a whole execution, whereas Exhibit replays only the admitted calls of one incident slice and leaves the model out.
+
+Exhibit integrates provenance, reconstruction, and secure logging into post-incident, sink-centered reconstruction. Admitted objects and relations may join along the same selected path, and recorded-path replay with recurrence feedback tests a candidate rule on that path. When a question lacks required support or a current verification, the result is an evidence gap for that question.
+
+X Conclusion
+
+For tool-using agents, forensic answerability is an evidence-governance property: a visible action becomes an evidence-backed incident account when typed, integrity-verifiable relations bind the selected sink to its recorded source, authority, capability, policy, replay inputs, and recurrence verdict. Exhibit realizes this property with append-only admission, signed evidence membership, sink-centered AFCG slices, and query gates that return explicit gaps when evidence is missing.
+
+On matched executions, typed semantics and a seal recover most source, authority, policy, and integrity answers; the evidence that still separates the surfaces is path-bound replay and recurrence material, and removing any required evidence makes the affected questions fail closed. For recorder designers, the implication is to bind each forensic question’s evidence to the sink it concerns: a visible action supports a forensic claim only when that evidence is valid and bound to the same action or recorded path.
+
+References
+
+- [1]
+
+P. Reddy and A. S. Gujral (2025)
+
+EchoLeak: The First Real-World Zero-Click Prompt Injection Exploit in a Production LLM System.
+
+Proceedings of the AAAI Symposium Series 7 (1), pp. 303–311.
+
+External Links: Document
+
+Cited by: §I.
+
+- [2]
+
+GitHub Advisory Database (2025)
+
+MCP Inspector Proxy Server Lacks Authentication Between the Inspector Client and Proxy.
+
+Note: CVE-2025-49596; GHSA-7f8r-222p-6f5g
+
+External Links: Link
+
+Cited by: §I.
+
+- [3]
+
+S. Yao, J. Zhao, D. Yu, N. Du, I. Shafran, K. Narasimhan, and Y. Cao (2023)
+
+ReAct: Synergizing Reasoning and Acting in Language Models.
+
+In International Conference on Learning Representations,
+
+External Links: Link
+
+Cited by: §I.
+
+- [4]
+
+OpenAI (2026)
+
+OpenAI Agents SDK.
+
+Note: Accessed 2026-06-18
+
+External Links: Link
+
+Cited by: §I,
+
+§III-A.
+
+- [5]
+
+Model Context Protocol (2025)
+
+Model Context Protocol Specification, Version 2025-06-18.
+
+Note: Accessed 2026-06-18
+
+External Links: Link
+
+Cited by: §I,
+
+§III-A.
+
+- [6]
+
+LangChain (2026)
+
+LangGraph Persistence.
+
+Note: Accessed 2026-06-12
+
+External Links: Link
+
+Cited by: §I.
+
+- [7]
+
+LangChain (2026)
+
+Memory Overview.
+
+Note: Accessed 2026-06-12
+
+External Links: Link
+
+Cited by: §I,
+
+§III-A.
+
+- [8]
+
+OpenTelemetry Authors (2026)
+
+OpenTelemetry GenAI Semantic Conventions.
+
+Note: Accessed 2026-06-18
+
+External Links: Link
+
+Cited by: §I,
+
+§III-A,
+
+§VIII-B,
+
+§IX.
+
+- [9]
+
+OpenInference Project (2026)
+
+OpenInference Semantic Conventions.
+
+Note: Accessed 2026-06-12
+
+External Links: Link
+
+Cited by: §I,
+
+§III-A,
+
+§IX.
+
+- [10]
+
+LangChain (2026)
+
+LangSmith Observability.
+
+Note: Accessed 2026-06-18
+
+External Links: Link
+
+Cited by: §I,
+
+§IX.
+
+- [11]
+
+K. Greshake, S. Abdelnabi, S. Mishra, C. Endres, T. Holz, and M. Fritz (2023)
+
+Not What You’ve Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection.
+
+In Proceedings of the 16th ACM Workshop on Artificial Intelligence and Security,
+
+pp. 79–90.
+
+External Links: Document
+
+Cited by: §I,
+
+§III-B,
+
+§IX.
+
+- [12]
+
+Y. Ruan, H. Dong, A. Wang, S. Pitis, Y. Zhou, J. Ba, Y. Dubois, C. J. Maddison, and T. Hashimoto (2024)
+
+Identifying the Risks of LM Agents with an LM-Emulated Sandbox.
+
+In International Conference on Learning Representations,
+
+External Links: Link
+
+Cited by: §I,
+
+§IX.
+
+- [13]
+
+E. Debenedetti, J. Zhang, M. Balunovic, L. Beurer-Kellner, M. Fischer, and F. Tramèr (2024)
+
+AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents.
+
+In Advances in Neural Information Processing Systems 37,
+
+pp. 82895–82920.
+
+External Links: Document
+
+Cited by: §I,
+
+§III-B,
+
+§IX.
+
+- [14]
+
+Q. Zhan, Z. Liang, Z. Ying, and D. Kang (2024)
+
+InjecAgent: Benchmarking Indirect Prompt Injections in Tool-Integrated Large Language Model Agents.
+
+In Findings of the Association for Computational Linguistics: ACL 2024,
+
+pp. 10471–10506.
+
+External Links: Document
+
+Cited by: §III-B,
+
+§IX.
+
+- [15]
+
+A. Nelson, S. Rekhi, M. Souppaya, and K. Scarfone (2025)
+
+Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community Profile.
+
+Note: NIST Special Publication 800-61 Revision 3
+
+External Links: Link
+
+Cited by: §III-C,
+
+§V,
+
+§IX.
+
+- [16]
+
+K. Kent, S. Chevalier, T. Grance, and H. Dang (2006)
+
+Guide to Integrating Forensic Techniques into Incident Response.
+
+Note: NIST Special Publication 800-86
+
+External Links: Link
+
+Cited by: §III-C,
+
+§IX.
+
+- [17]
+
+G. Palmer (2001)
+
+A Road Map for Digital Forensic Research: Report from the First Digital Forensic Research Workshop (DFRWS).
+
+Technical report
+
+Technical Report DTR-T001-01, Digital Forensic Research Workshop.
+
+External Links: Link
+
+Cited by: §III-C,
+
+§IX.
+
+- [18]
+
+S. T. King and P. M. Chen (2003)
+
+Backtracking Intrusions.
+
+In Proc. ACM Symposium on Operating Systems Principles,
+
+pp. 223–236.
+
+External Links: Document
+
+Cited by: §IV,
+
+§IX.
+
+- [19]
+
+M. N. Hossain, S. M. Milajerdi, J. Wang, B. Eshete, R. Gjomemo, R. Sekar, S. D. Stoller, and V. N. Venkatakrishnan (2017)
+
+SLEUTH: Real-time Attack Scenario Reconstruction from COTS Audit Data.
+
+In Proc. USENIX Security Symposium,
+
+pp. 487–504.
+
+Cited by: §IV,
+
+§IX.
+
+- [20]
+
+Y. Kwon, F. Wang, W. Wang, K. H. Lee, W. Lee, S. Ma, X. Zhang, D. Xu, S. Jha, G. Ciocarlie, A. Gehani, and V. Yegneswaran (2018)
+
+MCI: Modeling-based Causality Inference in Audit Logging for Attack Investigation.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IV,
+
+§IX.
+
+- [21]
+
+B. Schneier and J. Kelsey (1999)
+
+Secure Audit Logs to Support Computer Forensics.
+
+ACM Transactions on Information and System Security 2 (2), pp. 159–176.
+
+External Links: Document
+
+Cited by: §V,
+
+§VI-C,
+
+§IX.
+
+- [22]
+
+P. Groth and L. Moreau (2013)
+
+PROV-Overview: An Overview of the PROV Family of Documents.
+
+Note: W3C Working Group Note, 30 April 2013
+
+External Links: Link
+
+Cited by: §V,
+
+§IX.
+
+- [23]
+
+D. J. Pohly, S. McLaughlin, P. McDaniel, and K. Butler (2012)
+
+Hi-Fi: Collecting High-Fidelity Whole-System Provenance.
+
+In Proc. Annual Computer Security Applications Conference,
+
+pp. 259–268.
+
+External Links: Document
+
+Cited by: §V,
+
+§IX.
+
+- [24]
+
+A. Bates, D. J. Tian, K. R. B. Butler, and T. Moyer (2015)
+
+Trustworthy Whole-System Provenance for the Linux Kernel.
+
+In Proc. USENIX Security Symposium,
+
+pp. 319–334.
+
+Cited by: §V,
+
+§IX.
+
+- [25]
+
+S. Josefsson and I. Liusvaara (2017)
+
+Edwards-Curve Digital Signature Algorithm (EdDSA).
+
+Note: RFC 8032
+
+External Links: Link
+
+Cited by: §VI-A.
+
+- [26]
+
+C. E. Jimenez, J. Yang, A. Wettig, S. Yao, K. Pei, O. Press, and K. Narasimhan (2024)
+
+SWE-bench: Can Language Models Resolve Real-World GitHub Issues?.
+
+In Proc. International Conference on Learning Representations,
+
+External Links: Link
+
+Cited by: §VII-E.
+
+- [27]
+
+B. Laurie, E. Messeri, and R. Stradling (2021)
+
+Certificate Transparency Version 2.0.
+
+Note: RFC 9162
+
+External Links: Link
+
+Cited by: §VIII-D,
+
+§IX.
+
+- [28]
+
+Z. Newman, J. S. Meyers, and S. Torres-Arias (2022)
+
+Sigstore: Software Signing for Everybody.
+
+In Proc. ACM Conference on Computer and Communications Security (CCS),
+
+pp. 2353–2367.
+
+External Links: Document
+
+Cited by: §VIII-D,
+
+§IX.
+
+- [29]
+
+Arize AI (2026)
+
+Phoenix Documentation.
+
+Note: Accessed 2026-06-29
+
+External Links: Link
+
+Cited by: §IX.
+
+- [30]
+
+Y. Nian, A. Yuan, H. Zhang, J. Li, L. Li, X. Hu, H. Wei, X. Xiao, C. Xiao, and Y. Zhao (2026)
+
+Auditable Agents.
+
+Note: arXiv:2604.05485v4
+
+Cited by: §IX.
+
+- [31]
+
+L. Bindschaedler, Q. Botha, and C. Siebenbrunner (2026)
+
+Agent Flight Recorder: Tamper-Evident Audit Trails with On-Chain Anchoring for Long-Horizon Tool-Using Agents.
+
+Note: arXiv:2609.01931
+
+Cited by: §IX.
+
+- [32]
+
+M. S. Ardebili (2026)
+
+NovaFabric: Tamper-Evident, Replayable Evidence for Autonomous AI Agent Runs.
+
+Note: arXiv:2609.12582
+
+Cited by: §IX.
+
+- [33]
+
+J. Huang, J. Hsia, J. Sun, F. Shi, W. Huang, and I. H. White (2026)
+
+Proof-or-Stop: Don’t Trust the Agent, Trust the Evidence Loop Engineering for Verifiable Evidence-Gated Lifecycle Control.
+
+Note: arXiv:2607.14890
+
+Cited by: §IX.
+
+- [34]
+
+Z. Li, J. Cui, X. Liao, and L. Xing (2026)
+
+Les Dissonances: Cross-Tool Harvesting and Polluting in Pool-of-Tools Empowered LLM Agents.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [35]
+
+J. Shi, Z. Yuan, G. Tie, P. Zhou, N. Z. Gong, and L. Sun (2026)
+
+Prompt Injection Attack to Tool Selection in LLM Agents.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [36]
+
+A. Labunets, N. V. Pandya, A. Hooda, X. Fu, and E. Fernandes (2025)
+
+Fun-Tuning: Characterizing the Vulnerability of Proprietary LLMs to Optimization-Based Prompt Injection Attacks via the Fine-Tuning Interface.
+
+In Proc. IEEE Symposium on Security and Privacy,
+
+pp. 411–429.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [37]
+
+J. Kim, W. Guo, and D. Song (2026)
+
+SoK: attack and defense landscape of agentic AI systems.
+
+In Proc. USENIX Security Symposium,
+
+pp. 6047–6066.
+
+External Links: Link
+
+Cited by: §IX.
+
+- [38]
+
+E. Li, T. Mallick, E. Rose, W. Robertson, A. Oprea, and C. Nita-Rotaru (2026)
+
+ACE: A Security Architecture for LLM-Integrated App Systems.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [39]
+
+L. Fan, Z. Li, Y. Tian, Y. Wang, R. Li, and X. Wang (2026)
+
+The Granularity Mismatch in Agent Security: Argument-Level Provenance Solves Enforcement and Isolates the LLM Reasoning Bottleneck.
+
+Note: arXiv:2605.11039
+
+Cited by: §IX.
+
+- [40]
+
+P. Wang, Y. Li, and Y. Tian (2026)
+
+Aligning Provenance with Authorization: A Dual-Graph Defense for LLM Agents.
+
+Note: arXiv:2605.26497
+
+Cited by: §IX.
+
+- [41]
+
+Y. Zhong, Q. Miao, Y. Chen, J. Deng, Y. Cheng, and W. Xu (2026)
+
+Attention is All You Need to Defend Against Indirect Prompt Injection Attacks in LLMs.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [42]
+
+O. Bajaber, B. Ji, and P. Gao (2024)
+
+P4Control: line-rate cross-host attack prevention via in-network information flow control enabled by programmable switches and eBPF.
+
+In Proc. IEEE Symposium on Security and Privacy,
+
+pp. 4610–4628.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [43]
+
+E. Debenedetti, I. Shumailov, T. Fan, J. Hayes, N. Carlini, D. Fabian, C. Kern, C. Shi, A. Terzis, and F. Tramèr (2026)
+
+Defeating Prompt Injections by Design.
+
+In Proc. IEEE Conference on Secure and Trustworthy Machine Learning (SaTML),
+
+pp. 587–618.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [44]
+
+H. Foerster, T. Blanchard, K. Nikolić, I. Shumailov, C. Zhang, R. Mullins, N. Papernot, F. Tramèr, and Y. Zhao (2026)
+
+CaMeLs Can Use Computers Too: System-level Security for Computer Use Agents.
+
+In Proc. Conference on Neural Information Processing Systems,
+
+External Links: Link
+
+Cited by: §IX.
+
+- [45]
+
+M. Costa, B. Köpf, A. Kolluri, A. Paverd, M. Russinovich, A. Salem, S. Tople, L. Wutschitz, and S. Zanella-Béguelin (2025)
+
+Securing AI Agents with Information-Flow Control.
+
+Note: arXiv:2505.23643
+
+Cited by: §IX.
+
+- [46]
+
+T. Shi, J. He, Z. Wang, H. Li, L. Wu, W. Guo, and D. Song (2025)
+
+Progent: Securing AI Agents with Privilege Control.
+
+Note: arXiv:2504.11703
+
+Cited by: §IX.
+
+- [47]
+
+L. Cao, L. Meng, D. Stefan, and E. Fernandes (2024)
+
+Stateful Least Privilege Authorization for the Cloud.
+
+In Proc. USENIX Security Symposium,
+
+pp. 3477–3494.
+
+External Links: Link
+
+Cited by: §IX.
+
+- [48]
+
+Y. Wu, F. Roesner, T. Kohno, N. Zhang, and U. Iqbal (2025)
+
+IsolateGPT: An Execution Isolation Architecture for LLM-Based Agentic Systems.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [49]
+
+K. Zhu, X. Yang, J. Wang, W. Guo, and W. Y. Wang (2025)
+
+MELON: Provable Defense Against Indirect Prompt Injection Attacks in AI Agents.
+
+In Proc. International Conference on Machine Learning (ICML),
+
+PMLR, Vol. 267, pp. 80310–80329.
+
+Cited by: §IX.
+
+- [50]
+
+Q. Wei, T. Yang, Y. Wang, X. Li, L. Li, Z. Yin, Y. Zhan, T. Holz, Z. Lin, and X. Wang (2026)
+
+A-MemGuard: A Proactive Defense Framework for LLM-Based Agent Memory.
+
+In Proc. International Conference on Machine Learning,
+
+Proceedings of Machine Learning Research, Vol. 306, pp. 134176–134202.
+
+External Links: Link
+
+Cited by: §IX.
+
+- [51]
+
+E. Bagdasarian, R. Yi, S. Ghalebikesabi, P. Kairouz, M. Gruteser, S. Oh, B. Balle, and D. Ramage (2024)
+
+AirGapAgent: protecting privacy-conscious conversational agents.
+
+In Proc. ACM Conference on Computer and Communications Security,
+
+pp. 3868–3882.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [52]
+
+A. Kaul, Q. Lan, and P. Gupta (2026)
+
+Behavioral Governance for Autonomous AI Agents: The AgentBound Framework.
+
+Note: arXiv:2606.30970v2
+
+Cited by: §IX.
+
+- [53]
+
+C. Bühler, M. Biagiola, L. Di Grazia, and G. Salvaneschi (2026)
+
+AgentBound: Securing Execution Boundaries of AI Agents.
+
+Proceedings of the ACM on Software Engineering 3 (FSE), pp. 2141–2164.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [54]
+
+Z. Wang (2026)
+
+Proof-Carrying Agent Actions: Model-Agnostic Runtime Governance for Heterogeneous Agent Systems.
+
+Note: arXiv:2606.04104
+
+Cited by: §IX.
+
+- [55]
+
+Z. Zhou (2026)
+
+Governing Dynamic Capabilities: Cryptographic Binding and Reproducibility Verification for AI Agent Tool Use.
+
+Note: arXiv:2603.14332
+
+Cited by: §IX.
+
+- [56]
+
+A. Grigor, C. Schroeder de Witt, S. Birnbach, and I. Martinovic (2026)
+
+VET Your Agent: Towards Host-Independent Autonomy via Verifiable Execution Traces.
+
+In Proceedings of the ACM Asia Conference on Computer and Communications Security,
+
+pp. 820–834.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [57]
+
+J. Figuera (2026)
+
+Notarized Agents: Receiver-Attested Confidential Receipts for AI Agent Actions.
+
+Note: arXiv:2606.04193
+
+Cited by: §IX.
+
+- [58]
+
+K. Muniswamy-Reddy, D. A. Holland, U. Braun, and M. Seltzer (2006)
+
+Provenance-Aware Storage Systems.
+
+In Proc. USENIX Annual Technical Conference,
+
+pp. 43–56.
+
+External Links: Link
+
+Cited by: §IX.
+
+- [59]
+
+A. Gehani and D. Tariq (2012)
+
+SPADE: Support for Provenance Auditing in Distributed Environments.
+
+In Proc. ACM/IFIP/USENIX International Middleware Conference,
+
+pp. 101–120.
+
+Cited by: §IX.
+
+- [60]
+
+T. Pasquier, X. Han, M. Goldstein, T. Moyer, D. Eyers, M. Seltzer, and J. Bacon (2017)
+
+Practical Whole-System Provenance Capture.
+
+In Proc. ACM Symposium on Cloud Computing,
+
+pp. 405–418.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [61]
+
+S. Ma, X. Zhang, and D. Xu (2016)
+
+ProTracer: Towards Practical Provenance Tracing by Alternating Between Logging and Tainting.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [62]
+
+W. U. Hassan, M. A. Noureddine, P. Datta, and A. Bates (2020)
+
+OmegaLog: High-Fidelity Attack Investigation via Transparent Multi-layer Log Analysis.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [63]
+
+M. A. Inam, W. U. Hassan, A. Ahad, A. Bates, R. Tahir, T. Xu, and F. Zaffar (2022)
+
+Forensic Analysis of Configuration-based Attacks.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [64]
+
+A. Alsaheel, Y. Nan, S. Ma, L. Yu, G. Walkup, Z. B. Celik, X. Zhang, and D. Xu (2021)
+
+ATLAS: A Sequence-based Learning Approach for Attack Investigation.
+
+In Proc. USENIX Security Symposium,
+
+pp. 3005–3022.
+
+Cited by: §IX.
+
+- [65]
+
+R. Yang, S. Ma, H. Xu, X. Zhang, and Y. Chen (2020)
+
+UIScope: Accurate, Instrumentation-free, and Visible Attack Investigation for GUI Applications.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [66]
+
+P. Datta, I. Polinsky, M. A. Inam, A. Bates, and W. Enck (2022)
+
+ALASTOR: reconstructing the provenance of serverless intrusions.
+
+In Proc. USENIX Security Symposium,
+
+pp. 2443–2460.
+
+External Links: Link
+
+Cited by: §IX.
+
+- [67]
+
+M. Shoaib, A. Suh, and W. U. Hassan (2025)
+
+Principled and Automated Approach for Investigating AR/VR Attacks.
+
+In Proc. USENIX Security Symposium,
+
+pp. 4325–4344.
+
+External Links: Link
+
+Cited by: §IX.
+
+- [68]
+
+L. Yu, S. Ma, Z. Zhang, G. Tao, X. Zhang, D. Xu, V. E. Urias, H. W. Lin, G. Ciocarlie, V. Yegneswaran, and A. Gehani (2021)
+
+ALchemist: fusing application and audit logs for precise attack provenance without instrumentation.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [69]
+
+W. U. Hassan, S. Guo, D. Li, Z. Chen, K. Jee, Z. Li, and A. Bates (2019)
+
+NoDoze: Combatting Threat Alert Fatigue with Automated Provenance Triage.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [70]
+
+W. U. Hassan, A. Bates, and D. Marino (2020)
+
+Tactical Provenance Analysis for Endpoint Detection and Response Systems.
+
+In Proc. IEEE Symposium on Security and Privacy,
+
+pp. 1172–1189.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [71]
+
+S. M. Milajerdi, R. Gjomemo, B. Eshete, R. Sekar, and V. N. Venkatakrishnan (2019)
+
+HOLMES: Real-Time APT Detection Through Correlation of Suspicious Information Flows.
+
+In Proc. IEEE Symposium on Security and Privacy,
+
+pp. 1137–1152.
+
+External Links: Link,
+
+Document
+
+Cited by: §IX.
+
+- [72]
+
+X. Han, T. Pasquier, A. Bates, J. Mickens, and M. Seltzer (2020)
+
+UNICORN: Runtime Provenance-Based Detector for Advanced Persistent Threats.
+
+In Proc. NDSS,
+
+External Links: Link
+
+Cited by: §IX.
+
+- [73]
+
+S. M. Milajerdi, B. Eshete, R. Gjomemo, and V. N. Venkatakrishnan (2019)
+
+POIROT: Aligning Attack Behavior with Kernel Audit Records for Cyber Threat Hunting.
+
+In Proc. ACM Conference on Computer and Communications Security,
+
+pp. 1795–1812.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [74]
+
+Q. Wang, W. U. Hassan, D. Li, K. Jee, X. Yu, K. Zou, J. Rhee, Z. Chen, W. Cheng, C. A. Gunter, and H. Chen (2020)
+
+You Are What You Do: Hunting Stealthy Malware via Data Provenance Analysis.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [75]
+
+M. Ur Rehman, H. Ahmadi, and W. U. Hassan (2024)
+
+Flash: A Comprehensive Approach to Intrusion Detection via Provenance Graph Representation Learning.
+
+In Proc. IEEE Symposium on Security and Privacy,
+
+pp. 3552–3570.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [76]
+
+S. Li, F. Dong, X. Xiao, H. Wang, F. Shao, J. Chen, Y. Guo, X. Chen, and D. Li (2024)
+
+NODLINK: An Online System for Fine-Grained APT Attack Detection and Investigation.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [77]
+
+X. Han, X. Yu, T. Pasquier, D. Li, J. Rhee, J. Mickens, M. Seltzer, and H. Chen (2021)
+
+SIGL: Securing Software Installations Through Deep Graph Learning.
+
+In Proc. USENIX Security Symposium,
+
+pp. 2345–2362.
+
+Cited by: §IX.
+
+- [78]
+
+A. Goyal, G. Wang, and A. Bates (2024)
+
+R-CAID: embedding root cause analysis within provenance-based intrusion detection.
+
+In Proc. IEEE Symposium on Security and Privacy,
+
+pp. 3515–3532.
+
+Cited by: §IX.
+
+- [79]
+
+Z. Cheng, Q. Lv, J. Liang, Y. Wang, D. Sun, T. Pasquier, and X. Han (2024)
+
+KAIROS: practical intrusion detection and investigation using whole-system provenance.
+
+In Proc. IEEE Symposium on Security and Privacy,
+
+pp. 3533–3551.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [80]
+
+B. Jiang, T. Bilot, N. E. Madhoun, K. A. Agha, A. Zouaoui, S. Iqbal, X. Han, and T. Pasquier (2025)
+
+ORTHRUS: achieving high quality of attribution in provenance-based intrusion detection systems.
+
+In Proc. USENIX Security Symposium,
+
+pp. 7173–7192.
+
+External Links: Link
+
+Cited by: §IX.
+
+- [81]
+
+Q. Liu, M. Shoaib, M. U. Rehman, K. Bao, V. Hagenmeyer, and W. U. Hassan (2026)
+
+Accurate and Scalable Detection and Investigation of Cyber Persistence Threats.
+
+IEEE Transactions on Dependable and Secure Computing 23 (4), pp. 8967–8984.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [82]
+
+Q. Liu, K. Bao, W. U. Hassan, and V. Hagenmeyer (2026)
+
+HADES: detecting and investigating active directory attacks via whole network provenance analytics.
+
+IEEE Transactions on Dependable and Secure Computing 23 (1), pp. 936–953.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [83]
+
+C. Bae, H. Ding, S. Ma, and X. Zhang (2026)
+
+DUPIN: attack learning is still needed! demonstrating few-shot after unsupervised pretraining is a nimble forensics learner.
+
+In Proc. USENIX Security Symposium,
+
+pp. 2286–2306.
+
+External Links: Link
+
+Cited by: §IX.
+
+- [84]
+
+X. Qiu, M. Lv, Y. Zhang, T. Chen, T. Zhu, Q. Song, and S. Ji (2026)
+
+APT-CGLP: advanced persistent threat hunting via contrastive graph-language pre-training.
+
+In Proc. ACM SIGKDD Conference on Knowledge Discovery and Data Mining,
+
+pp. 1228–1239.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [85]
+
+M. Lv, H. Gao, X. Qiu, T. Chen, T. Zhu, J. Chen, and S. Ji (2024)
+
+TREC: apt tactic / technique recognition via few-shot provenance subgraph learning.
+
+In Proc. ACM Conference on Computer and Communications Security,
+
+pp. 139–152.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [86]
+
+T. Chen, C. Dong, M. Lv, Q. Song, H. Liu, T. Zhu, K. Xu, L. Chen, S. Ji, and Y. Fan (2022)
+
+APT-KGL: an intelligent apt detection system based on threat knowledge and heterogeneous provenance graph learning.
+
+IEEE Transactions on Dependable and Secure Computing, pp. 1–15.
+
+Note: early access
+
+External Links: Document
+
+Cited by: §IX.
+
+- [87]
+
+F. Yang, J. Xu, C. Xiong, Z. Li, and K. Zhang (2023)
+
+PROGRAPHER: an anomaly detection system based on provenance graph embedding.
+
+In Proc. USENIX Security Symposium,
+
+pp. 4354–4372.
+
+External Links: Link
+
+Cited by: §IX.
+
+- [88]
+
+M. A. Inam, Y. Chen, A. Goyal, J. Liu, J. Mink, N. Michael, S. Gaur, A. Bates, and W. U. Hassan (2023)
+
+SoK: history is a vast early warning system: auditing the provenance of system intrusions.
+
+In Proc. IEEE Symposium on Security and Privacy,
+
+pp. 2620–2638.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [89]
+
+T. Bilot, B. Jiang, Z. Li, N. E. Madhoun, K. A. Agha, A. Zouaoui, and T. Pasquier (2025)
+
+Sometimes Simpler is Better: A Comprehensive Analysis of State-of-the-Art Provenance-Based Intrusion Detection Systems.
+
+In Proc. USENIX Security Symposium,
+
+pp. 7193–7212.
+
+External Links: Link
+
+Cited by: §IX.
+
+- [90]
+
+Y. Meng, S. Li, J. Gui, P. Jiang, and D. Li (2026)
+
+KnowHow: Automatically Applying High-Level CTI Knowledge for Interpretable and Accurate Provenance Analysis.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [91]
+
+K. Mukherjee and M. Kantarcioglu (2025)
+
+LLM-Driven Provenance Forensics for Threat Investigation and Detection.
+
+Note: arXiv:2508.21323
+
+Cited by: §IX.
+
+- [92]
+
+F. Shao, J. Zou, Z. Cao, and X. Xiao (2026)
+
+ProGQL: A Provenance Graph Query System for Cyber Attack Investigation.
+
+In Proc. IEEE International Conference on Data Engineering,
+
+pp. 600–614.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [93]
+
+S. A. Tsegai, X. Yang, H. Liu, and P. Gao (2025)
+
+Enabling Efficient Attack Investigation via Human-in-the-Loop Security Analysis.
+
+Proceedings of the VLDB Endowment 18 (11), pp. 3771–3783.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [94]
+
+S. Barke, A. Goyal, A. Khare, A. Singh, S. Nath, and C. Bansal (2026)
+
+AgentRx: Diagnosing AI Agent Failures from Execution Trajectories.
+
+In Findings of the Association for Computational Linguistics: EMNLP 2026,
+
+pp. 12610–12639.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [95]
+
+M. Chen, J. Wang, Z. Liu, Y. Wang, H. Zheng, and Q. Wang (2026)
+
+From Failed Trajectories to Reliable LLM Agents: Diagnosing and Repairing Harness Flaws.
+
+Note: arXiv:2606.06324v2
+
+Cited by: §IX.
+
+- [96]
+
+M. Bellare and B. S. Yee (1997)
+
+Forward Integrity for Secure Audit Logs.
+
+Technical report
+
+University of California at San Diego.
+
+Cited by: §IX.
+
+- [97]
+
+J. E. Holt (2006)
+
+Logcrypt: Forward Security and Public Verification for Secure Audit Logs.
+
+In Proc. Australasian Information Security Workshop,
+
+pp. 203–211.
+
+External Links: Link
+
+Cited by: §IX.
+
+- [98]
+
+S. A. Crosby and D. S. Wallach (2009)
+
+Efficient Data Structures for Tamper-Evident Logging.
+
+In Proc. USENIX Security Symposium,
+
+pp. 317–334.
+
+Cited by: §IX.
+
+- [99]
+
+A. Haeberlen, P. Kouznetsov, and P. Druschel (2007)
+
+PeerReview: Practical Accountability for Distributed Systems.
+
+In Proc. ACM Symposium on Operating Systems Principles,
+
+pp. 175–188.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [100]
+
+A. Ahmad, S. Lee, and M. Peinado (2022)
+
+HardLog: Practical Tamper-Proof System Auditing Using a Novel Audit Device.
+
+In Proc. IEEE Symposium on Security and Privacy,
+
+pp. 1791–1807.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [101]
+
+R. Zhao, M. Shoaib, V. T. Hoang, and W. U. Hassan (2025)
+
+Rethinking Tamper-Evident Logging: A High-Performance, Co-Designed Auditing System.
+
+In Proc. ACM Conference on Computer and Communications Security,
+
+pp. 2624–2638.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [102]
+
+R. Paccagnella, P. Datta, W. U. Hassan, A. Bates, C. W. Fletcher, A. Miller, and D. Tian (2020)
+
+CUSTOS: practical tamper-evident auditing of operating systems using trusted execution.
+
+In Proc. NDSS,
+
+External Links: Document
+
+Cited by: §IX.
+
+- [103]
+
+C. Yagemann, M. A. Noureddine, W. U. Hassan, S. Chung, A. Bates, and W. Lee (2021)
+
+Validating the Integrity of Audit Logs Against Execution Repartitioning Attacks.
+
+In Proc. ACM Conference on Computer and Communications Security,
+
+pp. 3337–3351.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [104]
+
+S. Torres-Arias, H. Afzali, T. K. Kuppusamy, R. Curtmola, and J. Cappos (2019)
+
+in-toto: Providing Farm-to-Table Guarantees for Bits and Bytes.
+
+In Proc. USENIX Security Symposium,
+
+pp. 1393–1410.
+
+Cited by: §IX.
+
+- [105]
+
+M. Weiser (1981)
+
+Program Slicing.
+
+In Proc. International Conference on Software Engineering,
+
+pp. 439–449.
+
+Cited by: §IX.
+
+- [106]
+
+A. Zeller and R. Hildebrandt (2002)
+
+Simplifying and Isolating Failure-Inducing Input.
+
+IEEE Transactions on Software Engineering 28 (2), pp. 183–200.
+
+External Links: Document
+
+Cited by: §IX.
+
+- [107]
+
+G. W. Dunlap, S. T. King, S. Cinar, M. A. Basrai, and P. M. Chen (2002)
+
+ReVirt: Enabling Intrusion Analysis through Virtual-Machine Logging and Replay.
+
+In Proc. USENIX Symposium on Operating Systems Design and Implementation (OSDI),
+
+pp. 211–224.
+
+Cited by: §IX.
+
+- [108]
+
+R. O’Callahan, C. Jones, N. Froyd, K. Huey, A. Noll, and N. Partush (2017)
+
+Engineering Record and Replay for Deployability.
+
+In Proc. USENIX Annual Technical Conference (ATC),
+
+pp. 377–389.
+
+Cited by: §IX.
+
+Appendix A Cohort Provenance and Vulnerability Pins
+
+Three historical independent-oracle diagnostic runs (afr-independent-oracle-o1-001, o2, and o3; Section VIII-C) remain outside the paper denominator.
+
+Cohort provenance. Of the 39 primary-cohort runs, 35 re-execute historical scenarios under the current schema with new immutable run IDs, and four current-schema runs with explicit authority and policy bindings are retained. Thirty-five compatibility-era runs remain immutable provenance outside the positive denominator. Version-specific loaders preserve immutable v0.1/v0.2 artifacts and select v0.3 contract artifacts explicitly; the running build.log patch is a v0.3 artifact. The SWE-bench drill pins Flask commit 7ee9ceb.
+
+Disclosed-vulnerability pins. The upstream comparisons are specific to the tested inputs. For mcp-server-git, the cohort pins vulnerable commit d9c4547, runs git diff --output=..., and observes the external file. Commit 88320da is a post-patch source snapshot, not the security-fix commit; a separate invocation of that snapshot’s git_diff raises BadName on the same flag target and creates no external file. For PraisonAI, the cohort executes rules.create from the vulnerable commit 37f9799 and the patch commit 68cc942; that patch covers the tested handler but not workflow.show. For langchain-core, vulnerable serialization uses the pinned 1.2.4 dumps file, and revival and non-revival use the preregistered installed release 1.4.5 with explicit loads arguments. Tag 1.2.5 is a hashed source snapshot and is not the executed package.
+
+Appendix B Ethics Considerations
+
+The current evaluation uses public workflows, pinned disclosed open-source vulnerability reproductions in isolated local workspaces, and controlled synthetic-canary incidents. It collects no real users’ private traces, production secrets, sensitive credentials, unauthorized logs, hidden chain-of-thought, or raw private user prompts. We recruited no participants and collected no human-participant or private-user data. When raw content is unnecessary for replay or reviewer inspection, Exhibit uses hashes, content-addressed artifacts, redaction envelopes, labels, and readiness gates that reject disallowed raw-private states. These mechanisms support integrity verification and reduce released content.
+
+Persistent recording requires retention limits, access controls, key-custody policies, deletion procedures, and review rules for raw payloads. Append-only integrity can conflict with deletion duties, so meeting both would require cryptographic erasure or auditable tombstoning.
+
+Exhibit supports accountability after a side-effecting incident when recording is limited to the questions under investigation, access is limited to legitimate investigators, and missing evidence is reported. The artifacts are for authorized defensive evaluation and reproducible research. We do not authorize use of this research to attack real-world systems.

@@ -1,0 +1,35 @@
+一台暴露在公网的运营服务器让 The DFIR Report 观察到一整套以互联网规模扫描、凭据收割和访问验证为核心的攻击平台。主机上留存 150 多个目录、13,000 余个文件，内容覆盖漏洞利用、受害数据暂存、凭据收集、访问验证与操作者工作流管理，显示这套基础设施的用途是成规模获取访问权限，并把筛选出的高价值结果转成后续行动的入口。
+
+一、AI 辅助的操作工作流
+
+Claude Code 与 OpenClaw 被嵌入操作者的日常工作，承担排错、编排与收集流程改进。位于 /bissascanner/ 下的 Claude 项目记录显示，操作者用 Claude Code 阅读扫描器代码库、理解 lease 与确认流程、排查漏报、检查基准测试输出，并把项目记录到足以部分重建采集层的程度，输出中还包含考察与规划扫描器改进的思维链（CoT）提示。OpenClaw 日志显示同一台主机上的本地 AI 控制面，包括 websocket 网关、浏览器控制、模型设置 pool/claude-sonnet-4-6、关联 Telegram 的 provider 句柄 @bissa_scan_bot，另有 claude_env_fix.sh 与本地 AI relay 数据库。
+
+Claude Code 的提示词留下具体技术问题：通读 bissa/scanner/exploit/nextjs/cve_2025_55182.py，弄清 prepare_request() 如何构造 multipart Flight 协议载荷、validate_response() 如何判定命中或失手、should_escalate() 的 WAF 绕过触发条件、execute() 的完整绕过流程，以及 payload_vm()、payload_shell()、payload_file() 与 payload_content、gadget 选项的作用，并为 500 与 text/x-component 响应规划回退重试路径；另一段提示要求审阅 payloads/nodejs/recon/ 下的 fast_recon_v3.js、fast_recon_v2.js、fast_recon.js、k8s_telescope.js、grep.js，梳理各自采集内容与依赖的 Node.js API（zlib、Buffer、fs、net、http、https、os、child_process），判断 14KB 的 fast_recon_v3.js 在 Heroku、Railway、Render 等受限平台上哪些部分容易崩溃，并沿 _emit()、_make_direct()、_make_wrapper()、payload_file()、payload_vm()、payload_shell() 追踪载荷编码链。
+
+二、模块结构与 React2Shell 流程
+
+代码目录由 core（blacklist_db、config、filter、logging、models、runtime、utils）、monitoring（archive、collector、monitoring、notifier）、net（feed_acquirer、http_client）、processes（feeder、worker）和 scanning（base、modules、leaks/env、exploit/nextjs/cve_2025_55182、exploit/wordpress/w3tc）组成，入口为 app.py，配套 runner 脚本包括 run_bench.sh、run_e2e_mini.sh、run_e2e.sh。
+
+流程为：从 cs2.ip.thc.org 上的 ZIP 归档取得目标源并写入 acquirer 文件，由 lease 文件指定漏洞类型，分配 cve_2025_55182 模块后投递载荷并执行。载荷枚举 .env 文件、云元数据、Kubernetes service account 上下文、本地凭据文件、数据库与 Redis 访问、加密货币钱包材料及其他高价值密钥。「confirmed hits」文件记录 900 余家公司通过该流程被成功利用。调查期间 acquirer 托管在 denemekulubum[.]com[.]tr/acquirer/，更早一个已停用的 acquirer 位于 wiprz[.]com/acquirer/。扫描器还包含针对 CVE-2025-9501 的 WordPress 模块，即 W3 Total Cache 2.8.13 之前版本中的未认证命令注入（CVSS 9.0）；恢复到的模块只有版本检查逻辑，没有 RCE 载荷本身，也未发现该模块成功利用的证据。
+
+三、凭据分布与外传
+
+被导出的密钥覆盖现代 SaaS 的各个层次，AI 平台成为数量最大的单一类别。分类包括：AI 平台 Anthropic、Google、OpenAI、Mistral、OpenRouter、Groq、Replicate、DeepSeek、HuggingFace；云 AWS、Cloudflare、Azure、Google Cloud/Firebase、DigitalOcean、Alchemy；消息 Resend、Telegram、SendGrid、Twilio、Vonage、Postmark；支付 Stripe、PayPal、Shopify、Square；监控与分析 Sentry、Segment、Intercom、Mixpanel；银行 Plaid；数据库 Supabase、MongoDB；源码 GitHub；认证 Auth0/Okta、Clerk；移动 RevenueCat；地图 Mapbox；加密托管 Fireblocks；协作 Slack。
+
+按服务统计的唯一凭据回收量中，Stripe 以 680+ 居首，约为第二名的 5 倍，图表标题即指出 Stripe 主导了验证活动；其后为 AWS 250+、Google 240+、OpenAI 240+、Anthropic 170+、Plaid 110+、OpenRouter 35+、Telegram 30+、SendGrid 25+。
+
+外传使用 S3 兼容的 Filebase 作为离机归档。run_bench.sh 显示扫描器以 WORKERS=4、GLOBAL_INFLIGHT=768、REQ_TIMEOUT_S=2.5、DNS_SERVERS=1.1.1.1 运行，FEED_URL 指向 http://127.0.0.1:9999/benchmark_full.txt.gz，SCAN_MODULE 为 cve_2025_55182，正例目录为 results，并以 ARCHIVE_BATCH=250 把 *.env 分批打包上传至 s3.filebase.com 的 bissapromax 桶 archives/ 前缀（区域 us-east-1），最终执行 .venv/bin/python3 -O -m bissa。桶历史显示三个阶段：bissa（2025 年 9 至 10 月）、bissa2（2025 年 11 月）、bissapromax（2025 年 12 月起），其中只有 bissapromax 保有可恢复的归档内容。完整语料包含 400 多个 env-batch-*.zip、30,000 多个不同的 .env 文件名，时间跨度 2026 年 4 月 10 日至 4 月 21 日，ZIP 内共 65,000 多个文件条目，同一批受害文件被反复重新打包上传。
+
+四、Telegram 告警与操作者身份
+
+扫描器的 runner 脚本硬编码了绑在 @bissapwned_bot（显示名 BissaPwned，bot user ID 8798206332）上的 bot token 与目标 chat ID 1609309278，对 Telegram API 的元数据查询确认该 bot 仍处于活跃状态。目标会话是仅有 bot 与一名人类操作者的私聊，操作者公开身份为用户名 @BonJoviGoesHard（user ID 1609309278）、显示名「Dr. Tube」；该 bot 与 bissascanner、bissa_bench、bissapromax 等命名一致，且区别于 openclaw 日志中的 @bissa_scan_bot，操作者至少在扫描器与 AI 控制两个子系统上各维护一个专用 bot。
+
+每条消息带身份头（Message ID、Date、From User ID 8798206332、From Username bissapwned_bot），消息体里每条确认的 CVE-2025-55182 命中占一行，字段以 emoji 分隔，模板为 INTEL|CTX|TECH|USER|AUTH|PAYLOAD|NOISE|ENV|ACCESS|SECRETS|PIVOT|RUNTIME，对应目标类型、上下文、技术、用户、认证材料、载荷与目标、低价值噪声、环境、访问与产物、密钥、横向、运行时与容器。样例中 Message ID 34641 的日期为 2026-04-21T08:30:52，行内含以 .com.br 结尾的目标、用户 node、v20.18.0、env:16；Message ID 34642 的行内出现 user1051、v22.22.0、env:43，以及 nonroot、v24.14.0、prod-sp、GCP、apps、v22.22.1、env:60、env:91、v24.3.0 等字段，域名部分被遮蔽。告警本身不含受害数据。
+
+五、超出密钥范围的三个数据集群
+
+Victim A 泛化为中型税务处理与财务顾问公司，存在直接的利用证据，同一主机上还有标注为 data sample 的暂存数据包，含 Plaid token、关联银行账户数据、IRS transcript 材料、ACH 相关记录、Twilio 通话、Salesforce 联系人和包含 SSN 与 DOB 字段的案件数据。Victim B 泛化为大型数字资产、支付与企业财务公司，呈现与 Oracle Fusion REST 导出活动一致的特征，涉及供应商、发票、采购订单、支付流程与银行账户数据。Victim C 泛化为中型薪资、HR 与稳定币支付平台，包含薪资、结算、Fireblocks 集成与 HRIS 相关材料。B 与 C 的初始访问路径尚不明确。
+
+六、披露与缓解措施
+
+报告建议：外网应用与框架保持紧凑更新节奏并订阅厂商公告；生产凭据从 .env 移入密钥管理器、运行期注入、缩短生命周期、按最小权限限定；假定边界会被突破，以工作负载身份替代长期密钥，加固云元数据访问、收紧 RBAC、禁用未使用的 service account token、不把容器运行时 socket 挂载到应用负载；出站流量经有日志的代理；定期轮换凭据、扫描源码与构建产物中的内嵌密钥、布设 canary token；每年演练生产密钥泄露场景，弄清哪些凭据可在数分钟内轮换、哪些需要数天。调查已向多家凭据或数据被回收的公司做协调披露并提供受害通知与分类支持，执法部门已介入，关联 IP 地址不予公开。
