@@ -1,0 +1,16 @@
+12月12日，研究者 lost 公开发布 iOS 沙盒逃逸漏洞 hotd0g，称截至发稿仍为 0Day，苹果尚未修复；该漏洞支持 iOS 15.0 至 iOS 27.3 RC，无需 App Group 权限，普通签名 App 即可实现沙盒逃逸。它只是沙盒漏洞，与越狱无关，不足以越狱。
+
+漏洞发布与报告经过
+lost 在 X 平台的帖子称 hotd0g 为“又一个 iOS 零日沙盒逃逸”，并给出仓库 lostfnm/hotd0g。lost 给苹果的留言显示，他于 2026 年 7 月 24 日发现并报告该漏洞，五个月过去，报告没有进展，原本预计 2026 年秋季的修复也未见。他称未与任何人分享，但至少另有两个不同的人掌握它；若有人在修复前公开，他收不到付款，若不是第一个发布，也不会得到认可。文章认为，在 iOS 27.3 正式版临近发布时公开漏洞，与避免被抢先有关。
+
+工具复现
+文章称，工具 mond 的作者 roooot 随后快速重写了一版供研究。roooot 的帖子称“快速重写了一版，简单多了”，并给出 roooootdev/blob 开头的仓库地址。
+
+与 worse_query 的差异
+两者同属沙盒逃逸漏洞，但支持范围和条件不同。文章列出的 worse_query 支持范围包括 iOS 26.0 至 26.7.2、iOS 27.0 至 27.2.1 以及 iOS 27.3 Beta 1；hotd0g 支持 iOS 15.0 至 iOS 27.3 RC，覆盖范围更广。worse_query 必须为 App 配置 App Group 权限，hotd0g 不需要该权限。worse_query 的 GitHub 页面称其为面向开发者的概念验证，本身不能直接使用，是 bad_query 的直接后继并基本取代它；使用时必须为 App 建立 App Group 容器。页面还写明，它与越狱无关。
+
+路径与访问范围
+worse_query 可访问的路径包括 /var/containers/Data/System、/var/containers/Shared/SystemGroup/*（均限 iOS 27）、/var/mobile/Containers/Data/Application/*、/var/mobile/Containers/Data/InternalDaemon/*、/var/mobile/Containers/Data/PluginKitPlugin/*、/var/mobile/Containers/Shared/AppGroup/* 以及 /var/mobile/Containers/Shared/AppGroup（iOS 27）。hotd0g 可读写 /private/var/mobile/Containers、/private/var/mobile/Media 和 /private/var/mobile/Library 三个根目录及其下归 mobile 所有的内容，但不包括钥匙串、TCC 和实时健康。hotd0g 的 README 还写到，siriactionsd 负责 Shortcuts 应用中创建的快捷指令的运行与同步等辅助任务，以 mobile 身份运行，拥有多项沙盒例外并暴露 XPC 接口；作者在 VoiceShortcuts 中研究后，又将其与 PhotosFileProvider 中的另一个缺陷串联，以扩大影响。
+
+相关工具与后续
+文章列出的 WQ 漏洞工具包括 GestaltX、WQManager、Regitela、WQFiles、WQToolkit，并提到开幕 Camlo、iPadn 原生安装等功能。作者认为 hotd0g 的意义在于，部分 WQ 工具可能由此支持到 iOS 27.3 RC 等更高版本，低版本系统也可能受益；但能否实现取决于漏洞能力上限与开发者是否更新，仍需更多测试。文章还提出，若 iOS 27.3 正式版未修复该漏洞，该版本既可使用漏洞工具，国行 iPhone 也可使用苹果智能。

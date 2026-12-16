@@ -1,0 +1,7 @@
+2026年12月4日，千问开源 Qwen4 系列首个模型 Qwen4-35B-A3B：总参数 35B、每个 token 只激活 3B，另含 20B n-gram 嵌入与 2B MTP；原生 1,048,576 token 上下文、原生多模态（文本、图片、视频输入，输出文本），Apache 2.0 协议，权重已放在魔搭社区与 Hugging Face。40 层中每 4 层有 3 层线性注意力（Gated DeltaNet）、1 层稀疏注意力（Qwen Sparse Attention）。官方称 12 项核心基准中 10 项超过 Qwen3.8-27B，与 Qwen3.8-Flash-Next 互有胜负（6 胜 6 负），涉及 DeepSWE v1.1、Terminal Bench 4.1、Work360、APEX Agents v1.1、HealthBench Professional、GPQA、FrontierCode-AA 2.0、NL2Repo、AA-Briefcase v1.1、AutomationBench-AA、Chartography、VideoIndex。
+
+实操机器为 NVIDIA RTX 4000 Ada Generation Laptop GPU（12GB 显存）配 63.7GB 内存，用 Strata 部署。Strata 提示该版本约占用 12GB 显存和 32GB 内存，Compact 版本约 12GB 显存加 22–24GB 内存；可选版本含 Compact（34.5GB）、Balanced（45.7GB）、Ultra（50.7GB）、UD-Q4_K_XL（38.9GB，需 36GB 内存）、UD-IQ4_XS、UD-IQ3_XXS 等。
+
+调优过程：先用 WorkBuddy 部署，落到 Compact 版本，接入 DeepSeek Harness；把接入时关掉的思考模式打开、降低思考等级、上下文设为 128K 后重跑，两小时仍未出结果且速度下降（该轮界面显示 2 小时 2 分 25 秒、18 tok/s）。判断原因可能是 Compact 版本、上下文偏小或 Agent 本身，改用 OpenCode（1.19.6）在 Compact 加 128K 下运行，可挂载 WKH-02.e01 并开始作答，但显存与内存占用不满，随后换用 UD-Q4_K_XL。接入环节另有一处障碍：桌面版每次加载模型会更换 API key，端口固定 18500，作者加一层固定入口代理后才接入 OpenCode。Strata 侧还验证过 thinking 置为 off 时不传额外参数即返回正文（3 token），之后改回 on、effort high。
+
+整合后 UD-Q4_K_XL 加 256K 上下文，同一提示词 9 分 9 秒完成 WKH-02.e01 的 21 题（72–92）。Strata 监控显示 Decode 平均 84.2 t/s（最低 59.7、最高 116.4），Prefill 平均 1647 t/s，显存占用 10.4/12 GB，缓存 1,920 个专家，GPU 温度 51°C，prompt 复用率 96%。依官方答案判分得 57 分（满分 59 分），正确率 96.6%（依分值）与 95.2%（依题数 20/21）；唯一错题为第 79 题硬件修订号，官方答案 Rev 1.1（Raspberry Pi 5 Model B Rev 1.1），作答 Rev 1.3（依据 Raspberry Pi 3 Model B Plus Rev 1.3），机型判断出现偏差。
