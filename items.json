@@ -185,29 +185,6 @@
     "author": "小谢"
   },
   {
-    "id": "6a94bf3637df",
-    "kind": "curated",
-    "type": "article",
-    "category": "技术研究",
-    "source": "公众号：取证者联盟",
-    "title": "现已发布，新漏洞，支持这些系统！",
-    "link": "https://mp.weixin.qq.com/s/qiKV7ct23cj4mNjoEqY3Iw",
-    "date": "2026-12-12",
-    "txt": [
-      {
-        "label": "总结",
-        "url": "txt/6a94bf3637df.txt"
-      },
-      {
-        "label": "原文",
-        "url": "txt/6a94bf3637df.orig.txt"
-      }
-    ],
-    "added_at": "2026-12-16T09:58+08:00",
-    "title_zh": "hotd0g 沙盒逃逸漏洞发布：支持 iOS 15.0 至 27.3 RC，无需 App Group 权限",
-    "author": "艾橙君"
-  },
-  {
     "id": "2d9021f1f524",
     "kind": "curated",
     "type": "article",
@@ -228,29 +205,6 @@
     ],
     "added_at": "2026-12-16T09:58+08:00",
     "title_zh": "Qiko3.0与苍穹AI同卷实测：343分对274分，差距集中于高价值综合题与选择题",
-    "author": "小谢"
-  },
-  {
-    "id": "f59f039c807c",
-    "kind": "curated",
-    "type": "article",
-    "category": "技术研究",
-    "source": "公众号：小谢取证",
-    "title": "AI取证实战第39期：12G显存跑Qwen4-35B-A3B，Strata本地部署实操与测评",
-    "link": "https://mp.weixin.qq.com/s/BHbK00lkFBYdXJzB5Bx3kg",
-    "date": "2026-12-09",
-    "txt": [
-      {
-        "label": "总结",
-        "url": "txt/f59f039c807c.txt"
-      },
-      {
-        "label": "原文",
-        "url": "txt/f59f039c807c.orig.txt"
-      }
-    ],
-    "added_at": "2026-12-16T09:58+08:00",
-    "title_zh": "12G显存跑Qwen4-35B-A3B：Strata本地部署与E01镜像实测",
     "author": "小谢"
   },
   {
@@ -302,27 +256,6 @@
     "added_at": "2026-12-16T09:10+08:00",
     "title_zh": "IPED中NSFW分类器的对抗性反取证：标签投毒与推理逃逸攻击",
     "author": "Matthew Ghaly, John Hastings"
-  },
-  {
-    "id": "c73d248e9c13",
-    "kind": "curated",
-    "type": "article",
-    "category": "厂商动态",
-    "source": "凤凰网 / 市场监管",
-    "title": "全国市场监管系统首台电子数据取证分析智能体装备在滨州启用",
-    "link": "https://feng.ifeng.com/c/8yjjMvYlgwB",
-    "date": "2026-12-07",
-    "txt": [
-      {
-        "label": "总结",
-        "url": "txt/c73d248e9c13.txt"
-      },
-      {
-        "label": "原文",
-        "url": "txt/c73d248e9c13.orig.txt"
-      }
-    ],
-    "added_at": "2026-12-16T09:10+08:00"
   },
   {
     "id": "fc4f52e3eec2",

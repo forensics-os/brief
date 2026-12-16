@@ -1,9 +1,0 @@
-2026年12月4日，千问开源Qwen4系列的首个模型Qwen4-35B-A3B：总参数35B、每次推理激活3B、原生1,048,576 token上下文、原生多模态，采用Apache 2.0协议，权重已发布在魔搭社区与Hugging Face。
-
-官方模型卡给出的说明是“35B with 3B activated”，另有20B的n-gram嵌入和2B的MTP，即权重是35B体量，每个token实际只经过3B激活路径，归属3B激活参数规模，量化后单张显卡即可运行。长上下文方面，40层中每4层有3层为线性注意力（Gated DeltaNet）、1层为稀疏注意力（Qwen Sparse Attention），长序列下缓存接近线性增长而非平方增长。模型自带视觉编码器，文本、图片、视频可直接输入、输出文本。官方给出的评测结果是：12项核心基准中10项超过Qwen3.8-27B，与体量大得多的Qwen3.8-Flash-Next互有胜负（6胜6负）。官方所列方向包括长周期Agent任务、知识工作流，以及前端、3D建模、游戏开发等创意编程，并对token效率做了优化。原文以截图形式列出DeepSWE、Terminal Bench 4.1、Work360、APEX Agents v1.1、HealthBench Professional、GPQA、FrontierCode-AA 2.0、NL2Repo、AA-Briefcase v1.1、AutomationBench-AA、Chartography、VideoIndex共12项基准，具体分数未在正文给出。
-
-实操环境为12G显存加64G内存的机器。作者认为该配置高不成低不就，故选择用Strata项目部署该模型，以同时利用显存与内存。按Strata官方说明，Qwen4-35B-A3B约占用12G显存和32G内存，并为工作留出空间，与该机环境相符。
-
-调优过程记录了若干问题：起初用WorkBuddy执行“使用strata部署qwen4-35B-A3B”类提示词，实际部署的是要求最低的Compact版本；随后接入deepseek harness并修改提示词；发现接入模型时关闭了思考模式，于是重新开启，并降低思考等级、设置128K上下文。重新运行后两小时没有结果，速度反而下降。作者分析可能与Compact版本有关、上下文最初被设为64K偏小，以及DSH Agent自身的问题，于是改用其他Agent尝试；一段时间后成功处理E01镜像并开始答题，此时内存仍有大量剩余。
-
-随后切换到正常优化版本：在Strata桌面版下载高准确度版本，加载模型后接入Opencode，使用同样的提示词重跑，显存与内存基本占满，9分9秒得出结果。原文以截图展示作答情况、token速度和正确率，正文未给出具体数值。
