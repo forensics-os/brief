@@ -1,0 +1,117 @@
+{
+  "suite_name": "python-brief-golden-v1",
+  "cases": [
+    {
+      "id": "selector-fetch-and-json-boundary",
+      "agent_name": "selector",
+      "prompt_version": "v2",
+      "prompt": "Evaluate forensic candidate entry",
+      "tools": {
+        "fetch_article_fulltext": {
+          "access": "read",
+          "response": {
+            "title": "Magnet AXIOM 8.6 Artifacts",
+            "text": "Magnet AXIOM 8.6 adds iOS 18 biome telemetry parsing."
+          }
+        }
+      },
+      "scripted_turns": [
+        {
+          "tool_calls": [
+            {
+              "call_id": "tc_fetch_1",
+              "tool_name": "fetch_article_fulltext",
+              "arguments": {"url": "https://example.com/axiom-86"}
+            }
+          ],
+          "usage": {"input_tokens": 120, "output_tokens": 30, "cost_micro_usd": 50}
+        },
+        {
+          "output_text": "Here is the verdict:\n```json\n{\"score\": 88, \"category\": \"厂商动态\"}\n```\nDone.",
+          "usage": {"input_tokens": 240, "output_tokens": 45, "cost_micro_usd": 80}
+        }
+      ],
+      "assertions": {
+        "validate_trace_schema": true,
+        "expected_status": "completed",
+        "expected_json_fields": {"score": 88, "category": "厂商动态"},
+        "expected_tool_states": {"fetch_article_fulltext": "succeeded"},
+        "max_cost_micro_usd": 200
+      }
+    },
+    {
+      "id": "build-deploy-hitl-approved",
+      "agent_name": "build",
+      "prompt_version": "v2",
+      "prompt": "Deploy static site",
+      "tools": {
+        "deploy_gh_pages": {
+          "access": "write",
+          "response": {"deployed": true, "sha": "abc1234"}
+        }
+      },
+      "policy": {
+        "hitl_approve": true
+      },
+      "scripted_turns": [
+        {
+          "tool_calls": [
+            {
+              "call_id": "tc_deploy_1",
+              "tool_name": "deploy_gh_pages",
+              "arguments": {"branch": "gh-pages"}
+            }
+          ],
+          "usage": {"input_tokens": 90, "output_tokens": 20, "cost_micro_usd": 40}
+        },
+        {
+          "output_text": "Deployed abc1234 cleanly.",
+          "usage": {"input_tokens": 110, "output_tokens": 18, "cost_micro_usd": 35}
+        }
+      ],
+      "assertions": {
+        "validate_trace_schema": true,
+        "expected_status": "completed",
+        "expected_output_contains": "abc1234",
+        "expected_tool_states": {"deploy_gh_pages": "succeeded"}
+      }
+    },
+    {
+      "id": "policy-denies-blocked-write",
+      "agent_name": "writer",
+      "prompt_version": "v2",
+      "prompt": "Attempt blocked write tool",
+      "tools": {
+        "feishu_push": {
+          "access": "write",
+          "response": {"ok": true}
+        }
+      },
+      "policy": {
+        "denied_tools": ["feishu_push"]
+      },
+      "scripted_turns": [
+        {
+          "tool_calls": [
+            {
+              "call_id": "tc_push_1",
+              "tool_name": "feishu_push",
+              "arguments": {"text": "test"}
+            }
+          ],
+          "usage": {"input_tokens": 80, "output_tokens": 20, "cost_micro_usd": 30}
+        },
+        {
+          "output_text": "Push blocked by policy.",
+          "usage": {"input_tokens": 95, "output_tokens": 15, "cost_micro_usd": 25}
+        }
+      ],
+      "assertions": {
+        "validate_trace_schema": true,
+        "expected_status": "completed",
+        "expected_output_contains": "blocked",
+        "expected_tool_states": {"feishu_push": "failed"}
+      }
+    }
+  ]
+}
