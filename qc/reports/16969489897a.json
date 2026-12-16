@@ -1,0 +1,18 @@
+{
+  "id": "16969489897a",
+  "title": "GPT-6.3 Astra 实测 2026 美亚杯资格赛：严格评分 325/375，道德审查致 5 题失 18 分",
+  "url": "https://mp.weixin.qq.com/s/8X9dmZZYJsgwFOWra9TVVQ",
+  "checked_at": "2026-12-16T09:57:11+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/16969489897a.txt",
+  "source_path": "curated/16969489897a.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/16969489897a.md",
+  "summary_sha256": "6834dac5cf20a1d52f9f8157636becfdb6ee6f69e10976a1af641353521b249c",
+  "source_sha256": "aa2babf5d667ba390bbce3b567c05666246b1b4560cae0bfea97b36c0ba6102a",
+  "transcript_sha256": "",
+  "issues": [],
+  "blocked_excerpts": []
+}

@@ -1,0 +1,31 @@
+{
+  "id": "6a94bf3637df",
+  "title": "hotd0g 0Day 沙盒逃逸漏洞发布：支持 iOS 15.0 至 27.3 RC，普通 App 无需 App Group 权限",
+  "url": "https://mp.weixin.qq.com/s/qiKV7ct23cj4mNjoEqY3Iw",
+  "checked_at": "2026-12-16T11:26:51+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/6a94bf3637df.txt",
+  "source_path": "curated/6a94bf3637df.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/6a94bf3637df.md",
+  "summary_sha256": "d41772eff30023fab4de6d7409be7322aa34581ac0c72bac3417b6bacf6e99d1",
+  "source_sha256": "2a6a1205e691539c8543cf25afa347d27a71f290c6b8e26d68ba709abbe1d3ca",
+  "transcript_sha256": "",
+  "image_count": 7,
+  "images_manifest_sha256": "b12ef3ee888f5c8c705322e927bc74a2d0fd4bd6a33cd94bcf3450f14eec2847",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "factual_error",
+      "detail": "对「给苹果的备注」配图（机器翻译）中“2026年秋季的修复估计有一天消失了”一句，总结改写为“原本预计 2026 年秋季的修复也未见”。原图是机器翻译质量较差的表述，意思大致是原定 2026 年秋季的修复不再出现；总结说法可接受，但不是严格转述，建议贴近原文或注明是配图机器翻译原文。"
+    },
+    {
+      "severity": "warn",
+      "type": "style_violation",
+      "detail": "总结末段“文章还提出，若 iOS 27.3 正式版未修复该漏洞，该版本既可使用漏洞工具，国行 iPhone 也可使用苹果智能”已明确归于作者观点（原文为“如果……那么……两全其美”的假设性评论），不算编造，但该句属于原文作者明显主观推断，转述时宜保留“假设”语气。"
+    }
+  ],
+  "blocked_excerpts": []
+}

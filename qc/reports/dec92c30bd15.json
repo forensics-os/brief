@@ -1,0 +1,24 @@
+{
+  "id": "dec92c30bd15",
+  "title": "Semantics 21：离线地理定位、文件级伪造检测与 Apple 运行时时钟",
+  "url": "https://www.forensicfocus.com/articles/offline-geolocation-file-level-deepfake-checks-and-apples-runtime-clock-with-tom-oldroyd-from-semantics-21",
+  "checked_at": "2026-12-16T09:10:46+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/dec92c30bd15.txt",
+  "source_path": "curated/dec92c30bd15.source.txt",
+  "transcript_path": "curated/dec92c30bd15.transcript.txt",
+  "qc_original_path": "qc/originals/dec92c30bd15.md",
+  "summary_sha256": "e1d90e18410af3fab580f268e15e8c959a27c182703b78082463f3455d40be42",
+  "source_sha256": "e3ac3a7b3e3089fc737ff1a4df5368d8f65b8dbde3ddebb06d688f7474f9076a",
+  "transcript_sha256": "604e3ebc4ef992d82e69de215c5ca0f84342f3c421d0d8d52822b589f23c3c47",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "style_violation",
+      "detail": "总结中对播客引语的转述使用了直接引号，但与原话不完全一致，属于轻度改写。原话是 'you're sat on top of the offender, you're very close to them'（译文：“你就坐在罪犯头顶上，你离他们非常近”），总结压缩为引号内的“你们就在嫌疑人附近”，弱化了“坐在罪犯头顶上”这层含义。建议改为间接引语或使用原文完整表述。另外，“一项研究放超过 6 个月就会过时”也是对原话 'you can’t sit on a piece of research longer than 6 months before it's gone out of date' 的合理压缩转述，可接受。"
+    }
+  ],
+  "blocked_excerpts": []
+}

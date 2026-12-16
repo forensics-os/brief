@@ -1,0 +1,24 @@
+{
+  "id": "fbeada70b42c",
+  "title": "超越工件保真度：衡量大语言模型辅助数字取证中的认知漂移",
+  "url": "https://arxiv.org/abs/2612.04853v1",
+  "checked_at": "2026-12-16T09:08:21+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/fbeada70b42c.txt",
+  "source_path": "curated/fbeada70b42c.source.txt",
+  "transcript_path": "curated/fbeada70b42c.transcript.txt",
+  "qc_original_path": "qc/originals/fbeada70b42c.md",
+  "summary_sha256": "7047f0a95eb71fc88bb25f76eca1d06fa2c6fe186eb6c05225972894a43912c7",
+  "source_sha256": "3d554085834f8effbfe73a98804a9db679747a2bceb0f8aceba5695cf266dfab",
+  "transcript_sha256": "502231946d0c324a74c5da3e18cb26e662b0675388ce54615238077e926215af",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "style_violation",
+      "detail": "译文术语前后不完全统一：「关系有据性」（摘要）与「关系接地」（正文）混用，schema-only 一处作「仅结构单样本」一处作「仅模式单样本」；VI-VII 部分把 artifact 译作「制品」而全文其余用「工件」。均属措辞一致性建议，不涉及事实错误。"
+    }
+  ],
+  "blocked_excerpts": []
+}

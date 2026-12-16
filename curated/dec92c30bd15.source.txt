@@ -1,0 +1,81 @@
+By Forensic Focus
+
+7 December 2026 · 7 min read
+
+Share
+
+LinkedInXEmail
+
+About this article
+
+Articles 7 December 2026
+
+7 min read
+
+1,502 words
+
+Forensic Focus Podcast episode 129 recap.
+
+Narrowing a Search to One Street
+
+The Metropolitan Police knew a child was being sexually abused. They had been monitoring the case but couldn’t find the offender until he posted a photograph online. Investigators cropped the window in that image to isolate a slice of the street outside, and the offline geolocation in the Semantics 21 review tool placed it on a particular street in London. As Tom Oldroyd put it, the result told the team “you’re sat on top of the offender, you’re very close to them.” The officers then checked the finding against OpenStreetMap and other sources, identified the house, got their warrant and rescued the child. Tom remembers the phone call afterwards: “it’s worked, it’s actually worked, we’ve rescued the child”.
+
+Tom is Director of Strategy at Semantics 21. He spent 17 years at Nottinghamshire Police leading the team that pulled data from anything with a battery or a plug, then left in 2017 for the Apple team at BlackBag Technologies, stayed on through the Cellebrite acquisition, and came back to the UK to join Semantics 21. When he joined Si Biles and Alex ‘Desi’ Desmond on the Forensic Focus Podcast, geolocation was the first capability he walked through.
+
+The capability started with the military rather than policing. People were using social media for propaganda with a mountain range behind them, and the question was whether the location could be worked out. Tom explained that the outdoor model is built on the topography of the places people commonly live, including deserts, hillsides and fields that Google’s imagery doesn’t cover, and that access to government projects made the work possible. An indoor model handles rooms and properties, and a revamp of that approach is due early next year.
+
+At IACIS, a sceptical audience photographed the four presenters, screenshotted the image to strip the GPS data and challenged them to locate it. The result came back roughly 800 metres from where the photo was taken. Those investigators returned to buy a copy on the spot, at around $2,500, for a live case; the output matched their intelligence about where their subject was and gave them grounds to pursue warrants out of country. The software shows indicators of how reliable a given result is, and where the probability is high, that’s where Tom says searching starts. One staff member had his knuckles rapped a few years ago after colleagues discovered he’d been winning geolocation competitions with it.
+
+Filtering Millions of Files Offline
+
+Semantics 21 is around 12 years old. Its founder, Dr Liam Owens, built what Tom describes as the first AI to detect CSAM, with the aim of surfacing the riskiest content first when an investigator faces three million files and reducing how much horrible material officers have to see. Tom is firm that “we always stand by the premise of AI is a filtration technology. It’s all it’s designed to do.” It points to where to start, and is never going to be 100%.
+
+Detection alone wasn’t enough, so the company built the review platform around it: ingesting hundreds of millions of files entirely offline, presenting them for review, monitoring what the investigator is doing and tracking exposure levels, which Tom covered in more depth in an earlier conversation about protecting investigators. The AI then grew towards linking victims to suspects: vehicle registration numbers, the season an image was taken, and location. Everything ships as one suite, a point the company has made before about add-on culture in digital forensics. Canada is its biggest customer base, and Tom regards Canadian agencies as leaders in victim identification. He sees media review as specialist work, and says the labs that get most from the tool tend to be the ones running X-Ways Forensics and the LEAPP tools rather than push-button processing.
+
+School badge lookup is another victim identification feature. The database covers schools across the UK, Northern Ireland, Canada, Australia and the whole of America, and an investigator can either submit a picture of a badge or describe it to get the school and its contact details. Because badges change often, that data is refreshed more frequently than the rest.
+
+The software runs on Windows with no servers and can sit fully air-gapped. The application gets nightly builds, while the offline AI models, about 70 GB in total, are updated roughly every three months. Tom processes on a £1,000 laptop, which matters because sex offences teams often inherit cast-off machines from the digital forensics unit. Memory is where the software is hungry; above six or seven million pictures and videos he’d move to 64 GB of RAM. CPU speed matters less than read and write speeds, so NVMe storage is the priority, and his strongest recommendation is a gaming GPU, RTX 40 or 50 series with 8 GB of VRAM or more. The engineering team has also found a way to virtualise a single RTX card so it appears as eight, using all of its cores at the cost of more heat and power.
+
+Checking Authenticity Inside the File
+
+Deepfake detection is where the pace of change shows most. Semantics 21’s academics and their students track new research, and the company works with trust and safety teams at Meta, Google, Amazon, Microsoft and Snapchat, watching efforts such as Google’s signature analysis and Microsoft’s PhotoDNA. Tom’s view is that research ages fast: “you can’t sit on a piece of research longer than 6 months before it’s gone out of date.” The visual tells detectors once leaned on, a badly attached earlobe, wrong eyes, disconnected jewellery, blurry backgrounds, have gone. “It’s too good. Human eye can’t detect it.”
+
+He traces the acceleration to industry money. A friend at a large US studio was asked whether AI could bring a $500 million animated production down to $25 million, and watched the flaws people spotted in a widely shared Sora clip get fixed within weeks. With big companies investing, and agentic AI meaning AI improves AI, Tom doesn’t expect development to slow, and the same problem for evidence authentication came up in Forensic Focus’s interview with Georg Jeitler on AI and deepfakes.
+
+The company’s answer is S21 Validate, released the week of recording as a standalone application. Tom demonstrated it: folders of images, videos and PDFs are dragged onto the window, with PDF support added after a trust and safety partner reported a rise in PDF-based content. Visual AI is still part of it, but “We’re now going behind the scenes of what makes up the file.” One example came back at 75% confidence, and Tom explained that the tool gives numbers rather than a yes or no when it isn’t sure. A technical breakdown lists synthetic indicators, any C2PA data and whether it verifies, and the embedded watermarks large platforms are adding so their output can be identified. A PDF report sorts results into likely AI, likely real, conflict and undetermined, written for prosecutors.
+
+Early generated images often carried the model and the positive and negative prompts in EXIF, but that is now stripped. For video, Validate assesses frames around trigger points in the audio or motion, then checks C2PA-style signatures, whether location data is consistent with the GPS clock, and whether camera makes and models fit what genuine material looks like. Injected fake EXIF that doesn’t sit right is flagged as a reason to dig deeper.
+
+Tying Images to a Device and a Platform
+
+Apple doesn’t embed a serial number in photos, but Tom explained that APFS and iCloud need an identifier, and Apple has written its runtime clock into media for many years. That clock starts each time the device powers on, so every image carries that start point, and Tom argues that “to have 2 devices turned on at the same time is literally impossible.” If the same device captured a wedding and an indecent image, whoever took the wedding photo can be tied to the other. The software links images from the same power cycle automatically.
+
+The work predates Tom’s time at the company. At BlackBag, a US customer needed to tie a sensitive picture to a suspect, and BlackBag introduced them to Semantics 21, which had already researched the runtime clock. BlackBag then explored where else it appears, alongside pattern-of-life work such as Sarah Edwards’ APOLLO.
+
+Images can also carry traces of the social media platforms they have passed through. Platforms strip GPS for privacy, but Tom said they often leave their own markers so they can follow a file’s history, from WhatsApp to Instagram, for example. Semantics 21 reads data beyond the common EXIF fields, such as serial numbers, timestamps, GPS and chip manufacturer details, and looks for indicators from around 200 platforms. A beta AI that infers the source platform from the image itself is in development, a task complicated across the field by companies that own many platforms now running them on the same back end.
+
+Listen to the full conversation with Tom Oldroyd on the Forensic Focus Podcast.
+
+Tags: semantics 21
+
+Featured videos Sponsored
+
+All videos
+
+-
+
+S21 CCTV: Follow the Person and the Vehicle
+
+Semantics 21 · 11 Dec 2026
+
+-
+
+Wiping Dozens of Drives in Parallel With Atola Taskforce 2
+
+Atola Technology · 8 Dec 2026
+
+-
+
+Atola 25G Fiber Extension for TaskForce Imagers: Up to 50 Gb/s Imaging Over Fiber
+
+Atola Technology · 30 Nov 2026

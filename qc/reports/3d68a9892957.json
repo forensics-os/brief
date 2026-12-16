@@ -1,0 +1,29 @@
+{
+  "id": "3d68a9892957",
+  "title": "Axiom Cyber 10.5 支持加载自定义 Sigma 规则，ATT&CK 分析扩展至 macOS 统一日志",
+  "url": "https://www.magnetforensics.com/blog/hunting-on-the-mac-loading-sigma-rules-in-magnet-axiom-cyber",
+  "checked_at": "2026-12-16T09:04:51+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/3d68a9892957.txt",
+  "source_path": "curated/3d68a9892957.source.txt",
+  "transcript_path": "curated/3d68a9892957.transcript.txt",
+  "qc_original_path": "qc/originals/3d68a9892957.md",
+  "summary_sha256": "64eb3c922e3996e2ba58dacffe1d7a5471b0938f55438973d44350e77ab728f7",
+  "source_sha256": "e87451548ce7ab5f2675c4123de2aa90f3c1bbe372e043112146d76eb56764f5",
+  "transcript_sha256": "20d1d7b54c0a3da1552bbc2d86e8d5b63f9cb10c8a30a9e5b55538edf7a772b7",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "style_violation",
+      "detail": "术语翻译略有前后不统一：总结把原文中出现的 tactic 译成“战术”，而译文对应的位置译成“策略”（如“点击某个策略可跳转到 MITRE ATT&CK 工件列表”）。同一概念在出处术语中应保持一致。不影响事实忠实度。"
+    },
+    {
+      "severity": "warn",
+      "type": "factual_error",
+      "detail": "原文本身存在一处内部日期矛盾：正文先称 Nebulock 于“late 2025”统计出约 73 条 macOS 规则，又称“As of Nebulock's November 2026 update”coreSigma 含 69 条规则。总结与译文都照实保留了这两个时点，所以这不算译写错误；但对外发布时，读者可能会误以为时间线有误。"
+    }
+  ],
+  "blocked_excerpts": []
+}

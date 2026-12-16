@@ -1,0 +1,29 @@
+{
+  "id": "fc4f4872d2d2",
+  "title": "IPED中NSFW分类器的对抗性反取证：标签投毒与推理逃逸攻击",
+  "url": "https://arxiv.org/abs/2612.13806v1",
+  "checked_at": "2026-12-16T09:05:46+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/fc4f4872d2d2.txt",
+  "source_path": "curated/fc4f4872d2d2.source.txt",
+  "transcript_path": "curated/fc4f4872d2d2.transcript.txt",
+  "qc_original_path": "qc/originals/fc4f4872d2d2.md",
+  "summary_sha256": "dcef5a67ee177b40eb24f2a1f26dfc9f8223458d01afea54e5d442ff8569a909",
+  "source_sha256": "7d9d176a8ad9c3495d53e80daedcba7b71b25a4c94d14bb49cdbcb1183fdacef",
+  "transcript_sha256": "b2d50eb70ce0a7ad0e3d48b8b43895ab6cb530ab0585a10b8d9798ae7fb524a5",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "translation_omission",
+      "detail": "译文正文（摘要至结论）完整忠实，但参考文献列表的译文不一致：第 [1]–[12] 条标题仍保留英文原文，第 [13]–[33] 条才翻译为中文。这属于轻微不统一，不构成实质漏译，因为文献条目信息均完整。"
+    },
+    {
+      "severity": "warn",
+      "type": "style_violation",
+      "detail": "总结末尾「历史脉络对照」引用了一条 2026-12-03 的 Magnet Forensics 报告；该报告的时间晚于常规检索时点，却未给出可核验出处。按规则，这段已明确标注为对照说明、未冒充原文事实，因此不判为编造，仅提示其可核验性偏弱。"
+    }
+  ],
+  "blocked_excerpts": []
+}

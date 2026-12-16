@@ -1,0 +1,34 @@
+{
+  "id": "7b7a62bb3538",
+  "title": "《安全云存储法案》为云端CSAM证据管理设定有限法律责任与安全要求",
+  "url": "https://www.magnetforensics.com/blog/the-safe-cloud-storage-act-and-its-impact-on-modern-digital-evidence-management",
+  "checked_at": "2026-12-16T09:05:24+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/7b7a62bb3538.txt",
+  "source_path": "curated/7b7a62bb3538.source.txt",
+  "transcript_path": "curated/7b7a62bb3538.transcript.txt",
+  "qc_original_path": "qc/originals/7b7a62bb3538.md",
+  "summary_sha256": "17c05810b95ad653bb49e850c6e6ecd46657b47657335ddaa2c997e21212b371",
+  "source_sha256": "403fc432ae253cdbe9c2914713b13ea17c5136ea8ee828d143b1145fd03447e9",
+  "transcript_sha256": "903ab31284ca271e86cfbadddef5f5fe715111bd313b7dfccdf1491ec945a2db",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "translation_omission",
+      "detail": "译文末尾一处英文单词未翻译：\"直至 custody 被合法转移\"，原文为 \"until custody is lawfully transferred\"，应译为“直至保管权被合法转移”。仅此一处漏译，其余段落、列表项与原文对应完整。"
+    },
+    {
+      "severity": "warn",
+      "type": "factual_error",
+      "detail": "总结中“无法法律正当理由而轻率漠视实质伤害”存在字词错误，原文为 \"Reckless disregard of a substantial risk of injury without legal justification\"，应为“无法律正当理由”，译文译为“在无法律正当理由的情况下”是正确的。属笔误，不影响事实。"
+    },
+    {
+      "severity": "warn",
+      "type": "style_violation",
+      "detail": "总结中两处以“原文提醒”“原文列出的调查效益”这类指代稿件本身的措辞行文，宜直接陈述内容。仅为风格建议，不影响忠实性。"
+    }
+  ],
+  "blocked_excerpts": []
+}

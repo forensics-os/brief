@@ -1,0 +1,95 @@
+Key takeaways
+
+- Approved vendors get clear legal protection.
+
+The Safe Cloud Storage Act shields qualifying vendors from civil and criminal liability when they store CSAM evidence or provide forensic support under an approved agency contract.
+
+- Law enforcement controls the data and vendor security is required.
+
+Vendors can only access evidence with your consent. Vendors must provide end-to-end encryption, limited and logged employee access, annual independent audits, and U.S. based storage unless you approve a transfer.
+
+- With the right setup, the cloud can help you work faster and more securely.
+
+You can add storage as cases grow, protect evidence against hardware failures, and give teams quicker access. Your configuration must meet your evidence requirements, and a cloud copy alone is not a complete retention plan.
+
+Thanks to the tireless efforts of organizations like Raven, the U.S. Congress has recently passed the Safe Cloud Storage Act. Under this new act, agencies in every U.S. jurisdiction could potentially use cloud-based forensics tools with even the most sensitive evidence, including child sexual abuse material (CSAM).
+
+That matters. Secure cloud storage, processing, and sharing can help you move cases faster, identify victims sooner, and hold offenders accountable, all with strong cybersecurity protections in place.
+
+What is the Safe Cloud Storage Act?
+
+The Act amends the PROTECT Our Children Act of 2008. It adds a new section, Sec. 202, titled “Modernizing Law Enforcement’s Ability to Store Child Pornography and Child Obscenity and Limited Liability for Approved Vendors.”
+
+In plain terms, it provides legal protections for approved vendors and law enforcement agencies that store sensitive evidence or provide forensic support for investigations and prosecutions. These protections remove the legal gray area and address uncertainty about liability that can make agencies hesitant to use cloud services.
+
+What the Act covers
+
+Once enacted, the Act provides limited liability protections for approved vendors handling statutorily defined “child pornography” and “child obscenity” under agency contracts, subject to specific security requirements and exceptions.
+
+Covered services include:
+
+- Remote and cloud storage
+
+- Analytical help
+
+- Forensic tool processing support
+
+- Making stored evidence available to your agency, or to another law enforcement or prosecutorial agency you choose
+
+Subject to its listed exceptions, the Act would bar civil claims or criminal charges in federal or state court against approved vendors for performing covered contractual services.
+
+Within the listed exceptions, an approved vendor could not face a civil claim or criminal charge in federal or state court for carrying out these covered duties.
+
+Vendors stay accountable. The bill still allows claims or charges for:
+
+- Intentional misconduct
+
+- Negligence
+
+- Actual malice
+
+- Reckless disregard of a substantial risk of injury without legal justification
+
+- Actions taken for reasons unrelated to the covered work
+
+The Act would preserve agencies’ constitutional and statutory obligations, including compliance with court orders. Federal requirements governing access, copying, and government or court control of child pornography evidence would remain in place. State and local agencies must establish cloud storage and evidence-sharing procedures that satisfy both evidence restrictions and disclosure obligations under applicable state law, court rules, and case law.
+
+Security requirements for vendors
+
+You stay in control. Under the bill, vendors must:
+
+- Access covered material only with your agency’s consent, and only for maintenance, technical help, and forensic processing
+
+- Limit employee access and keep a record of who accessed what data
+
+- Use end-to-end encryption, or an equivalent standard, for storage and transfers
+
+- Pass an independent cybersecurity audit every year and promptly address any findings.
+
+- Follow the latest NIST Cybersecurity Framework
+
+- Keep covered material in the United States. Moving it abroad would require your agency’s express consent and a finding that the transfer is necessary for an investigation.
+
+One caution: confirm that the vendor’s security audit covers the services your agency will use. Hosting a vendor application on certified infostructure does not, by itself, establish the application’s compliance with the Act. Choose a deployment that meets your evidence requirements.
+
+How the Act helps your investigations
+
+The Act would provide limited liability protections for qualifying vendors while preserving the obligations that safeguard sensitive evidence and individual rights. With the right configuration, agencies could expand storage as needed, give authorized personnel timely access to case material, and reduce reliance on a single local storage system.
+
+- Verified cloud security. FedRAMP is the federal framework for evaluating cloud-service security. AWS lists the U.S. cloud environments it has certified, along with the services covered. These can be a strong foundation for evidence storage, as long as your deployment meets your agency’s requirements.
+
+- Room to grow. Data from extractions, images, and video adds up quickly. With cloud storage, you add capacity when you need it instead of buying and installing another local system every time you run short. You can plan around your caseload and your retention requirements.
+
+- Protection against failures. Cloud storage adds layers of protection against equipment and facility problems. For example, Amazon S3 Standard stores data across multiple devices in at least three physically separate Availability Zones, with backup power and network connections. AWS also checks data integrity and repairs lost redundancy. Your data can survive the loss of an entire zone, not just a single drive or server.
+
+- Recovery from mistakes. Redundancy protects against hardware failure, but it can also copy a mistake. Features like versioning let you restore earlier versions after an accidental change or deletion, and retention protections and replication add more safeguards. Confirm which protections your chosen service and configuration include.
+
+- A cloud copy has limits. A separate cloud copy can protect uploaded evidence if local storage fails. But your retention plan still needs to cover everything you’re required to keep, including original extractions. Uploading selected review items protects those items. It doesn’t back up anything that exists only on local systems.
+
+- Continuity if a contract ends. The bill adds contract safeguards. Your agency stays responsible for evidence-retention requirements. If there is a payment failure, a material breach, or a termination with no lawful transfer plan, the vendor would have to notify you. After that, the vendor must preserve the evidence and its integrity until custody is lawfully transferred.
+
+Learn more on Legal Unpacked
+
+Want to go deeper? Join us for the next episode of Legal Unpacked on December 16. Justin Fitzsimmons and Jennifer Dunton, Executive Director of Raven, will walk through the Safe Cloud Storage Act and what it means for U.S. law enforcement and prosecutors investigating CSAM.
+
+register HEre

@@ -1,0 +1,24 @@
+{
+  "id": "319bc1d92ac4",
+  "title": "Autopsy 4.23.0 发布：新增 MCP over STDIO 服务、签名 EXE 与缩略图提取",
+  "url": "https://github.com/sleuthkit/autopsy/releases/tag/autopsy-4.23.0",
+  "checked_at": "2026-12-16T09:05:54+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/319bc1d92ac4.txt",
+  "source_path": "curated/319bc1d92ac4.source.txt",
+  "transcript_path": "curated/319bc1d92ac4.transcript.txt",
+  "qc_original_path": "qc/originals/319bc1d92ac4.md",
+  "summary_sha256": "93b634b7d68724c8dff4319e2023c154d99a95b9892c6aae0e863ca449ae37ff",
+  "source_sha256": "d53e65da6c497b7a585f98b1111b1e78e9b51896d1cf8d7216b6a323ada2f01b",
+  "transcript_sha256": "6abae9c1fd234d3f76a1bd6e53caa15a84c1a2ba2b8596652ec5a10035d39bae",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "style_violation",
+      "detail": "总结首句先用「于 2026 年 4 月 15 日发布，发布条目位于 sleuthkit/autopsy 仓库，版本标签为 autopsy-4.23.0」这样的发布元数据开场；这带有元数据导语的色彩，但未出现裸链接，且这些内容确属原文事实，因此只是措辞建议。"
+    }
+  ],
+  "blocked_excerpts": []
+}

@@ -1,0 +1,29 @@
+{
+  "id": "c73d248e9c13",
+  "title": "全国市场监管系统首台电子数据取证分析智能体装备在滨州启用",
+  "url": "https://feng.ifeng.com/c/8yjjMvYlgwB",
+  "checked_at": "2026-12-16T09:06:18+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/c73d248e9c13.txt",
+  "source_path": "curated/c73d248e9c13.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/c73d248e9c13.md",
+  "summary_sha256": "e2e76da7178ecf035245040f3d56a0f4b10614fc2b26d1e60a415d20f8a398dc",
+  "source_sha256": "9ba81da8121dbd94be68fb09addf22596b74d9272dac64ae874805ee828beb21",
+  "transcript_sha256": "",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "template_slop",
+      "detail": "总结第二段属于把第一段内容换个说法再复述一遍：「处理对象覆盖手机、计算机和移动存储介质三类检材，处理环节包括自动识别、数据提取及线索关联，结果用于证据固定、案情研判和线索挖掘」与第一段几乎逐项重复，没有新增信息；末段「现有材料未披露……」是评论性补充，不属于原文信息。建议压缩重复内容。"
+    },
+    {
+      "severity": "warn",
+      "type": "low_quality_source",
+      "detail": "原文是典型政务通稿：正文仅三段，没有任何具体细节（无装备型号、研发单位、技术参数、启用日期、具体办案数据），第三段通篇为「开辟新路径、注入新动能」「更加硬核的滨州样本、贡献更加丰厚的滨州经验」等口号式表述；此外抓取页面尾部混入了「凤凰V现场」及与本文无关的自媒体推荐标题。总结已如实标注这些信息缺失，未编造。另注意原文表述为「办案攻坚优势」，总结写作「办案优势」，属轻微措辞差异，不构成事实错误。"
+    }
+  ],
+  "blocked_excerpts": []
+}

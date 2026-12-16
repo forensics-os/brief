@@ -1,0 +1,15 @@
+Magnet Forensics 高级安全取证专家 Doug Metz 撰文介绍，Axiom Cyber 10.5 的失陷指标（Indicators of Compromise）仪表板开始支持自定义 Sigma 规则，MITRE ATT&CK 分析范围也同步扩展到 macOS 统一日志（Unified Logs）、Microsoft 365、AWS CloudTrail 与 Google Cloud Platform 日志。检验人员可以在产品自带规则之外加入自己的检测逻辑；命中结果带有 ATT&CK 战术与技术标签，使 SOC、威胁情报与事件响应团队能用同一套标签描述发现。
+
+Sigma 规则是纯 YAML 文件，包含日志源、检测块、严重级别和映射到 MITRE ATT&CK 的标签。该格式与厂商无关，同一条规则可以在 SIEM、狩猎笔记和取证工具之间流转，检验人员可以直接复用社区与团队已有的检测逻辑。在 Axiom Cyber 中，IOC Insights Dashboard 会高亮 Sigma 规则识别出的 ATT&CK 战术，点击战术可跳转至 MITRE ATT&CK 制品列表，点击日期则可在 Timeline 视图中查看命中前后发生的事件。
+
+Axiom Cyber 内置的 Sigma 扫描以往使用 SigmaHQ 的 core 规则搜索 Windows 与 Linux 证据，macOS 侧内容很少。Nebulock 在 2025 年底统计，Sigma 仓库中 macOS 规则约 73 条，仅覆盖进程创建与文件事件两类事件类型；而 macOS 记录的安全相关活动远多于此，包括 TCC 隐私变更、Gatekeeper 决策、XProtect 检测与身份验证事件。
+
+Nebulock 的 macOS coreSigma 规则集以 MIT 许可开源，规则针对两种遥测来源编写：端点安全框架（ESF）规则，面向用 Apple eslogger 采集的实时遥测；统一日志规则，面向 macOS Unified Logs，即 Axiom Cyber 10.5 新纳入 ATT&CK 分析的来源。截至 Nebulock 2026 年 11 月更新，coreSigma 包含 69 条规则，每条在公开的支持矩阵中都有测试状态，标明该规则在 Nebulock 的模拟中是命中、产生噪声还是从未匹配，可作为加载前的筛选依据。作者称自己为该项目贡献了若干规则更新，主要是把 ATT&CK 标签与 ATT&CK 20 对齐。
+
+加载流程从克隆或下载 macos-coresigma 仓库开始，规则是按遥测来源组织的 .yml 文件。将所需规则复制到自己的工作目录，先从统一日志规则入手，因为这是 Axiom Cyber 10.5 为 ATT&CK 分析支持的 macOS 来源；参照支持矩阵，在找到使用理由之前跳过标为噪声或无匹配的规则。加载前需逐条打开文件确认：logsource 中的 product 为 macos，service 与正在处理的证据相符（如 unifiedlog）；level 反映期望的命中优先级，Axiom Cyber 会报告所有级别，包括 low；tags 包含 ATT&CK 战术与技术标签；status 中 experimental 规则在验证阶段需要额外审查；detection 只使用当前处理支持的字段与修饰符，并先用已知正常的样本测试。在 Axiom Process 中添加规则有两种方式：把所有规则集合打包为一个 zip 归档并指向它；或先指向 sigma_core zip，再用人工或脚本把附加规则复制到 Axiom Program Files 下的规则目录 C:\Program Files\Magnet Forensics\Magnet AXIOM\MITREATTACK\rules。处理证据时进入 Identify Indicators of Compromise，在 Custom Sigma Rules 下选择要应用的规则；处理 Mac 来源时会收到开启 Unified Logs 的提示，该日志源在处理中默认未启用。
+
+结果处理上，文章强调把 Sigma 命中当作线索而非结论：命中指出查看方向，周边证据说明发生了什么。先在 IOC Insights Dashboard 查看规则标记出的 ATT&CK 战术，进入 MITRE ATT&CK 制品列表阅读匹配的日志条目以及规则描述与参考链接，再用 Timeline 视图查看命中两侧的事件。文中举例为 Microsoft、Unit 42 与 Jamf 今年都写过的 ClickFix 粘贴执行入侵链，受害者被诱骗把命令粘贴进终端，统一日志可呈现 Gatekeeper 决策、隔离属性处理与钥匙串活动周边的痕迹，但这些痕迹更适合作为佐证；还需从命中转向持久化位置、已下载文件与浏览器活动等制品来确认或排除，并据此构建时间线。
+
+调优方面，文章列出几条习惯：加载不等于检测，需在已知存在该行为的证据上验证每条规则；利用严重级别分诊，Axiom Cyber 会报告包括 low 在内的所有级别，因此需有意识地设置级别；宽泛规则会带来噪声，新规则的命中先审阅，并记录排除项与原因；把自己的规则副本纳入版本控制，固定测试过的版本、记录修改、谨慎合并上游更新。社区规则覆盖不到时可自行编写：规则日志源使用 product: macos 与 Unified Log 服务，标注 ATT&CK 战术与技术并设置严重级别，在接触真实案件之前用已知良好的镜像测试；若规则通用，可考虑回馈项目。
+
+作者 Doug Metz 为 Magnet Forensics 高级安全取证专家，2021 年加入该公司，此前拥有 13 年以上事件响应经理经验，现任 HTCIA 特拉华谷费城分会副主席，并主持 Cyber Unpacked 网络研讨会系列。

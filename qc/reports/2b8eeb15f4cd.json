@@ -1,0 +1,18 @@
+{
+  "id": "2b8eeb15f4cd",
+  "title": "视频真实性检验：多方法互补与帧级反射几何分析",
+  "url": "https://www.forensicfocus.com/articles/is-this-video-authentic-a-practical-application-of-video-forensic-technologies",
+  "checked_at": "2026-12-16T09:05:10+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/2b8eeb15f4cd.txt",
+  "source_path": "curated/2b8eeb15f4cd.source.txt",
+  "transcript_path": "curated/2b8eeb15f4cd.transcript.txt",
+  "qc_original_path": "qc/originals/2b8eeb15f4cd.md",
+  "summary_sha256": "60a19e134d9e31f2b7ef84e09e24284fecf9f4fa9136c2d914286dd5b57062cf",
+  "source_sha256": "0ce960f5d534a96dfed0bad809ff520be9de1e71d7fcb20ace30b394e1d36f5b",
+  "transcript_sha256": "a4453a2733178b99b172f7ab57239961f600fedfaa9829167922bd29a36dbc46",
+  "issues": [],
+  "blocked_excerpts": []
+}

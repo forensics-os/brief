@@ -1,0 +1,29 @@
+{
+  "id": "26aeda1a4619",
+  "title": "Belkasoft 发布 DVR X，用于录像机视频取证",
+  "url": "https://www.forensicfocus.com/news/belkasoft-launches-dvr-x-for-video-forensics",
+  "checked_at": "2026-12-16T09:07:49+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/26aeda1a4619.txt",
+  "source_path": "curated/26aeda1a4619.source.txt",
+  "transcript_path": "curated/26aeda1a4619.transcript.txt",
+  "qc_original_path": "qc/originals/26aeda1a4619.md",
+  "summary_sha256": "91762ce0de2dd467c38c6075c28238ff65171852f2f9f4473cb9a953a47b0634",
+  "source_sha256": "24be980bec9bd399e4dbe2fdb0ea8f118114fc66f3dc41778ec248c578ee458c",
+  "transcript_sha256": "de7716d0d037e5065dae1fb9b6a2579813e3ef6dd4ee8308c7a7a44a30b2e062",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "translation_omission",
+      "detail": "译文第二段把原文“recovering, examining, and analyzing video evidence”译成了“恢复、检查和分视频证据”，其中“分析”二字被破坏成“分”，导致该处语义不完整（原文意为恢复、检查和分析视频证据）。其余段落、列表项、引语、注意事项及文末推荐视频栏均完整对应。"
+    },
+    {
+      "severity": "warn",
+      "type": "low_quality_source",
+      "detail": "原文为 Belkasoft 官方产品发布稿（含公司自述、About Belkasoft 与 Major Player 宣传段），带有明显的厂商通稿属性；但涉及支持格式分级、时间戳三分法、MP4 编辑列表隐藏帧等技术细节，尚具行业资讯价值，不构成残缺或空洞页面。"
+    }
+  ],
+  "blocked_excerpts": []
+}

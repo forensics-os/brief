@@ -1,0 +1,24 @@
+{
+  "id": "2d9021f1f524",
+  "title": "Qiko3.0与苍穹AI同卷实测：343分对274分，差距集中于高价值综合题与选择题",
+  "url": "https://mp.weixin.qq.com/s/TON3acOSrFYSboh43PTw4Q",
+  "checked_at": "2026-12-16T09:58:04+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/2d9021f1f524.txt",
+  "source_path": "curated/2d9021f1f524.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/2d9021f1f524.md",
+  "summary_sha256": "f93bb3c76d1db32b97850700ffaeaa86bba3052e0d9490b4a73eee9a9659ac5f",
+  "source_sha256": "755b1730b5827e0b54f840c76f06b0de91835c3b1e4a191a3673ae820d64b7e4",
+  "transcript_sha256": "",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "factual_error",
+      "detail": "总结引用了原文“Q15/Q17/Q18/Q19 连环题失19分”的说法，但四题分值为2+3+4+5=14分，原文本身有误差；总结已用“记为”标注这是原文说法，因此不构成总结失实，但读者仍可能误读，建议明确注明原文此处的分值与明细不一致。"
+    }
+  ],
+  "blocked_excerpts": []
+}

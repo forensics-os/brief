@@ -1,0 +1,28 @@
+仓库：sleuthkit/autopsy
+发布版本：Autopsy 4.23.0 (autopsy-4.23.0)
+发布时间：2026-04-15T18:09:37Z
+URL：https://github.com/sleuthkit/autopsy/releases/tag/autopsy-4.23.0
+
+新功能
+- MCP over STDIO 服务器（仅限 Windows）
+- 已签名的 EXE
+- 提取缩略图（Mark McKinnon）
+- 新增 PropertySheetEnrichment 扩展点
+- 新增 RMM 工具列表（Mark McKinnon）
+
+更新
+- 默认在摄取（ingest）期间禁用 Keyword Search 模块和电子邮件（regexp）搜索（速度较慢……）
+- Solr 性能：使用 Bin Protocol 替代 XML，并减少 Tika 初始化次数（SKL）
+- 如果不是手机，iLeapp 会更快退出（SKL）
+- 将 regripper 升级至 v4（Mark McKinnon）
+- 增加 zookeeper 超时时间（Mark McKinnon）
+- 解析 thumbcache（Mark McKinnon）
+- 用于 Windows Subsystem 的 lxss regripper（Mark McKinnon）
+- 更新 SRU（Mark McKinnon）
+- 更新 Prefetch（Mark McKinnon）
+- 更新 Commons-lang 库。更新 c3p0（SKL）
+- 修复了数据源模块的进度条未重置的 bug（SKL）
+- 扩展了 ContentProvider，以支持版本和反馈消息（SKL）
+- Cyber Triage 错误显示在树中的新节点中
+
+注意：我们观察到，如果有 EDR 同时监控案件文件夹和磁盘镜像，会出现显著的性能下降。请排除这些文件夹以提高性能。

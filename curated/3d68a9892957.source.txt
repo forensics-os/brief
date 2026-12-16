@@ -1,0 +1,153 @@
+By Doug Metz, Senior Security Forensics Specialist
+
+Key takeaways:
+
+- Axiom Cyber 10.5 brings custom detection to Mac investigations.
+
+The Indicators of Compromise Dashboard now accepts custom Sigma rules. MITRE ATT&CK analysis also now covers macOS Unified Logs, Microsoft 365, AWS CloudTrail and Google Cloud Platform logs. Investigators can add their own detection logic alongside the built-in rules. The ATT&CK tags give SOC, threat intel and incident response teams a shared way to describe findings.
+
+- Nebulock’s free macOS coreSigma ruleset fills a real gap, and loading it is simple.
+
+The core SigmaHQ set has only about 73 macOS rules, and they cover just two event types. coreSigma is open source and has 69 tested rules, plus a support matrix that shows which rules fired, were noisy or never matched.
+
+- Treat hits as leads, not conclusions, and tune what you load.
+
+A hit shows where to look. The surrounding evidence, such as persistence locations, downloaded files, browser activity and the Timeline view, confirms what happened.
+
+Mac endpoints keep turning up in investigations, and the detection content most of us rely on has lagged well behind what we have for Windows and Linux.
+
+Magnet Axiom Cyber 10.5 starts to close that gap.
+
+The Indicators of Compromise Dashboard now supports custom Sigma rules for MITRE ATT&CK analysis, and ATT&CK analysis now extends to macOS Unified Logs, Microsoft 365, AWS CloudTrail, and Google Cloud Platform logs.
+
+That matters because custom rules let you extend detection to fit your environment. Alongside the rules that ship with the product, you can add logic for the threats your organization faces.
+
+In this post, you’ll learn how to put that to work on macOS evidence. We’ll cover why Sigma and MITRE ATT&CK belong in your DFIR workflow, how to load a community macOS ruleset into Axiom Cyber, how to work the results, and how to tune what you load so the findings stay useful.
+
+Why Sigma and ATT&CK belong in your DFIR workflow
+
+Sigma gives you detection logic you can read, share, and reuse. A rule is a plain YAML file that describes what to look for, with a log source, a detection block, a severity level, and tags that map it to MITRE ATT&CK. Because the format is vendor-neutral, the same rule can travel between your SIEM, your hunting notes, and your forensic tools.
+
+That portability is the point for investigators. When you are working a case, you rarely have the luxury of writing a new detection from scratch. You want to apply what the community and your own team have already learned, then see the results in the context of the evidence.
+
+MITRE ATT&CK adds the shared language. When a rule hit is tagged with a tactic and technique, your findings line up with how the SOC, threat intel, and incident response teams already talk about adversary behavior. That makes handoffs cleaner and reports easier to defend.
+
+In Axiom Cyber, that context shows up where you start your analysis. The IOC Insights Dashboard highlights the ATT&CK tactics identified by Sigma rules. Click a tactic to jump to it in the MITRE ATT&CK artifact list or click a date to see what happened before and after in the Timeline view.
+
+The macOS gap, and a community ruleset that helps fill it
+
+Axiom Cyber’s built-in Sigma scanning has historically searched Windows and Linux evidence using the core rules from SigmaHQ. On the Mac side, that core set is thin. In late 2025, Nebulock counted roughly 73 macOS rules in the Sigma repository, covering only two event types: process creation and file events. Meanwhile, macOS records far more security-relevant activity than that, including TCC privacy changes, Gatekeeper decisions, XProtect detections, and authentication events.
+
+The macOS coreSigma ruleset from Nebulock has proven to be a great start. It is open source under the MIT license, and its rules are written against two telemetry sources:
+
+- Endpoint Security Framework (ESF) rules, written for live telemetry collected with Apple’s eslogger.
+
+- Unified Log rules, written for macOS Unified Logs, the source Axiom Cyber 10.5 now brings into ATT&CK analysis.
+
+As of Nebulock’s November 2026 update, coreSigma includes 69 rules, and each one carries a tested status in a published support matrix. That matrix tells you whether a rule fired, was noisy, or never matched in Nebulock’s simulations. It is a useful filter before you load anything.
+
+I have contributed a handful of rule updates to the project, mainly to align the ATT&CK tags with ATT&CK 20, so the techniques your findings reference stay current.
+
+Loading the rules into Axiom Cyber
+
+Here is the workflow I use to get a community ruleset into a case.
+
+1
+
+Step 1: Get the rules
+
+Clone or download the macos-coresigma repository. The rules are plain .yml files organized by telemetry source.
+
+2
+
+Step 2: Choose what to load
+
+Copy the rules you want into a working folder of your own. Start with the Unified Log rules, since that is the macOS source Axiom Cyber 10.5 supports for ATT&CK analysis. Check the support matrix and skip rules marked noisy or silent until you have a reason to use them.
+
+3
+
+Step 3: Check each rule before you load it
+
+Open the file and confirm the items in the table below.
+
+4
+
+Step 4: Add the rules in Axiom Process
+
+You have two options. Option one: zip all of your rule collections into a single archive and point Axiom Cyber to it. Option two: point Axiom Cyber at the sigma_core zip, then copy your additional rules into the rules directory under the Axiom Program Files folder, either manually or with a script.
+
+C:\Program Files\Magnet Forensics\Magnet AXIOM\MITREATTACK\rules
+
+5
+
+Step 5: Process the macOS evidence with ATT&CK analysis turned on
+
+In the Axiom Process navigate to Identify Indicators of Compromise and select the rules you want to apply under Custom Sigma Rules.
+
+Note: if you are processing a Mac source you will be alerted to turn on Unified Logs as that is not enabled by default in processing.
+
+6
+
+Step 6: Review the results
+
+Open the IOC Insights Dashboard and the MITRE ATT&CK artifact list in Axiom Examine.
+
+Before you load a rule, confirm these fields.
+
+Field
+
+What to confirm
+
+logsource
+
+Product is macOS, and the service matches the evidence you are processing, such as unifiedlog.
+
+level
+
+Reflects how you want hits prioritized. Rules of every level report, including low.
+
+tags
+
+Includes the ATT&CK tactic and technique tags, so hits map correctly.
+
+status
+
+Experimental rules deserve extra scrutiny during validation.
+
+detection
+
+Uses fields and modifiers your processing supports. Test with a sample that’s known to be good first.
+
+Working the results
+
+Treat Sigma hits as leads, not conclusions. A hit tells you where to look, and the surrounding evidence tells you what happened.
+
+Start on the IOC Insights Dashboard and see which ATT&CK tactics your rules flagged. Click into a tactic to land in the MITRE ATT&CK artifact list, then read the matched log entries along with the rule’s description and references. From there, use the Timeline view to see what happened on either side of the hit.
+
+A good example is the ClickFix paste-and-run intrusion chain that Microsoft, Unit 42, and Jamf have all written up this year, where a victim is tricked into pasting a command into Terminal. Unified Logs can show traces around Gatekeeper decisions, quarantine handling, and keychain activity. Those traces are valuable, but they work best as corroboration.
+
+That is where the rest of the case does the work. Pivot from the hit to the artifacts that confirm or refute it, such as persistence locations, downloaded files, and browser activity, and build your timeline from there. The ATT&CK tags then give you a clean way to describe what you found when you report it.
+
+Tuning, caveats, and writing your own rules
+
+A community ruleset is a starting point. These habits keep it useful.
+
+- Loading is not detecting. Validate each rule against evidence where you know the behavior is present.
+
+- Use severity to triage. Rules of every level report in Axiom Cyber, low included, so assign each rule’s severity deliberately to help you prioritize hits.
+
+- Expect noise from broad rules. Review hits from new rules before you trust them and keep notes on what you exclude and why.
+
+- Keep your own copy under version control. Pin the version you tested, record your edits, and merge upstream updates deliberately.
+
+When the community rules do not cover your case, write your own. Use product: macos and the Unified Log service in the rule’s log source, tag the ATT&CK tactic and technique, set a severity level, and test it against a known-good image before it touches a live case. If the rule is broadly useful, consider contributing it back to the project. That is how the macOS ruleset got better in the first place.
+
+Bring your own detection logic
+
+Custom Sigma support turns Axiom Cyber 10.5 into a place where your team’s detection knowledge travels with the case. Pair it with a community ruleset like macOS coreSigma, validate what you load, and tune it to your environment, and you get ATT&CK-mapped findings on Mac evidence that fit how your organization already works.
+
+If you want to try this on your own macOS evidence, request a free trial of Magnet Axiom Cyber or speak with our team for a personalized demo. Already an Axiom Cyber user? Upgrade to version 10.5 in the Support Portal.
+
+About the author
+
+Doug Metz is a Senior Security Forensics Specialist at Magnet Forensics. He joined Magnet in 2021, bringing over 13 years of experience as an Incident Response Manager. Doug currently serves as Vice President for the Delaware Valley Philadelphia chapter of the HTCIA. Doug hosts the Cyber Unpacked webinar series, exploring topics in digital forensics and incident response for the enterprise.

@@ -1,0 +1,26 @@
+{
+  "id": "f59f039c807c",
+  "title": "12G显存本地部署 Qwen4-35B-A3B：Strata 接入与 E01 镜像取证实测（21 题得 57/59 分）",
+  "url": "https://mp.weixin.qq.com/s/BHbK00lkFBYdXJzB5Bx3kg",
+  "checked_at": "2026-12-16T11:33:08+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/f59f039c807c.txt",
+  "source_path": "curated/f59f039c807c.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/f59f039c807c.md",
+  "summary_sha256": "5356113b39bb7367fb6c080c8689a7a4717aa3cd92122f5d3778b46f9efa2846",
+  "source_sha256": "efabf4254e6a05f08f1d635f2c211f7c841b10e8ac7cf4cdf4b39a3bca5ee9cd",
+  "transcript_sha256": "",
+  "image_count": 38,
+  "images_manifest_sha256": "7ddb9f250e2ae6f047235ec5cbdebb433cd97d7f57e1e513e690edfe428da92f",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "contradiction",
+      "detail": "总结复述原文的「降低思考等级」这一调优动作，但随附截图（图13）显示当时的参数状态为 thinking=on、effort=high，图12则显示 thinking 从 off 改为 on；原文同样未提供「降低思考等级」后的截图佐证。总结忠实沿用了原文表述，未伪造数据，属于承袭原文的文字与截图细节不一致，提示读者留意即可，不影响拦截。"
+    }
+  ],
+  "blocked_excerpts": []
+}

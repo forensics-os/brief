@@ -1,0 +1,18 @@
+{
+  "id": "90577924cdc0",
+  "title": "车辆加密的兴起及其对车辆取证的影响",
+  "url": "https://www.magnetforensics.com/blog/the-rise-of-vehicle-encryption-what-it-means-for-vehicle-forensics",
+  "checked_at": "2026-12-16T09:04:59+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/90577924cdc0.txt",
+  "source_path": "curated/90577924cdc0.source.txt",
+  "transcript_path": "curated/90577924cdc0.transcript.txt",
+  "qc_original_path": "qc/originals/90577924cdc0.md",
+  "summary_sha256": "925fd963dae21919c8e712f471ace1059bfa08dc3a98cdc8bef656931ab03307",
+  "source_sha256": "fc7037c27b207d59fe56ab5be3a04b61ecd7ffc851f96352d39331d2a868c177",
+  "transcript_sha256": "49a0c78a608f5abeb50dd876930bea67f974a14ed939c0ee931fbc37845c7de3",
+  "issues": [],
+  "blocked_excerpts": []
+}

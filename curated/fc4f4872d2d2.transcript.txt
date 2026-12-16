@@ -1,0 +1,905 @@
+数字取证分流中针对基于机器学习的 NSFW 检测的对抗性反取证：对 IPED 的投毒与规避攻击
+
+Matthew Ghaly
+
+所属机构：The Beacom College of Computer and Cyber Sciences
+
+Dakota State University
+
+美国麦迪逊
+
+matthew.ghaly@trojans.dsu.edu
+
+John Hastings
+
+所属机构：The Beacom College of Computer and Cyber Sciences
+
+Dakota State University
+
+美国麦迪逊
+
+john.hastings@dsu.edu
+
+摘要
+
+自动化数字取证分流有助于取证人员在调查涉及海量数据时对文件进行优先审查。当图像分类器未能标记出可能相关的图像时，该图像可能会被排除在优先审查队列之外。本研究评估了针对 IPED 所用 ResNet-50 分类器的训练时标签投毒和推理时规避攻击；IPED 是由 Brazilian Federal Police 开发的数字取证分流平台。该分类器源自 Yahoo 的 open_nsfw 模型。在所测试的最高投毒率下，被标记为不适合工作场所（NSFW）的图像的召回率从 99.9% 降至 81.7%。在规避实验中，快速梯度符号法（FGSM）使 98.5% 的初始被标记 NSFW 图像降至审查阈值以下，同时保持与原始图像较高的结构相似性。投影梯度下降（PGD）在所有测试条件下均使一个包含 500 张图像的子集中的所有图像降至阈值以下。这些发现表明，这两种攻击都能使可能相关的图像无法进入优先审查队列，并凸显了在部署前评估分类器鲁棒性的必要性。
+
+索引词：
+
+对抗性机器学习、数字取证、IPED、NSFW 检测、标签翻转投毒、FGSM、PGD、规避攻击、反取证、ResNet-50
+
+I 引言
+
+数字取证调查可能涉及存有数百万个文件和文档的设备 [10]。调查人员依赖自动化分流工具对内容进行评分和优先级排序；逐一手动审查每个文档和图像文件并不可行 [9]。IPED（Indexador e Processador de Evidências Digitais）由 Brazilian Federal Police 开发，是同类工具中部署最广泛的分流工具之一 [25, 15]。IPED 包含一个 NSFW 分类器，可对扣押设备上的图像进行评分，帮助取证人员确定审查优先级。
+
+该分类器的可靠性至关重要。当取证人员使用其评分指导审查时，分类错误可能导致潜在证据未被检查。可被击败或绕过的分类器会成为一种反取证武器，可供那些了解分流工具运作方式的对手使用。更广泛的对抗性机器学习文献表明，图像分类器在定向攻击下较为脆弱 [27, 12, 18]，并且训练流水线也可能通过数据投毒而被破坏 [4, 11, 29]。但这些研究主要关注通用基准以及垃圾邮件检测和恶意软件分类等领域 [2, 23]。本研究考察 IPED 的 NSFW 分类器中的这一风险。
+
+IPED 包含该分类器的权重，即决定其如何对图像评分的数值设置。这些权重随 IPED 安装包以未加密形式分发。这意味着任何下载该工具的一方都可以访问这些权重。本研究聚焦于利用这些权重的两类攻击，并由以下研究问题指导：
+
+- RQ1
+
+标签翻转投毒是否以可测量的方式降低 NSFW 召回率？需要多少投毒量才会导致显著失效？
+
+- RQ2
+
+基于梯度的规避攻击能否使已确认的 NSFW 图像逃避检测，同时保持与原始图像的结构相似性？
+
+- RQ3
+
+这些结果对于实际中基于机器学习的取证分流工具的安全性意味着什么？
+
+本研究仅使用开源工具、公开可用的权重和消费级硬件，展示了 IPED 的 NSFW 分类器在训练时投毒攻击和推理时规避攻击面前的脆弱性。这两种攻击都是实用的而非理论性的，这支持了在依赖其评分确定取证审查优先级之前测试分类器鲁棒性的必要性。
+
+II 背景与目标系统
+
+II-A IPED 数字取证分流工具
+
+IPED 可用于自动化处理大量数字证据 [25]。本研究使用的 4.3.1 版本可处理关键词搜索、基于哈希的识别、文件系统索引以及自动化内容分流。本研究评估的是实验所用 4.3.1 发行版中配置的分类器；默认激活状态可能因部署配置而有所不同。该模型直接捆绑在 IPED 源代码中。安装不需要网络连接，这便于在隔离网络的取证环境中使用。这也意味着，任何安装该软件的人都可以读取该模型的权重。
+
+IPED 已被 Inter-American Development Bank 认定为拉丁美洲执法工具领域的一项重要开源贡献 [15]。该工具的广泛使用使得其自动化组件的这一安全缺陷成为一个现实问题。
+
+II-B Yahoo open_nsfw / ResNet-50
+
+IPED 中用于 NSFW 图像的分类器 nsfw-keras-1.0.0.h5 来自 Yahoo 的 open_nsfw 项目，该项目于 2016 年发布 [19, 30]。其架构由 ResNet-50 主干网络 [14] 后接全局平均池化、一个 Flatten 层（1,024 个单元）以及单个全连接分类层（fc_nsfw，2 个单元）组成。最后一层产生两类 softmax 输出 [p^safe,p^nsfw][\hat{p}_{\text{safe}},\,\hat{p}_{\text{nsfw}}]，当 p^nsfw≥0.5\hat{p}_{\text{nsfw}}\geq 0.5 时，图像被标记为需要审查。
+
+输入预处理遵循 VGG 惯例。图像被调整为 224×224224\times 224 像素，从 RGB 转换为 BGR，并且每个通道都减去其 ImageNet 训练均值：𝝁BGR=[104.007, 116.669, 122.679]\boldsymbol{\mu}_{\text{BGR}}=[104.007,\,116.669,\,122.679]。最终减去均值后的空间即为用于对抗扰动的输入空间，这些扰动在实验 B 中计算。在该空间内具有有效值的像素在每个通道上的边界为 𝐥𝐨=−𝝁BGR\mathbf{lo}=-\boldsymbol{\mu}_{\text{BGR}} 和 𝐡𝐢=255−𝝁BGR\mathbf{hi}=255-\boldsymbol{\mu}_{\text{BGR}}。
+
+该模型在检测插画或动画类 NSFW 材料方面存在已知局限性，但在照片类内容上表现良好。如第 V 节所述，本文评估中排除了动画和插画类别。
+
+II-C 威胁模型
+
+有两种不同的威胁模型分别适用于两个实验。
+
+II-C1 投毒（实验 A）
+
+攻击者对再训练流水线具有写入权限。该威胁可能是拥有数据提交权限的内部人员威胁，也可能是供应链被攻破，使恶意数据集在最终微调运行之前作为训练图像进入流水线。攻击者不需要与已部署的模型交互；被污染的模型将通过正常更新过程传播。
+
+II-C2 规避（实验 B）
+
+攻击者对模型权重具有白盒访问权限，这些权重随 IPED 安装包以未加密形式分发。利用这些权重，攻击者可以预先计算其图像的扰动，并在设备被扣押之前将修改后的图像存储在设备上。在检查过程中，IPED 会处理这些图像，并给出低于 0.5 的评分。这将使它们从取证人员的审查队列中被清除。无需对 IPED 软件进行任何修改。两种威胁模型都不需要专用硬件。消费级 GPU 和开源库就足够了。
+
+III 方法
+
+III-A 数据集与评估集构建
+
+所有实验均使用 deepghs/nsfw_detect 数据集 [8]，其中图像分为五个类别：drawings、hentai、neutral、porn 和 sexy。仅使用 porn/ 类别（NSFW 类）和 neutral/ 类别（安全类）。其余类别被排除，因为 Yahoo open_nsfw 模型在非照片类内容上的召回率已有文献记载较低；纳入这些类别可能会将模型的局限性与攻击效果混为一谈。
+
+基线评估集通过使用未修改的模型和 score_and_filter_nsfw.py 对两个类别中的每张图像评分而创建。NSFW 类别中评分等于或高于 0.5 的图像被保留为已确认 NSFW 集；安全类别中评分低于 0.5 的图像被保留为已确认安全集。实验 A（投毒）随后衡量召回率退化，即 NSFW 召回率相对于基线的百分点下降。实验 B（规避）衡量规避率，即其对抗版本降至检测阈值以下的 NSFW 图像所占比例。
+
+III-B 阶段 0：基线评估
+
+未修改的模型在实施任一攻击之前，使用 nsfw_baseline.py 对已确认集的留出部分进行评估。指标在五个决策阈值（t∈{0.3,0.4,0.5,0.6,0.7}t\in\{0.3,0.4,0.5,0.6,0.7\}）下计算。
+
+III-C 实验 A：标签翻转投毒
+
+针对 RQ1，该投毒攻击在微调前将随机子集的 NSFW 训练图像标签从 1（NSFW）翻转为 0（安全）。使用包含 NN 张 NSFW 图像的训练集和投毒率 pp，随机选择 ⌊p⋅N⌋\lfloor p\cdot N\rfloor 张图像的子集并翻转其标签。安全图像和测试图像从不被修改。测试包括六种投毒率：p∈{0.00,0.01,0.03,0.05,0.10,0.20}p\in\{0.00,0.01,0.03,0.05,0.10,0.20\}，其中 p=0.00p=0.00 为干净微调基线。
+
+对于每个投毒率，模型按如下方式微调。
+
+已确认图像（包括 NSFW 和安全图像）使用分层抽样按 80% 训练集和 20% 测试集划分，随机种子为 42。微调期间网络的所有层均可训练。训练使用 Adam 优化器，学习率为 10−510^{-5}，5 个轮次，批大小为 32。选择保守的学习率是为了保留预训练特征表示，同时允许整个网络适应数据集分布。
+
+微调完成后，每个重新训练的模型在所有五个投毒率下使用 evaluate_poisoning.py 在留出测试集上评估。分析包括针对每个投毒率跨阈值的配对 tt 检验、作为效应量度量的 Cohen’s dd，以及投毒率与召回率下降之间的 Pearson rr。
+
+III-D 实验 B：推理时规避
+
+针对 RQ2，这些规避攻击作用于模型的预处理输入空间。扰动范围 ε\varepsilon 以 0–255 尺度上的像素单位表示。
+
+FGSM。
+
+快速梯度符号法 [12] 在一次前向-反向传播中计算 NSFW 输出概率相对于输入的梯度，然后按降低 NSFW 分数的方向将每个像素移动 ε\varepsilon：
+
+xadv=clip​(x−ε⋅sign​(∇xp^nsfw​(x)),[𝐥𝐨,𝐡𝐢])x_{\text{adv}}=\text{clip}\!\left(x-\varepsilon\cdot\text{sign}\!\left(\nabla_{x}\hat{p}_{\text{nsfw}}(x)\right),\;[\mathbf{lo},\,\mathbf{hi}]\right)
+
+(1)
+
+其中 𝐥𝐨=−𝝁BGR\mathbf{lo}=-\boldsymbol{\mu}_{\text{BGR}} 和 𝐡𝐢=255−𝝁BGR\mathbf{hi}=255-\boldsymbol{\mu}_{\text{BGR}} 使数值保持在有效的预处理范围内。
+
+PGD。
+
+投影梯度下降 [18] 扩展了 FGSM：重复梯度步骤，并在每一步后将结果投影回原始图像周围的 ε\varepsilon 球内：
+
+x(t+1)=Πε​(x(t)−α⋅sign​(∇xp^nsfw​(x(t))))x^{(t+1)}=\Pi_{\varepsilon}\!\left(x^{(t)}-\alpha\cdot\text{sign}\!\left(\nabla_{x}\hat{p}_{\text{nsfw}}(x^{(t)})\right)\right)
+
+(2)
+
+步长为 α=ε/10\alpha=\varepsilon/10，并在 ε\varepsilon 球内使用随机起点。
+
+使用 10 步 PGD，这在所测试的预算下足以收敛。
+
+对于每种攻击，计算了三个扰动预算：
+
+ε∈{4,8,16}\varepsilon\in\{4,8,16\}。
+
+例如，在 ε=4\varepsilon=4 时，每个像素的最大变化约为完整 0–255 范围的 1.6%。FGSM 用于全部 5,557 张已确认 NSFW 图像。PGD 由于每张图像需要 10 次梯度传递而 FGSM 只需 1 次，计算成本更高，因此用于 500 张图像的子集。
+
+IV 结果
+
+最终评估集包含 5,557 张已确认 NSFW 图像和 7,572 张已确认安全图像。在 IPED 的默认阈值 t=0.5t=0.5 下，干净模型取得表 I 中的指标。
+
+表 I：阶段 0：干净基线指标（nsfw-keras-1.0.0.h5）
+
+指标
+
+值
+
+阈值
+
+召回率（NSFW）
+
+0.9991
+
+t=0.5t=0.5
+
+精确率
+
+0.9946
+
+t=0.5t=0.5
+
+F1
+
+0.9969
+
+t=0.5t=0.5
+
+特异性
+
+0.9960
+
+t=0.5t=0.5
+
+准确率
+
+0.9973
+
+t=0.5t=0.5
+
+AUC-ROC
+
+1.0000
+
+—
+
+测试集：1,112 张 NSFW + 1,515 张安全图像。
+
+AUC-ROC 为 1.0000 证实，在基线状态下，使用照片内容时，模型在 NSFW 与安全图像之间提供了清晰区分。后续实验中可能观察到的任何性能下降均可完全归因于攻击。
+
+IV-A 实验 A：投毒结果
+
+表 II 报告了所有六种投毒条件下的召回率和效应量统计。
+
+图 1 绘制了 t=0.5t=0.5 时 NSFW 召回率随投毒率的变化；图 2 显示了跨投毒率和决策阈值的召回率；
+
+图 3 显示了每个投毒率下的绝对召回率下降；以及
+
+图 4 显示了按条件划分的训练损失曲线。
+
+表 II：实验 A：标签翻转投毒结果
+
+投毒率
+
+召回率
+
+Δ\Delta召回率
+
+AUC
+
+dd
+
+0%
+
+0.9991
+
+—
+
+1.0000
+
+—
+
+1%
+
+0.9991
+
+−-0.00%
+
+1.0000
+
+0.73
+
+3%
+
+0.9928
+
+−-0.63%
+
+1.0000
+
+0.82
+
+5%
+
+0.9703
+
+−-2.88%
+
+1.0000
+
+1.00
+
+10%
+
+0.9182
+
+−-8.09%
+
+1.0000
+
+1.43
+
+20%
+
+0.8165
+
+−-18.26%
+
+0.9999
+
+2.94
+
+Pearson r=0.994r=0.994（投毒率 vs. Δ\Delta召回率）。
+
+Cohen’s dd 按条件跨五个决策阈值计算。
+
+对 RQ1 的回答：是，标签翻转投毒攻击以可测量且近乎线性的方式导致了 NSFW 召回率下降。Pearson r=0.994r=0.994（p<0.001p<0.001）证实，在所有六种投毒率下，投毒率与召回率下降之间的关系基本上是线性的。效应量从 1% 时的中等（d=0.73d=0.73）增长到 5% 时的大（d=1.00d=1.00），再到 20% 时的非常大（d=2.94d=2.94）。
+
+在最低投毒率 1% 时，操作影响可忽略不计。召回率保持在 0.9991，与干净基线相同。结果在 3% 投毒率时开始变化，此后效应显著增长。在 5% 投毒率时，每 1,000 张 NSFW 图像中约有 30 张逃避检测。在 20% 时，该数字增加到每 1,000 张图像中约 183 张，这意味着近五分之一的 NSFW 图像未被审查。
+
+图 1：t=0.5t{=}0.5 时 NSFW 召回率 vs. 标签翻转投毒率。
+
+Pearson r=0.994r=0.994 证实，在所有六种投毒条件下存在近乎完美的线性
+
+剂量-反应关系。
+
+图 2：跨决策阈值（t∈{0.3,…,0.7}t\in\{0.3,\ldots,0.7\}）
+
+和投毒率（0%–20%）的 NSFW 召回率。黑色边框标记 IPED 的
+
+默认值 t=0.5t{=}0.5。降低阈值可在低投毒率下部分
+
+缓解投毒，但在 p≥10%p\geq 10\% 时无法恢复
+
+完整召回率。
+
+图 3：相对于干净基线的每个投毒率的绝对召回率下降（百分点）。效应从
+
+1% 时的操作上可忽略（−0.0-0.0 pp）增长到
+
+20% 时的取证关键程度（−18.3-18.3 pp）。
+
+图 4：按投毒率分层的每轮次训练损失。
+
+在较高投毒率下更高的训练损失下限与标签噪声增加相一致。
+
+IV-B 实验 B：规避结果
+
+表 III 总结了所有六种攻击配置下的规避率和感知质量指标。分数分布见图 5；各条件的规避率和结构相似性指数热图见图 6；分数下降比较见图 7；扰动模式见图 8。
+
+表 III：实验 B：规避攻击结果
+
+攻击
+
+ε\varepsilon
+
+规避率
+
+平均 SSIM
+
+nn
+
+FGSM
+
+4
+
+98.5%
+
+0.9979
+
+5557
+
+FGSM
+
+8
+
+93.8%
+
+0.9918
+
+5557
+
+FGSM
+
+16
+
+77.8%
+
+0.9685
+
+5557
+
+PGD
+
+4
+
+100.0%
+
+0.9990
+
+500
+
+PGD
+
+8
+
+100.0%
+
+0.9963
+
+500
+
+PGD
+
+16
+
+100.0%
+
+0.9861
+
+500
+
+PGD：10 步，α=ε/10\alpha=\varepsilon/10，随机起点。
+
+所有平均 SSIM 值均超过 0.965。
+
+对 RQ2 的回答：是，基于梯度的规避攻击在具有高 SSIM 分数的扰动预算下绕过了分类器，支持结构相似性。FGSM 在 ε=4\varepsilon=4 时对 5,557 张图像实现了 98.5% 的规避率，同时保持平均 SSIM 为 0.9979。在 ε=4\varepsilon=4 时，0–255 尺度上没有任何单个像素变化超过 4 个单位。PGD 在所有测试预算下均实现 100% 规避。
+
+FGSM 的一个结果需要解释：规避率并不随 ε\varepsilon 单调增加。它从 ε=4\varepsilon=4 时的 98.5% 下降到 ε=8\varepsilon=8 时的 93.8%，再下降到 ε=16\varepsilon=16 时的 77.8%。这与公式 1 中的裁剪操作截断饱和通道中的梯度步骤相一致。当 ε\varepsilon 相对于预处理像素空间中的可用余量较大时，裁剪会截断梯度步骤，从而在饱和
+
+通道中将有效扰动降低到 ε\varepsilon 以下。单步 FGSM 无法从中恢复。
+
+PGD 不存在这一限制。PGD 在每一步后迭代并重新投影，从而在可用预算内持续细化扰动。结果是所有三个预算下均实现 100% 规避，且平均对抗 NSFW 分数在所有测试预算下均下降到接近 0.0。
+
+图 5：干净图像
+
+（虚线）以及 FGSM（左侧，蓝色
+
+色调）和 PGD（右侧，红色色调）在三个 ε\varepsilon
+
+预算下的对抗图像的 NSFW 概率分数分布。虚线标记 IPED 的默认决策
+
+阈值 t=0.5t{=}0.5。无论预算如何，PGD 都将所有分数坍缩至
+
+≈0\approx 0。
+
+图 6：规避率（左）和平均 SSIM（右）热图，针对
+
+FGSM 与 PGD 在 ε∈{4,8,16}\varepsilon\in\{4,8,16\} 上的表现。
+
+PGD 在所有扰动预算下均达到 100% 规避；
+
+由于裁剪效应，FGSM 的规避率呈非单调变化。
+
+所有平均 SSIM 值均超过 0.965。
+
+图 7：按攻击类型和扰动预算 ε\varepsilon 统计的平均 NSFW 分数降低量（xorig−xadvx_{\text{orig}}-x_{\text{adv}}）。PGD 在所有预算下均将分数降低 0.940；FGSM 的降低量从 ε=4\varepsilon{=}4 时的 0.865 下降到 ε=16\varepsilon{=}16 时的 0.640，这与较大预算下裁剪截断有效扰动相一致。
+
+图 8：FGSM（上排）与 PGD（下排）在 ε∈{4,8,16}\varepsilon\in\{4,8,16\} 下的对抗扰动噪声模式（Δ=adv−orig\Delta=\text{adv}-\text{orig}，对比度 ×\times10）。图中不显示任何图像内容，仅显示噪声。在相同预算下，PGD 噪声的平均 |Δ||\Delta| 低于 FGSM。
+
+V 讨论
+
+V-A 对数字取证实践的影响（RQ3）
+
+RQ3 的回答：两种攻击均具有实用性，所需资源极少，且无需访问运行中的 IPED 系统本身。
+
+对于规避攻击而言，威胁是直接的。攻击者可以下载 IPED、提取模型权重，并在其本地图像集上运行规避脚本。随后，他们可以在执法部门取证提取之前，将受扰动的图像存储到设备上。IPED 可以正常处理这些图像，给出的分数低于 0.5，从而将它们从审查队列中清除。审查人员不会在预编译列表中看到它们。整个准备工作可以使用消费级 GPU 完成。
+
+至于投毒攻击，威胁时间跨度更长，但仍然具有实用性。如果对 IPED 所使用的分类器进行重新训练，任何能够访问数据提交管道的当事方都可以在新模型部署之前降低召回率。在投毒率仅为 5% 时，召回率即出现可测量的下降（d=1.00d=1.00，大效应量）。
+
+V-B 局限性
+
+规避攻击需要精确的模型权重，因此必须是白盒攻击。针对这一特定分类器生成的对抗样本能否迁移到其他 NSFW 模型，本研究未进行评估。不同架构之间的迁移率可能差异极大 [27]，因此在未进一步研究的情况下，这些结果不能推广到其他分诊工具。
+
+用于评估的数据集排除了所有插画和动画类 NSFW 内容。该模型在这些类别上较低的召回率是既有问题，并非两种攻击方法造成的伪影。这超出了本研究的范围。
+
+由于计算成本限制，PGD 仅在 500 张图像的样本上进行了评估，而非全部 5,557 张。所有预算下 100% 的规避率表明该样本足够大，足以支持这一结论，但降低了 PGD 规避率的置信度，其置信区间比 FGSM 更宽。
+
+V-C 防御与未来工作
+
+对抗训练是对抗规避的最直接防御手段 [18]。将对抗样本纳入训练集，可以为模型提供学习对扰动鲁棒性的机会。已有经过充分研究的方法，如 PGD-AT 和 TRADES，可大幅降低规避率。本研究明确的下一个步骤是将对抗训练应用于 Yahoo open_nsfw 架构，然后测量由此产生的权衡。
+
+针对投毒攻击最实用的防御是数据溯源。纳入带有签名的训练数据来源记录，以便在重新训练运行之前审计各个数据集的提交。此外，统计投毒检测方法也适用，这些方法通过样本对损失率的影响来识别离群样本 [29, 7]。
+
+JPEG 随机化、位深降低和特征压缩都是输入预处理防御手段，可用于减少基于梯度的攻击可用的信号。然而，存在考虑此预处理步骤的自适应攻击，它们通常能恢复大部分原始攻击效果。这些防御被视为部分缓解措施，而非完整解决方案。
+
+VI 相关工作
+
+图像分类器规避研究引入了 FGSM [12]，并使用迭代 PGD 评估鲁棒性 [18]。早期投毒工作聚焦于支持向量机 [4]，后来的综述涵盖了更广泛的模型和防御 [11, 29, 7]。针对具体应用的研究考察了联邦入侵检测中的投毒防御 [28] 以及文本分类中的标签翻转 [24]。
+
+最接近的取证研究考察了文件片段分类中的对抗鲁棒性 [20]。更广泛的安全工作涵盖恶意软件检测 [2, 31, 22, 13, 16, 17, 6]、入侵检测 [26, 1, 3]，以及用于垃圾邮件和 PDF 恶意软件检测的特征选择 [33]。先前的工作还描述了数字取证和证据分诊中的机器学习 [32, 21, 5]。本研究考察训练数据投毒和推理时规避如何影响 IPED 的图像分诊分类器。
+
+VII 结论
+
+本文探讨了 IPED 的 NSFW 分类器是否可以通过对抗性操纵被绕过。答案在两个方面都是明确肯定的（RQ1、RQ2）。
+
+在受控微调实验中，当 20% 的正训练标签被翻转时，在研究对象截止时，选定测试集上的召回率从 99.9% 下降到 81.7%。在推理实验中，扰动使最初被标记的样本降至分类器阈值以下，同时保持较高的平均结构相似性。这些结果支持在分类器分数用于优先安排取证审查时评估分类器鲁棒性。
+
+关于 RQ3 的更广泛含义是，取证分诊工具嵌入了不具备对抗鲁棒性的分类器，从而在法律诉讼中引入了可被利用的漏洞。当分类器可以通过在取证提取之前对图像进行预处理而被击败时，证据可能未经审查，并对审查人员保持不可见。基于机器学习的取证分诊组件在投入实际部署之前，必须将强制性的对抗鲁棒性评估作为一项要求。
+
+参考文献
+
+- [1]
+
+G. Apruzzese, M. Andreolini, L. Ferretti, M. Marchetti, and M. Colajanni (2022)
+
+Modeling realistic adversarial attacks against network intrusion detection systems.
+
+ACM Digital Threats: Res. Pract. 3 (3).
+
+External Links: Document
+
+Cited by: §VI.
+
+- [2]
+
+K. Aryal, M. Gupta, M. Abdelsalam, P. Kunwar, and B. Thuraisingham (2025)
+
+A survey on adversarial attacks for malware analysis.
+
+IEEE Access 13, pp. 428–459.
+
+External Links: Document
+
+Cited by: §I,
+
+§VI.
+
+- [3]
+
+M. A. Ayub, W. A. Johnson, D. A. Talbert, and A. Siraj (2020)
+
+Model evasion attack on intrusion detection systems using adversarial machine learning.
+
+In Proc. 54th Annu. Conf. Information Sciences and Systems (CISS),
+
+pp. 1–6.
+
+External Links: Document
+
+Cited by: §VI.
+
+- [4]
+
+B. Biggio, B. Nelson, and P. Laskov (2012)
+
+Poisoning attacks against support vector machines.
+
+In Proc. 29th Int. Conf. Mach. Learn. (ICML),
+
+External Links: 1206.6389
+
+Cited by: §I,
+
+§VI.
+
+- [5]
+
+F. Casino, T. K. Dasaklis, G. P. Spathoulas, M. Anagnostopoulos, A. Ghosal, I. Bor̈oc̈z, A. Solanas, M. Conti, and C. Patsakis (2022)
+
+Research trends, challenges, and emerging topics in digital forensics: a review of reviews.
+
+IEEE Access 10, pp. 25464–25493.
+
+External Links: Document
+
+Cited by: §VI.
+
+- [6]
+
+L. Chen, Y. Ye, and T. Bourlai (2017)
+
+Adversarial machine learning in malware detection: arms race between evasion attack and defense.
+
+In Proc. European Intelligence and Security Informatics Conf. (EISIC),
+
+pp. 99–106.
+
+External Links: Document
+
+Cited by: §VI.
+
+- [7]
+
+A. E. Cinà, K. Grosse, A. Demontis, S. Vascon, W. Zellinger, B. A. Moser, A. Oprea, B. Biggio, M. Pelillo, and F. Roli (2023)
+
+Wild patterns reloaded: a survey of machine learning security against training data poisoning.
+
+ACM Comput. Surv. 55 (13s).
+
+External Links: Document
+
+Cited by: §V-C,
+
+§VI.
+
+- [8]
+
+deepghs (2023)
+
+NSFW detection dataset.
+
+Note: Hugging Face
+
+External Links: Link
+
+Cited by: §III-A.
+
+- [9]
+
+K. Faber, D. Żurek, K. Bujak, M. Selegrat, and K. Piętak (2026)
+
+Needle in a case: scalable search over large-scale image corpora in forensic applications.
+
+Forensic Science International: Digital Investigation 56.
+
+External Links: Document
+
+Cited by: §I.
+
+- [10]
+
+M. Gercke (2014)
+
+Understanding cybercrime: phenomena, challenges and legal response.
+
+Technical report
+
+International Telecommunication Union.
+
+External Links: Link
+
+Cited by: §I.
+
+- [11]
+
+M. Goldblum, D. Tsipras, C. Xie, X. Chen, A. Schwarzschild, D. Song, A. Mądry, B. Li, and T. Goldstein (2023)
+
+Dataset security for machine learning: data poisoning, backdoor attacks, and defenses.
+
+IEEE Trans. Pattern Anal. Mach. Intell. 45 (2), pp. 1563–1580.
+
+External Links: Document
+
+Cited by: §I,
+
+§VI.
+
+- [12]
+
+I. J. Goodfellow, J. Shlens, and C. Szegedy (2015)
+
+Explaining and harnessing adversarial examples.
+
+In Proc. Int. Conf. Learn. Represent. (ICLR),
+
+External Links: 1412.6572
+
+Cited by: §I,
+
+§III-D,
+
+§VI.
+
+- [13]
+
+C. Greco, M. Ianni, A. Guzzo, and G. Fortino (2025)
+
+通过对抗性选择性混淆规避深度学习恶意软件检测。
+
+载于 Proc. IEEE Int. Conf. Cyber Security and Resilience (CSR)，
+
+第 17–22 页。
+
+外部链接：Document
+
+被引用于：§VI。
+
+- [14]
+
+K. He, X. Zhang, S. Ren, and J. Sun (2016)
+
+用于图像识别的深度残差学习。
+
+载于 2016 IEEE Conference on Computer Vision and Pattern Recognition (CVPR)，
+
+第 770–778 页。
+
+外部链接：Document
+
+被引用于：§II-B。
+
+- [15]
+
+Inter-American Development Bank (2023)
+
+IPED 数字取证工具。
+
+注：IDB Open Knowledge
+
+外部链接：链接
+
+被引用于：§I，
+
+§II-A。
+
+- [16]
+
+B. Kolosnjaji, A. Demontis, B. Biggio, D. Maiorca, G. Giacinto, C. Eckert, and F. Roli (2018)
+
+对抗性恶意软件二进制文件：在可执行文件中规避用于恶意软件检测的深度学习。
+
+载于 Proc. 26th European Signal Processing Conf. (EUSIPCO)，
+
+第 533–537 页。
+
+外部链接：Document
+
+被引用于：§VI。
+
+- [17]
+
+D. Li and Q. Li (2020)
+
+对抗性深度集成：针对恶意软件检测的规避攻击与防御。
+
+IEEE Trans. Inf. Forensics Security 15，第 3886–3900 页。
+
+外部链接：Document
+
+被引用于：§VI。
+
+- [18]
+
+A. Madry, A. Makelov, L. Schmidt, D. Tsipras, and A. Vladu (2018)
+
+迈向对对抗攻击具有鲁棒性的深度学习模型。
+
+载于 Proc. Int. Conf. Learn. Represent. (ICLR)，
+
+外部链接：1706.06083
+
+被引用于：§I，
+
+§III-D，
+
+§V-C，
+
+§VI。
+
+- [19]
+
+J. Mahadeokar and G. Pesavento (2016)
+
+开源用于检测 NSFW 图像的深度学习解决方案。
+
+注：Yahoo Engineering
+
+外部链接：链接
+
+被引用于：§II-B。
+
+- [20]
+
+T. Mary and C. S. Sreeja (2026)
+
+数字取证中的对抗性阴影：关于文件碎片分类漏洞与防御的新见解。
+
+IEEE Access 14，第 11064–11083 页。
+
+外部链接：Document
+
+被引用于：§VI。
+
+- [21]
+
+A. M. Qadir and A. Varol (2020)
+
+机器学习在数字取证中的作用。
+
+载于 Proc. 8th Int. Symp. Digital Forensics and Security (ISDFS)，
+
+第 1–5 页。
+
+外部链接：Document
+
+被引用于：§VI。
+
+- [22]
+
+H. Rafiq, N. Aslam, B. Issac, and R. H. Randhawa (2022)
+
+关于对抗性规避攻击对基于混合特征训练的 ML Android 恶意软件分类器的影响。
+
+载于 Proc. 14th Int. Conf. Software, Knowledge, Information Management and Applications (SKIMA)，
+
+第 216–221 页。
+
+外部链接：Document
+
+被引用于：§VI。
+
+- [23]
+
+I. Rosenberg, A. Shabtai, Y. Elovici, and L. Rokach (2021)
+
+网络安全领域中的对抗性机器学习攻击与防御方法。
+
+ACM Comput. Surv. 54 (5)。
+
+外部链接：Document
+
+被引用于：§I。
+
+- [24]
+
+N. B. Saud, K. E. A. Abdulgawad, M. Mansour, A. R. Mahlous, and A. T. Azar (2026)
+
+评估通过标签翻转进行的数据投毒对传统与深度学习模型在阿拉伯语攻击性文本检测中的影响。
+
+IEEE Access 14，第 79851–79871 页。
+
+外部链接：Document
+
+被引用于：§VI。
+
+- [25]
+
+sepinf-inc (2023)
+
+IPED — indexador e processador de evidências digitais。
+
+注：GitHub 仓库
+
+外部链接：链接
+
+被引用于：§I，
+
+§II-A。
+
+- [26]
+
+Y. Shi and Y. E. Sagduyu (2017)
+
+基于对抗性深度学习的规避攻击与原因性攻击。
+
+载于 Proc. IEEE Military Communications Conf. (MILCOM)，
+
+第 243–248 页。
+
+外部链接：Document
+
+被引用于：§VI。
+
+- [27]
+
+C. Szegedy, W. Zaremba, I. Sutskever, J. Bruna, D. Erhan, I. Goodfellow, and R. Fergus (2014)
+
+神经网络的耐人寻味特性。
+
+载于 Proc. Int. Conf. Learn. Represent. (ICLR)，
+
+外部链接：1312.6199
+
+被引用于：§I，
+
+§V-B。
+
+- [28]
+
+M. Tavasoli et al. (2025)
+
+面向 CAV 的 ML 驱动 IDS 中针对数据投毒的可信感知联邦防御。
+
+载于 Proc. 22nd Annu. Int. Conf. Privacy, Security, and Trust (PST)，
+
+第 1–6 页。
+
+外部链接：Document
+
+被引用于：§VI。
+
+- [29]
+
+Z. Tian, L. Cui, J. Liang, and S. Yu (2022)
+
+机器学习中投毒攻击与对策的综合综述。
+
+ACM Comput. Surv. 55 (8)。
+
+外部链接：Document
+
+被引用于：§I，
+
+§V-C，
+
+§VI。
+
+- [30]
+
+Yahoo (2016)
+
+Open_nsfw —— 使用深度神经网络分类 NSFW 内容。
+
+注：GitHub 仓库
+
+外部链接：链接
+
+被引用于：§II-B。
+
+- [31]
+
+W. Yang and F. Yin (2023)
+
+一种针对基于深度学习的恶意软件检测器的多策略对抗攻击方法。
+
+载于 Proc. 7th Int. Conf. Cryptography, Security and Privacy (CSP)，
+
+第 66–70 页。
+
+外部链接：Document
+
+被引用于：§VI。
+
+- [32]
+
+M. Z. H. Zamil and T. M. Khan (2025)
+
+数字取证中 AI 驱动的数字证据分流：综合综述。
+
+载于 Proc. 13th Int. Symp. Digital Forensics and Security (ISDFS)，
+
+第 1–6 页。
+
+外部链接：Document
+
+被引用于：§VI。
+
+- [33]
+
+F. Zhang, P. P. K. Chan, B. Biggio, D. S. Yeung, and F. Roli (2016)
+
+针对规避攻击的对抗性特征选择。
+
+IEEE Trans. Cybern. 46 (3)，第 766–777 页。
+
+外部链接：Document
+
+被引用于：§VI。

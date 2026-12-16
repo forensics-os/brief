@@ -1,0 +1,24 @@
+{
+  "id": "bb483e718c75",
+  "title": "Qiko3.0关联分析与比武检材研判：AI取证智能体的两例实操",
+  "url": "https://mp.weixin.qq.com/s/Nf-CtFCSK9yi1DOV4U3WOQ",
+  "checked_at": "2026-12-16T09:54:24+08:00",
+  "method": "opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "note": "",
+  "summary_path": "curated/bb483e718c75.txt",
+  "source_path": "curated/bb483e718c75.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/bb483e718c75.md",
+  "summary_sha256": "06ca7c531cf2f2316daaa170e4c108086ddb056f8b93a9d7704b34484ddc1da7",
+  "source_sha256": "71a510c70a1388f2ccf27294f3236ff8ec7c8997ac39a79bc81295473e8c5b2c",
+  "transcript_sha256": "",
+  "issues": [
+    {
+      "severity": "warn",
+      "type": "factual_error",
+      "detail": "总结在第一例（美亚杯）的“技术动作包括”中写有“保存 SSH root 会话”，但原文第一例的 SSH 证据仅为 WKH-02 /var/log/auth.log 中的“Accepted password for kali”以及“SSH 被外部主机远程控制”，并未出现保存 root 的 SSH 会话；“保存并运行 Xshell 的 SSH root 会话（理财平台.xsh，Host=39.102.232.161 Port=7536 User=root）”属于第二例（市赛计算机检材），且总结后文也已正确归到第二例。建议将该短语改为“记录 SSH 远程登录日志”，或从第一例动作列表中删去。其余日期、金额（13 笔合计 6,607,888 HKD、Poon 4,000,000、钓鱼 2 笔 30,000/20,000、受害人短信 500,000 卡尾 5555）、统计数字（179/36/32/6/5/3、9 项与 8 项待核查线索）与原文一致。"
+    }
+  ],
+  "blocked_excerpts": []
+}
