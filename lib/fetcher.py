@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import os
 import re
+import shutil
 import ssl
 import subprocess
 import urllib.error
@@ -13,10 +15,12 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from urllib.parse import urlparse
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
 
 from .wechat import (
     extract_wechat_article_from_html,
+    fetch_doonsec_wechat_via_ego,
     fetch_mp_articles,
     fetch_sec_profile_wechat,
     fetch_weread_mp_articles,
@@ -109,13 +113,16 @@ class _ArticleHTMLParser(HTMLParser):
         "content-area",
     )
 
-    def __init__(self) -> None:
+    def __init__(self, base_url: str = "") -> None:
         super().__init__(convert_charrefs=True)
+        self.base_url = base_url
         self.title_parts: list[str] = []
         self._in_title = False
         self._skip_depth = 0
         self._all_chunks: list[str] = []
         self._main_chunks: list[str] = []
+        self._all_imgs: list[str] = []
+        self._main_imgs: list[str] = []
         self._main_depth = 0
         self._seen_main = False
         self._in_pre = False
@@ -128,6 +135,19 @@ class _ArticleHTMLParser(HTMLParser):
             return True
         cls = (attrs_map.get("class") or "").lower()
         return any(hint in cls for hint in self.MAIN_CLASS_HINTS)
+
+    def _extract_img_url(self, attrs_map: dict[str, str]) -> str:
+        cls = (attrs_map.get("class") or "").lower()
+        if "we-emoji" in cls or "avatar" in cls:
+            return ""
+        raw = (attrs_map.get("data-src") or attrs_map.get("src") or "").strip()
+        if not raw or raw.startswith("data:"):
+            return ""
+        resolved = urljoin(self.base_url, raw) if self.base_url else raw
+        low = resolved.lower().split("?", 1)[0]
+        if low.endswith((".svg", ".gif")) or "avatar" in low:
+            return ""
+        return resolved
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         t = tag.lower()
@@ -143,6 +163,14 @@ class _ArticleHTMLParser(HTMLParser):
                 self._skip_depth += 1
             return
         if self._skip_depth > 0:
+            return
+
+        if t == "img":
+            img_u = self._extract_img_url(attrs_map)
+            if img_u:
+                self._all_imgs.append(img_u)
+                if self._main_depth > 0:
+                    self._main_imgs.append(img_u)
             return
 
         if not is_void:
@@ -211,6 +239,16 @@ class _ArticleHTMLParser(HTMLParser):
             return title, main_text or all_text
         return title, all_text
 
+    def get_images(self) -> list[str]:
+        raw = self._main_imgs if (self._seen_main and self._main_imgs) else self._all_imgs
+        out: list[str] = []
+        seen: set[str] = set()
+        for u in raw:
+            if u not in seen:
+                seen.add(u)
+                out.append(u)
+        return out
+
 
 def _clean_whitespace(text: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(text or "")).strip()
@@ -258,11 +296,86 @@ def _normalize_paragraphs(text: str) -> str:
     return "\n\n".join(deduped).strip()
 
 
-def html_to_text(raw_html: str) -> tuple[str, str]:
-    parser = _ArticleHTMLParser()
+def html_to_text_and_images(raw_html: str, base_url: str = "") -> tuple[str, str, list[str]]:
+    parser = _ArticleHTMLParser(base_url=base_url)
     parser.feed(raw_html or "")
     parser.close()
-    return parser.get_result()
+    title, text = parser.get_result()
+    return title, text, parser.get_images()
+
+
+def html_to_text(raw_html: str) -> tuple[str, str]:
+    title, text, _ = html_to_text_and_images(raw_html)
+    return title, text
+
+
+def download_article_images(
+    image_urls: list[str],
+    dest_dir: Path,
+    *,
+    referer: str = "",
+    min_bytes: int = 8192,
+    max_images: int = 40,
+) -> list[Path]:
+    """Download non-decorative original article images to dest_dir and record manifest.json."""
+    if dest_dir.exists():
+        shutil.rmtree(dest_dir)
+    if not image_urls:
+        return []
+
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    ctx = ssl.create_default_context()
+    ext_map = {
+        "image/png": ".png",
+        "image/jpeg": ".jpg",
+        "image/jpg": ".jpg",
+        "image/webp": ".webp",
+    }
+    saved: list[Path] = []
+    manifest: list[dict] = []
+    headers = {"User-Agent": DEFAULT_UA}
+    if referer:
+        headers["Referer"] = referer
+
+    for url in image_urls[: max_images + 10]:
+        if len(saved) >= max_images:
+            break
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=15, context=ctx) as resp:
+                ctype = (resp.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+                ext = ext_map.get(ctype)
+                if not ext:
+                    continue
+                data = resp.read()
+                if len(data) < min_bytes:
+                    continue
+                idx = len(saved) + 1
+                fname = f"{idx:03d}{ext}"
+                fpath = dest_dir / fname
+                fpath.write_bytes(data)
+                saved.append(fpath)
+                manifest.append(
+                    {
+                        "index": idx,
+                        "filename": fname,
+                        "url": url,
+                        "content_type": ctype,
+                        "bytes": len(data),
+                        "sha256": hashlib.sha256(data).hexdigest(),
+                    }
+                )
+        except Exception:
+            continue
+
+    if not saved:
+        shutil.rmtree(dest_dir, ignore_errors=True)
+        return []
+    (dest_dir / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return saved
 
 
 def http_get(url: str, timeout: int = 20, extra_headers: dict[str, str] | None = None) -> tuple[str, str]:
@@ -510,6 +623,31 @@ def _fetch_github_sec_profile(feed: dict) -> list[FeedEntry]:
     ]
 
 
+def _fetch_doonsec_ego(feed: dict) -> list[FeedEntry]:
+    accounts = list(feed.get("accounts") or [])
+    raw_items = fetch_doonsec_wechat_via_ego(
+        accounts,
+        per_account=int(feed.get("max_items", 5)),
+    )
+    return [
+        FeedEntry(
+            title=art["title"],
+            url=art["url"],
+            published=art.get("published", ""),
+            summary_snippet=(art.get("digest") or art["title"])[:600],
+            full_content=art.get("article", ""),
+            author=art.get("author") or art.get("account", ""),
+            feed_id=feed["id"],
+            feed_name=f"公众号：{art.get('account') or feed['name']}",
+            region="domestic",
+            category_hint=art.get("topic") or feed.get("category_hint", "技术研究"),
+            entities=[art["account"]] if art.get("account") else list(feed.get("entities", [])),
+            lang_hint="zh",
+        )
+        for art in raw_items
+    ]
+
+
 def fetch_feed(feed: dict) -> tuple[list[FeedEntry], str | None]:
     """Fetch one feed definition. Returns (entries, error_message)."""
     ftype = feed.get("type", "rss")
@@ -518,6 +656,8 @@ def fetch_feed(feed: dict) -> tuple[list[FeedEntry], str | None]:
             return _fetch_github_releases(feed), None
         if ftype == "github_sec_profile":
             return _fetch_github_sec_profile(feed), None
+        if ftype == "doonsec_ego":
+            return _fetch_doonsec_ego(feed), None
         if ftype == "wechat_mp":
             return _fetch_wechat_mp(feed), None
         if ftype == "weread_mp":
@@ -581,6 +721,7 @@ def fetch_article_fulltext(url: str, fallback_content: str = "") -> dict:
         "final_url": url,
         "title": "",
         "text": "",
+        "image_urls": [],
         "method": "none",
         "warning": "",
     }
@@ -597,9 +738,9 @@ def fetch_article_fulltext(url: str, fallback_content: str = "") -> dict:
         html_url = f"https://arxiv.org/html/{paper_id}"
         try:
             final_u, html_doc = http_get(html_url, timeout=25)
-            title, text = html_to_text(html_doc)
+            title, text, imgs = html_to_text_and_images(html_doc, base_url=final_u)
             if len(text) >= 1500:
-                result.update(final_url=final_u, title=title, text=text, method="arxiv_html")
+                result.update(final_url=final_u, title=title, text=text, image_urls=imgs, method="arxiv_html")
                 return result
         except Exception:
             pass
@@ -616,7 +757,7 @@ def fetch_article_fulltext(url: str, fallback_content: str = "") -> dict:
 
     try:
         final_u, raw_html = http_get(url, timeout=25)
-        title, extracted = html_to_text(raw_html)
+        title, extracted, imgs = html_to_text_and_images(raw_html, base_url=final_u)
         result["final_url"] = final_u
         result["title"] = title
 
@@ -635,14 +776,17 @@ def fetch_article_fulltext(url: str, fallback_content: str = "") -> dict:
                 return result
             noenc = wx_info.get("noencode_text", "")
             if noenc:
+                noenc_imgs: list[str] = []
                 if "<" in noenc and ">" in noenc:
-                    _, noenc = html_to_text(noenc)
+                    _, noenc, noenc_imgs = html_to_text_and_images(noenc, base_url=final_u)
                 if len(noenc) > len(extracted) and len(noenc) >= 200:
                     result["text"] = noenc
+                    result["image_urls"] = imgs or noenc_imgs
                     result["method"] = "wx_content_noencode"
                     return result
             if len(extracted) >= 200:
                 result["text"] = extracted
+                result["image_urls"] = imgs
                 result["method"] = "wx_js_content"
                 return result
 
@@ -661,6 +805,7 @@ def fetch_article_fulltext(url: str, fallback_content: str = "") -> dict:
         )
         if not looks_blocked and len(extracted) >= max(300, int(len(fallback_content) * 0.7)):
             result["text"] = extracted
+            result["image_urls"] = imgs
             result["method"] = "http_html"
             return result
         if len(fallback_content) >= 400:
