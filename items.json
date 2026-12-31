@@ -443,6 +443,33 @@
     "author": "小谢"
   },
   {
+    "id": "9189d5315d5f",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "arXiv cs.CR Digital Forensics",
+    "title": "Version, fragment or shared content? Approximate matching tools judged against five forensic ground truths",
+    "link": "https://arxiv.org/abs/2612.18282v1",
+    "date": "2026-12-11",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/9189d5315d5f.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/9189d5315d5f.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/9189d5315d5f.orig.txt"
+      }
+    ],
+    "added_at": "2027-01-01T03:00+08:00",
+    "title_zh": "五类取证真值下的近似匹配工具评测：排序倒置与低误报表现",
+    "author": "Tanguy Gernot"
+  },
+  {
     "id": "ab45f08b6467",
     "kind": "curated",
     "type": "article",

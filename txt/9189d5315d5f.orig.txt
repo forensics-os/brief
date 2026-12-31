@@ -1,0 +1,1197 @@
+Version, fragment or shared content? Approximate matching tools judged against five forensic ground truths Tanguy Gernota,∗
+
+a Université Caen Normandie, ENSICAEN, CNRS, Normandie Univ, GREYC UMR 6072, F-14000 Caen, France
+
+ARTICLE INFO
+
+ABSTRACT
+
+Keywords:
+
+Approximate matching Similarity hashing Fuzzy hashing Tool evaluation Ground truth Preregistration
+
+Approximate matching tools are usually ranked as if similarity were a single notion. An examiner asks different questions: is this file a version of that one, does this fragment come from that file, do these documents share content? We measured eleven implementations and configurations of ssdeep, TLSH, sdhash, mrsh-v2, LZJD and FbHash-E on 4,680 originals drawn from govdocs1 and NapierOne, 205,465 generated versions and 1,113,357 pairs, judged by five ground truths: same lineage, direct descent, byte containment, byte resemblance and content containment. Protocol, analysis code and decision criterion were deposited before the dataset was generated. The ranking depends on the question: we found 117 substantial pairwise inversions, all but one between a provenance truth and a byte or content truth, and 96 of the 102 inversions observed on a pilot were reproduced on new files. FbHash-E ranks first for provenance (AUC 0.963) and mrsh-v2 for shared bytes (Spearman 0.815); LZJD and TLSH rank above ssdeep for provenance and below it for bytes. At a false-positive rate of 10−3 , only mrsh-v2 among the eleven detects small fragments and files embedded in larger ones, while FbHash-E, LZJD and TLSH resist random noise that defeats mrsh-v2 and ssdeep. Every tool misses about half of the office documents that were edited and saved again, and sdhash 4.0, unlike its stable version 3.4, gives its maximum score to 1.2% of the unrelated pairs. A tool should be chosen for the examiner’s question, and an evaluation should state which question it answers.
+
+1. Introduction
+
+Approximate matching tools compute a compact digest of a file and a score between two digests. In an investigation they serve to find versions of a known document, to attribute a carved fragment to the file it came from, or to group files that share content. A tool answers with one number, and an evaluation usually reports one ranking. The examiner’s questions, however, are distinct. A file and its edited version share a lineage. A fragment is contained in its source but resembles it little. Two office documents may share their text and, once compressed, few of their bytes. This article asks whether the relative order of the tools changes with the question, that is, with the ground truth used to judge them (Q1). It also reports how each tool behaves per mutation (Q2), what it detects at low false-positive rates (Q3), what it costs (Q4) and how far the campaign can be replayed (Q5). Three choices shape the study. First, every pair is judged by ground truths defined in advance, each tied to an examiner’s question: same lineage and direct descent (provenance), byte containment and byte resemblance (bytes), and content containment (bytes of the decompressed content). The provenance truths are the lineage constructed by the dataset generator. The byte truths are computed by content-defined chunking on every pair and checked against an exact measure on a sample. Second, the dataset is built from real files of govdocs1 and NapierOne, with synthetic and realistic mutations, at a scale where intervals are narrow: 4,680 originals and 1.1 million pairs. Uncertainty is computed by a bootstrap over
+
+originals, which respects the dependence between the pairs that share an original. Third, the study was preregistered. The protocol, the generator, the benchmark, the analysis code, the decision criterion for Q1 and predictions taken from a pilot were deposited on Zenodo before the dataset was generated (Gernot, 2026b). Every departure from the deposit is listed in Section 9. The contributions are (i) a specification of five ground truths for approximate matching and a generator that produces them; (ii) a measurement of eleven tools on 1.1 million pairs with a decision criterion fixed in advance; (iii) the finding that provenance and byte truths rank the tools differently, reproduced from a pilot on independent files; and (iv) permutation and low false-positive results that an examiner can use to choose a tool.
+
+2. Background
+
+Tools ssdeep cuts the input into pieces at positions that
+
+ORCID (s): 0000-0002-0759-9605 (T. Gernot)
+
+depend on the bytes just read, hashes each piece into one character of a signature, and compares two signatures by an edit distance (Kornblum, 2006). Jakobs et al. (2022a) documented inconsistencies and errors in its implementation and published modified versions. One of them no longer keeps the higher of the scores obtained with two block sizes, because the authors expect this choice to produce more false positives. TLSH is a locality-sensitive hash; it returns a distance between two digests rather than a similarity (Oliver et al., 2013). sdhash selects features by a statistical approach and packs them into Bloom filters (Roussev, 2010, 2011). mrsh-v2 was proposed by Breitinger and Baier (2013), and LZJD, the Lempel-Ziv Jaccard distance,
+
+∗ Corresponding author
+
+tanguy.gernot@cnrs.fr (T. Gernot)
+
+Table 1
+
+Ground truths and the examiner’s questions they model.
+
+| Question | Truth | Definition |
+| Is this file a version of that one? | Same lineage | both descend from the same original (versions and siblings are positives) |
+| Was 𝐵 derived from 𝐴? | Direct descent | 𝐵 is 𝐴 after one mutation (siblings are not judged) |
+| Does this fragment come from that file? | Byte containment | shared bytes over the smaller file |
+| Do these files share bytes? | Byte resemblance | shared bytes over the union (Jaccard) |
+| Do these documents share content? | Content containment | byte containment of the decompressed contents |
+
+by Raff and Nicholas (2017). FbHash represents a document by the frequencies of its 7-byte chunks, weighted by term frequency and inverse document frequency, and compares two documents by cosine similarity (Chang et al., 2019); FbHash-E is a version based on Bloom filters, with a lower memory footprint and a faster computation (Singh et al., 2022). Martín-Pérez et al. (2021) proposed a classification of similarity digest algorithms and of the attacks against them.
+
+Evaluations Roussev (2011) compared ssdeep and sdhash,
+
+first in controlled tests, then on real files. FRASH groups its tests into two classes, efficiency and sensitivity and robustness, and was first applied to ssdeep and sdhash (Breitinger et al., 2013). FRASHER, its successor, adds test cases; it measures among other things run time, the detection of fragments and the robustness to obfuscation (Göbel et al., 2022). NIST defined the terminology of approximate matching, including resemblance and containment (Breitinger et al., 2014a). Other evaluations studied detection error trade-offs (Breitinger et al., 2014b), compiled executables (Pagani et al., 2018; Jakobs et al., 2025), malware detection and family clustering (Botacin et al., 2021), Android malware over time (Fleming and Olukoya, 2024), and the effect of excluding blocks common to many files (Moia et al., 2020). Fuchs et al. (2023) described a practical attack on TLSH, and Huici et al. (2025) a system for approximate similarity search in large collections of digests; the present study compares pairs and does not address search. It keeps the tools and the data fixed and changes only the question, that is, the ground truth against which the scores are judged.
+
+3. Ground truths
+
+A pair (𝐴, 𝐵) has a relation: version (𝐴 is an original, 𝐵 one of its versions), siblings (two versions of the same original) or unrelated (two distinct originals). Table 1 gives the five truths and the question each one models.
+
+Provenance Same lineage and direct descent are boolean
+
+truths taken from the lineage that the generator constructs. Two distinct originals of the corpus are assumed unrelated. This is a declared assumption, not a measured fact: govdocs1 contains related documents. Exact duplicates and unrelated pairs whose byte containment is at least 0.5 are flagged as uncertain negatives before measurement and are not judged for provenance (40 pairs; no exact duplicate was found). A
+
+sensitivity analysis removes the unrelated pairs whose byte containment is at least 0.25 (Section 7.5).
+
+Bytes Each file is cut into content-defined chunks by a
+
+Gear rolling hash (target mean size 256 bytes, minimum 64, maximum 4,096). A chunk is identified by its 128-bit BLAKE2b digest, and a file is the set of its chunks. With 𝑐 the total length of the chunks present in both files and |𝐴|, |𝐵| the total lengths of the distinct chunks of each file, containment = max (𝑐∕|𝐴|, 𝑐∕|𝐵|) ,
+
+(1)
+
+resemblance = 𝑐∕ (|𝐴| + |𝐵| − 𝑐) .
+
+(2)
+
+Changing one byte loses the chunk that holds it: the measure is a lower bound on the shared content, the same for every pair and every tool. It is computed on all pairs. An exact measure, based on 32-byte sequences verified byte by byte and excluding low-entropy and repeated sequences, is computed on a declared sample of 1,490 pairs to estimate the bias of the chunk-based truth (Section 7.5).
+
+Content ZIP archives and the office formats built on them
+
+(members decompressed and sorted by name), PDF (Flate streams decompressed) and gzip are interpreted; any other file is its own content. Content containment is the byte containment of the two contents. Pairs with unreadable or encrypted content are not judged; the content truth judges pairs of 4,677 of the 4,680 originals. OLE formats are not interpreted and images are not decoded.
+
+Truths by construction The synthetic manipulations and
+
+a few realistic mutations record which byte ranges of the original they copy unchanged into the version. For these mutations, the containment and the resemblance by construction apply the two formulas above to the copied ranges of at least 32 bytes and to the file sizes. They need no search for shared bytes, are defined for related pairs only, and are reported in addition to the five truths (Section 7 and supplementary material). The five truths do not judge the same pairs (Table 2), so each ranking is specific to its task. A sensitivity analysis restricts all of them to the pairs judged by all five.
+
+4. Dataset
+
+Originals We drew 180 originals for each of 17 extensions
+
+of govdocs1 (Garfinkel et al., 2009) (pdf, html, jpg, txt, doc,
+
+Table 2
+
+Main dataset.
+
+| Item | Value |
+| Eligible corpus files | 939,059 |
+| Originals drawn | 4,680 |
+| Versions generated | 205,465 |
+| Pairs: original–version | 205,465 |
+| Pairs: siblings | 14,040 |
+| Pairs: unrelated | 893,852 |
+| of which flagged near-duplicates | 40 |
+| Judged pairs: same lineage (219,505 positive, 893,812 negative) | 1,113,317 |
+| Judged pairs: direct descent (205,465 positive, 893,812 negative) | 1,099,277 |
+| Judged pairs: byte containment | 1,113,357 |
+| Judged pairs: byte resemblance | 1,113,357 |
+| Judged pairs: content containment | 1,082,533 |
+
+Table 3
+
+Tools.
+
+xls, ppt, gif, xml, ps, csv, gz, png, eps, rtf, swf and pps) and each of 9 extensions of NapierOne (Davies et al., 2022): docx, xlsx, pptx, ods, epub, exe, dll, so and apk. Only the base categories of NapierOne were used, since its variants of the same files would create links between originals that the generator does not know of. Originals are between 4 KiB and 64 MiB, and the originals of the pilot are excluded. With the same number of originals, every extension weighs the same: the overall ranking does not reproduce the proportions of govdocs1 and does not claim to.
+
+Mutations Each original receives every applicable mu-
+
+tation at every level, in three families: a control (exact copy); synthetic byte-level manipulations of the kind used by FRASH and FRASHER (truncation at the start or at the end, a fragment kept at a random position, random noise, insertion and deletion of random blocks, random bytes prepended or appended, embedding in other real files, block permutation); and realistic mutations (text edits, office edits, office metadata only, package recompression, re-saving in LibreOffice, incremental PDF update, JPEG comment and EXIF dates, image recompression, resizing and cropping, gzip and ZIP wrapping). A mutation that does not apply to a file, or that yields fewer than 64 bytes, produces no version; these cases are counted in the supplementary material. Each original contributes up to three sibling pairs and 220 draws of an unrelated original, half of them of the same format nature as read from the content (OOXML, ODF, other ZIP, PDF, JPEG, PNG, GIF, OLE, gzip, text or other binary), without duplicate pairs. Table 2 gives the counts.
+
+5. Tools and measurement
+
+Eleven implementations and configurations were measured, each in its default configuration and built from pinned sources (Table 3). Several versions of ssdeep and TLSH are included on purpose: they are what practitioners install, and they show whether the version matters. The eleven configurations are therefore not eleven independent algorithm families, and Section 7.2 also reports the inversions between families. The two ssdeeper variants are the branches ssdeep-refactored-djb2-nomax and ssdeeprefactored-4b-djb2-nocommonsub of the code published with Jakobs et al. (2022a); they are called nomax and 4b below.
+
+| Tool | Version | Source |
+| ssdeep | 2.14.1 and 2.13 | official releases (Kornblum, 2006; Kornblum et al., 2017) |
+| ssdeeper nomax, ssdeeper 4b | two published branches | variants of ssdeep 2.14.1 (Jakobs et al., 2022a,b) |
+| TLSH | 5.0.0 (pre-release), 3.4.0 and 3.4.4 (Debian 12) | tagged versions (Oliver et al., 2013; Trend Micro, 2026) |
+| sdhash | 4.0 (and 3.4, Section 7.4) | official source (Roussev, 2010; Roussev and Quates, 2013) |
+| mrsh-v2 | author’s code, commit 11f4846 | Breitinger and Baier (2013); Breitinger (2020) |
+| LZJD | author’s C++ code, commit ea949b8 | Raff and Nicholas (2017); Raff (2017) |
+| FbHash-E | authors’ code, commit cb4a0dea | Singh et al. (2022); Singh (2022) |
+
+Both are refactored implementations with a rolling djb2 hash. nomax always compares the signatures of the smaller block size instead of keeping the maximum of two scores. 4b raises the trigger progression constant from 2 to 4, which lengthens the signatures, and compares two digests even when they share no run of seven characters. In this article, sdhash means version 4.0, the version that was preregistered and measured with the other tools; version 3.4 is named whenever it is meant (Section 7.4). The measurement instrument is the benchmark of GRAVITY, a digital investigation platform developed in our laboratory, in its portable edition, deposited with the protocol (Gernot, 2026b). It ran on a shared server of the laboratory (Intel Xeon Gold 6240, Linux 5.15), and none of its times is used: costs are measured in a separate campaign. Each tool computes the digests of all files, then compares all pairs in one process, and the raw score of every pair is kept. The comparators were checked on a development set of 40 files (780 pairs, 741 for sdhash): for ssdeep, TLSH, mrsh-v2, sdhash and LZJD they return exactly the scores of the tool’s own comparison command, and two runs give the same digests. FbHash-E is run from its authors’ compiled code through a batch driver, checked equal to their comparator on the 17,328 pairs of their test data. Before any analysis, the share of pairs with a score was checked for every tool, as preregistered: it is at least 0.997 (sdhash has no score for 2,441 pairs, the two TLSH 3.4 versions for 1,339, TLSH 5.0.0 for 294 and FbHash-E for 173; the other tools score every pair).
+
+6. Analysis
+
+Measures For the boolean truths, the area under the ROC
+
+curve (AUC) is the primary measure and the average precision is reported in the supplementary material. For the other truths, the measure is Spearman’s correlation between the tool’s score and the truth. A judged pair without a score
+
+receives the lowest score (ranking (i), primary). Ranking (ii) keeps only the pairs scored by all tools.
+
+Uncertainty Pairs are not independent: all versions of an
+
+original share its content, and an original appears in many unrelated pairs. Intervals are therefore computed by a bootstrap over originals with 1,000 resamples. Originals are drawn with replacement; a version or sibling pair is weighted by the multiplicity of its original, and an unrelated pair by the product of the multiplicities of its two originals, in the spirit of the pigeonhole bootstrap for crossed data (Owen, 2007). Every resample serves all the tools at once, so that the difference between two tools is computed on the same draws; its p-value, two-sided, comes from the bootstrap standard error. Simulated campaigns gave 2.7% false alarms at the 5% level with this procedure, and a family-wise error of 1.0% once Holm’s correction is applied.
+
+Primary criterion Two tools 𝑋 and 𝑌 are inverted be-
+
+tween two truths when the difference 𝑋 − 𝑌 is significant under each truth and changes sign from one truth to the
+
+other. The inversion is substantial when |𝑋 − 𝑌 | reaches
+
+0.01 under both truths. Holm’s correction is applied once, to the comparisons of the five truths (55 pairs of tools under 5 truths, 275 comparisons), with 𝛼 = 0.05. The answer to Q1 is yes when ranking (i) contains at least one substantial inversion. The threshold of 0.01 is a screening threshold fixed in advance, the same number for the AUC and for Spearman’s correlation by convention.
+
+Predictions The substantial inversions of a pilot on the t5
+
+corpus (Roussev, 2011) were declared in the deposit. The pilot has 4,456 originals, none in common with the main dataset. A prediction is confirmed if the same pair of tools shows a substantial inversion between the same two truths, in the same direction under each. The confirmation rate is descriptive.
+
+Secondary analyses The detection rate (true-positive rate,
+
+TPR) is reported at a threshold calibrated by two-fold crossvalidation over originals: the threshold that gives the target false-positive rate (FPR) on the unrelated pairs of one fold is applied to the other fold, and conversely. An unrelated pair whose two originals fall in different folds belongs to neither. A rate is reported only if at least 100 false positives are expected in each fold. Results per mutation use the threshold that gives an FPR of 10−3 on all unrelated pairs. Five sensitivity analyses are described in Section 7.5.
+
+7. Results
+
+7.1. Rankings
+
+Table 4 gives the measure of each tool under each truth,
+
+and Figure 1 the ranks. The 95% intervals are narrow: their half-width is at most 0.013 for every tool and truth (supplementary material). For provenance, FbHash-E comes first (AUC 0.963), followed by mrsh-v2 (0.925), LZJD (0.913) and sdhash (0.895).
+
+The TLSH versions and ssdeeper 4b follow (0.862 to 0.869), and the other ssdeep versions come last (0.772 to 0.773). Direct descent gives the same order. For bytes, mrsh-v2 comes first (Spearman’s correlation 0.815 for containment and for resemblance), FbHash-E second (0.755 and 0.762), and ssdeep 2.14.1, 2.13 and ssdeeper nomax third to fifth (0.636 to 0.637 for containment). sdhash, LZJD, TLSH and ssdeeper 4b come last (0.453 to 0.571). Content containment gives nearly the same order as byte containment. Under the truths by construction, the opposition is sharper (supplementary material): TLSH, FbHash-E and LZJD correlate negatively with the containment by construction (−0.28 to −0.21) and positively with the resemblance by construction (0.87 to 0.95), while mrsh-v2 and sdhash correlate with the containment (0.29 and 0.35) and hardly with the resemblance (at most 0.15).
+
+7.2. Q1: the ranking depends on the question
+
+Q1 is answered yes. We found 117 substantial inversions (129 significant inversions in all). All but one are between a provenance truth and a byte or content truth; the remaining one is between byte containment and content containment (Table 5). Kendall’s 𝜏 between a provenance ranking and a byte or content ranking is between 0.170 and 0.207, against 1.000 between the two provenance truths and between containment and resemblance. Holm’s correction applied within each truth instead of over the 275 comparisons gives the same counts. Every substantial inversion is listed with its intervals in the supplementary material. Because several tools are versions of one another, the count of 117 repeats the same finding across versions. When the tools are grouped into six algorithm families (ssdeep and its variants, TLSH, sdhash, mrsh-v2, LZJD, FbHashE), the inversions concern 5 pairs of families. This grouping is descriptive and was not preregistered. Table 6 gives the differences for the current versions (ssdeep 2.14.1, TLSH 5.0.0): in each pair, the first tool is ahead for provenance and behind for byte containment, and LZJD is also ahead of sdhash for content containment. The version matters little: ssdeep 2.13 and 2.14.1 give the same measures to the third decimal, and the three versions of TLSH differ by at most 0.002. The variant matters: ssdeeper 4b gains 0.090 in AUC for provenance over ssdeep 2.14.1 and loses 0.183 in Spearman’s correlation for byte containment.
+
+Predictions Of the 102 substantial inversions observed on
+
+the pilot, 96 were reproduced on the new files, between the same truths and in the same directions. The 6 that were not reproduced all concern the same pair of tools, FbHash-E and sdhash, and the 21 new substantial inversions all involve sdhash: its byte ranking, second on the pilot, is sixth on the main dataset. Apart from sdhash, the pilot and the main dataset agree on every substantial inversion.
+
+7.3. Q2: behaviour per mutation
+
+Table 7 gives the detection rate per family of mutation
+
+at a false-positive rate of 10−3 under the same-lineage truth,
+
+Table 4
+
+Measure of each tool under each truth (rank in parentheses), ranking (i), and detection rate for same lineage at a false-positive rate of 10−3 (threshold calibrated by two-fold cross-validation).
+
+| Tool | Provenance (AUC): Same lineage | Provenance (AUC): Direct descent | Bytes and content (Spearman 𝜌): Byte containment | Bytes and content (Spearman 𝜌): Byte resemblance | Bytes and content (Spearman 𝜌): Content containment | TPR at FPR 10−3 |
+| FbHash-E | 0.963 (1) | 0.966 (1) | 0.755 (2) | 0.762 (2) | 0.631 (2) | 0.702 |
+| mrsh-v2 | 0.925 (2) | 0.930 (2) | 0.815 (1) | 0.815 (1) | 0.675 (1) | 0.844 |
+| LZJD | 0.913 (3) | 0.919 (3) | 0.534 (7) | 0.556 (7) | 0.520 (6) | 0.543 |
+| sdhash 4.0 | 0.895 (4) | 0.902 (4) | 0.571 (6) | 0.569 (6) | 0.446 (7) | 0.000 |
+| TLSH 5.0.0 | 0.869 (5) | 0.875 (5) | 0.473 (10) | 0.503 (10) | 0.434 (10) | 0.410 |
+| TLSH 3.4.0 | 0.867 (6) | 0.874 (6) | 0.474 (8) | 0.503 (8) | 0.435 (8) | 0.410 |
+| TLSH 3.4.4 | 0.867 (7) | 0.874 (7) | 0.474 (9) | 0.503 (9) | 0.435 (9) | 0.410 |
+| ssdeeper 4b | 0.862 (8) | 0.870 (8) | 0.453 (11) | 0.481 (11) | 0.394 (11) | 0.647 |
+| ssdeeper nomax | 0.773 (9) | 0.782 (9) | 0.637 (3) | 0.670 (3) | 0.543 (3) | 0.547 |
+| ssdeep 2.14.1 | 0.772 (10) | 0.781 (10) | 0.636 (4) | 0.670 (4) | 0.543 (4) | 0.539 |
+| ssdeep 2.13 | 0.772 (11) | 0.781 (11) | 0.636 (5) | 0.670 (5) | 0.543 (5) | 0.539 |
+
+Direct descent
+
+Byte containment
+
+Same lineage
+
+Byte resemblance
+
+Content containment
+
+1. FbHash-E
+
+1. mrsh-v2
+
+2. mrsh-v2
+
+2. FbHash-E
+
+3. ssdeeper nomax
+
+3. LZJD
+
+4. sdhash 4.0
+
+4. ssdeep 2.14.1
+
+5. TLSH 5.0.0
+
+5. ssdeep 2.13
+
+6. TLSH 3.4.0
+
+6. LZJD
+
+7. TLSH 3.4.4
+
+7. sdhash 4.0
+
+8. ssdeeper 4b
+
+8. TLSH 3.4.0
+
+9. ssdeeper nomax
+
+9. TLSH 3.4.4
+
+10. ssdeep 2.14.1
+
+10. TLSH 5.0.0
+
+11. ssdeep 2.13
+
+11. ssdeeper 4b
+
+Figure 1: Position of each of the eleven tools under each truth. Line styles group the tools by algorithm: ssdeep and its variants (dotted), TLSH (dashed), sdhash (dash-dotted), mrsh-v2 (very thick), LZJD (dash-dot-dotted), FbHash-E (thick).
+
+Table 5
+
+Substantial inversions and Kendall’s 𝜏 between the rankings of each pair of truths (eleven tools).
+
+| Truth | Truth | Substantial inversions | Kendall 𝜏 |
+| Same lineage | Direct descent | 0 | +1.000 |
+| Same lineage | Byte containment | 20 | +0.170 |
+| Same lineage | Byte resemblance | 19 | +0.170 |
+| Same lineage | Content containment | 19 | +0.207 |
+| Direct descent | Byte containment | 20 | +0.170 |
+| Direct descent | Byte resemblance | 19 | +0.170 |
+| Direct descent | Content containment | 19 | +0.207 |
+| Byte containment | Byte resemblance | 0 | +1.000 |
+| Byte containment | Content containment | 1 | +0.962 |
+| Byte resemblance | Content containment | 0 | +0.962 |
+| Total |  | 117 |  |
+
+and Table 8 the detail per mutation and level, for seven tools: the current version of each algorithm family and ssdeeper 4b. The tables for the eleven tools, with the AUC per mutation, are in the supplementary material. sdhash detects nothing at this rate, for the reason given in Section 7.4.
+
+Table 6
+
+Differences of measure between tools of the five pairs of algorithm families that show substantial inversions (point estimates, current versions).
+
+| 𝑋−𝑌 | Same lineage (AUC) | Byte containment (Spearman) | Content containment (Spearman) |
+| FbHash-E − mrsh-v2 | +0.038 | −0.060 | −0.044 |
+| LZJD − ssdeep 2.14.1 | +0.141 | −0.102 | −0.023 |
+| sdhash 4.0 − ssdeep 2.14.1 | +0.123 | −0.065 | −0.097 |
+| TLSH 5.0.0 − ssdeep 2.14.1 | +0.097 | −0.163 | −0.109 |
+| LZJD − sdhash 4.0 | +0.018 | −0.037 | +0.074 |
+
+Apart from sdhash, the tools differ much more on synthetic manipulations (0.41 to 0.91 over the family) than on realistic ones (0.40 to 0.51). Three behaviours can be read from the detail. • Containment. Only mrsh-v2 recognises small fragments (0.43 for fragments of 1% of the file, 0.84 for 10%), files embedded in a host four or sixteen times larger (1.00), and files to which four times their
+
+Table 7
+
+Detection rate per family of mutation at FPR 10−3 (same lineage; pairs of the family pooled, threshold set on all unrelated pairs).
+
+| Family | Pairs | ssdeep 2.14.1 | ssdeeper 4b | TLSH 5.0.0 | sdhash 4.0 | mrsh-v2 | LZJD | FbHash-E |
+| Control | 4,680 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Synthetic | 173,037 | 0.57 | 0.69 | 0.41 | 0.00 | 0.91 | 0.56 | 0.76 |
+| Realistic | 27,748 | 0.40 | 0.45 | 0.42 | 0.00 | 0.51 | 0.48 | 0.47 |
+| Siblings | 14,040 | 0.28 | 0.38 | 0.18 | 0.00 | 0.69 | 0.29 | 0.47 |
+
+size has been appended (1.00). FbHash-E, ssdeep and ssdeeper 4b lose them gradually; TLSH and LZJD lose them first. • Noise. With 1% of the bytes changed at random, FbHash-E, LZJD and TLSH still detect nearly all versions (0.997 to 1.000), while mrsh-v2 (0.018) and ssdeep (0.027) no longer do. At 5%, FbHash-E and LZJD still detect 0.97 to 0.99. • Realistic edits. Office edits, changes of metadata alone and package recompression are detected in about half of the cases by every tool but sdhash (0.39 to 0.67): rewriting a compressed package changes most of its bytes. Re-saving in LibreOffice is the hardest realistic mutation on documents (0.03 to 0.33). No tool detects images that were recompressed, resized or cropped (at most 0.03), as expected from methods that compare bytes.
+
+7.4. Q3: low false-positive rates
+
+At a false-positive rate of 10−3 , mrsh-v2 detects 0.844 of the related pairs, FbHash-E 0.702, ssdeeper 4b 0.647, LZJD and ssdeep about 0.54 and TLSH 0.410 (Table 4). The scores needed to reach this rate on all unrelated pairs differ widely between tools: above 49 for FbHash-E, 32 for ssdeep 2.14.1, 24 for LZJD and 7 for mrsh-v2, and a distance below 86 for TLSH 5.0.0. For ssdeeper nomax, accepting any score above zero already keeps the false-positive rate below 10−3 , which agrees with the lower false-positive rate that its authors expected from this modification. The rate at 10−4 is not reported: the two folds hold 233,689 and 213,954 unrelated pairs, and the rule would require one million in each. The rates at 10−3 are stable: over 50 random partitions of the originals into two folds, the rate of each tool varies by at most 0.017, and with the partition of the article fixed, its 95% interval over originals has a half-width of at most 0.002 (supplementary material). A threshold-free measure can hide what happens at such a rate. For fragments of 1% of the file, FbHash-E has the highest AUC of all tools (0.950), because it scores most fragments above most unrelated pairs; but most of these scores are below 49, and it detects 0.7% of the fragments at an FPR of 10−3 . sdhash 4.0 detects nothing at 10−3 . It gives its maximum score, 100, to 10,678 unrelated pairs (1.2%), whose median chunk-based byte containment is zero. These pairs are concentrated on a few files: 35 originals, between 0.3
+
+and 14.3 MB (apk, PostScript and office files), score 100 against more than half of their unrelated partners, one of them against 395 of its 406, and they account for 97% of these pairs. We checked five of the pairs with the sdhash command itself, outside the benchmark: it also returns 100. Any threshold that detects a related pair therefore has a falsepositive rate of at least 1.2% on this dataset, although the AUC of sdhash 4.0 is 0.895. The pilot showed the same behaviour on 0.6% of its unrelated pairs. We traced these scores to the way sdhash 4.0 fills its Bloom filters. A digest is a sequence of filters of 2,048 bits, and a filter is closed once it holds 160 features. In the source code (function gen_chunk_hash), the bits of a feature are set in the current filter before the tool checks whether the feature was already seen in the file, and a feature already seen is not counted towards the 160. When a file repeats part of its own content, the current filter receives the bits of every repeated feature without being closed, and fills up. A full filter contains any other filter: every filter of a digest with fewer filters finds a complete match in it, and the score is
+
+100. We reproduced this with a synthetic file: a random block
+
+of 100 kB repeated twenty times gives a digest in which one filter has all its 2,048 bits set, and this file scores 100 against 80 kB of unrelated random bytes, while files without repeated content score 1 against the same bytes (script in the data deposit, Gernot, 2026a). We then counted the bits set in every filter of the digests of the originals (Table 9). A filter that holds 160 features has at most 800 bits set. Of the 4,667 originals digested in stream mode, 736 (16%) have a filter beyond this bound, and 37 have a filter with at most 7 of its 2,048 bits unset, among them the 35 originals described above. The score of an unrelated pair follows the fill of this filter. sdhash looks up the filters of the digest that has fewer filters in the other digest; when the fullest filter of that other digest is within the bound, the median score of the unrelated pairs is 1, and it rises to 16, 49, 80 and 98 in the successive bands of Table 9. When the filter is almost full, 98% of the 10,864 pairs score
+
+100. All 10,678 unrelated pairs that score 100 contain one
+
+of the 37 originals, 10,674 of them as the digest with more filters. The overfilled filters therefore raise the scores of 25% of the unrelated pairs, and not only of those that reach 100. The 13 originals above 16 MB are digested in block mode, which we did not examine; none of their 5,111 unrelated pairs scores 100. We neither modified the tool nor tested a corrected version: every result above is that of sdhash 4.0 as distributed.
+
+Table 8
+
+Detection rate per mutation and level at FPR 10−3 (same lineage; threshold set on all unrelated pairs). Levels: share of the file removed (truncation), kept (fragment), changed (noise), inserted or deleted, or share of the lines or words edited; multiple of the file size added (append, prepend) or of the host size (embedding); number of blocks (permutation); JPEG quality, resize factor or share of each dimension cropped; for ZIP wrapping, 1 = stored and 0 = compressed.
+
+| Mutation | Level | ssdeep 2.14.1 | ssdeeper 4b | TLSH 5.0.0 | sdhash 4.0 | mrsh-v2 | LZJD | FbHash-E |
+| Copy | 1 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Siblings |  | 0.28 | 0.38 | 0.18 | 0.00 | 0.69 | 0.29 | 0.47 |
+| Prepend | 0.1 | 0.99 | 1.00 | 0.96 | 0.00 | 1.00 | 0.99 | 1.00 |
+| Prepend | 1.0 | 0.75 | 0.96 | 0.00 | 0.00 | 1.00 | 0.00 | 0.87 |
+| Prepend | 4.0 | 0.00 | 0.30 | 0.00 | 0.00 | 1.00 | 0.00 | 0.00 |
+| Append | 0.1 | 0.99 | 1.00 | 0.96 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Append | 1.0 | 0.76 | 0.96 | 0.00 | 0.00 | 1.00 | 0.55 | 0.87 |
+| Append | 4.0 | 0.00 | 0.33 | 0.00 | 0.00 | 1.00 | 0.00 | 0.00 |
+| Random noise | 0.0001 | 0.74 | 0.93 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Random noise | 0.001 | 0.36 | 0.65 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Random noise | 0.01 | 0.03 | 0.24 | 1.00 | 0.00 | 0.02 | 1.00 | 1.00 |
+| Random noise | 0.05 | 0.00 | 0.01 | 0.83 | 0.00 | 0.00 | 0.97 | 0.99 |
+| Fragment | 0.01 | 0.00 | 0.00 | 0.00 | 0.00 | 0.43 | 0.00 | 0.01 |
+| Fragment | 0.05 | 0.00 | 0.00 | 0.00 | 0.00 | 0.72 | 0.00 | 0.04 |
+| Fragment | 0.1 | 0.00 | 0.02 | 0.00 | 0.00 | 0.84 | 0.00 | 0.13 |
+| Fragment | 0.25 | 0.14 | 0.62 | 0.00 | 0.00 | 0.96 | 0.00 | 0.82 |
+| Fragment | 0.5 | 0.89 | 0.97 | 0.00 | 0.00 | 0.99 | 0.38 | 0.99 |
+| Embedding | 1.0 | 0.80 | 0.94 | 0.00 | 0.00 | 1.00 | 0.25 | 0.92 |
+| Embedding | 4.0 | 0.08 | 0.34 | 0.00 | 0.00 | 1.00 | 0.01 | 0.23 |
+| Embedding | 16.0 | 0.01 | 0.02 | 0.00 | 0.00 | 1.00 | 0.00 | 0.02 |
+| Insertion | 0.01 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Insertion | 0.1 | 0.99 | 1.00 | 0.96 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Insertion | 0.5 | 0.88 | 0.98 | 0.10 | 0.00 | 1.00 | 0.67 | 0.96 |
+| Block permutation | 2 | 0.99 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Block permutation | 8 | 0.98 | 0.99 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Block permutation | 32 | 0.51 | 0.71 | 1.00 | 0.00 | 0.98 | 1.00 | 1.00 |
+| Deletion | 0.01 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Deletion | 0.1 | 0.99 | 1.00 | 0.99 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Deletion | 0.5 | 0.82 | 0.99 | 0.00 | 0.00 | 1.00 | 0.66 | 1.00 |
+| Truncation (start) | 0.1 | 1.00 | 1.00 | 0.95 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Truncation (start) | 0.3 | 0.97 | 0.99 | 0.25 | 0.00 | 1.00 | 0.87 | 1.00 |
+| Truncation (start) | 0.5 | 0.82 | 0.96 | 0.00 | 0.00 | 0.99 | 0.24 | 0.99 |
+| Truncation (start) | 0.7 | 0.21 | 0.79 | 0.00 | 0.00 | 0.95 | 0.01 | 0.89 |
+| Truncation (start) | 0.9 | 0.00 | 0.01 | 0.00 | 0.00 | 0.80 | 0.00 | 0.12 |
+| Truncation (end) | 0.1 | 1.00 | 1.00 | 0.95 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Truncation (end) | 0.3 | 1.00 | 1.00 | 0.24 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Truncation (end) | 0.5 | 0.93 | 0.99 | 0.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Truncation (end) | 0.7 | 0.39 | 0.89 | 0.00 | 0.00 | 0.98 | 0.16 | 0.98 |
+| Truncation (end) | 0.9 | 0.02 | 0.04 | 0.00 | 0.00 | 0.86 | 0.00 | 0.13 |
+| Office edit | 0.01 | 0.52 | 0.57 | 0.46 | 0.00 | 0.57 | 0.56 | 0.47 |
+| Office edit | 0.05 | 0.51 | 0.56 | 0.45 | 0.00 | 0.55 | 0.55 | 0.45 |
+| Office edit | 0.2 | 0.51 | 0.55 | 0.44 | 0.00 | 0.56 | 0.53 | 0.45 |
+| Text edit | 0.01 | 0.88 | 0.97 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Text edit | 0.05 | 0.69 | 0.89 | 0.98 | 0.00 | 0.99 | 1.00 | 1.00 |
+| Text edit | 0.2 | 0.35 | 0.72 | 0.87 | 0.00 | 0.81 | 0.99 | 1.00 |
+| gzip wrapping | 1 | 0.09 | 0.14 | 0.09 | 0.00 | 0.25 | 0.16 | 0.16 |
+| ZIP wrapping | 0 | 0.09 | 0.14 | 0.09 | 0.00 | 0.25 | 0.16 | 0.16 |
+| ZIP wrapping | 1 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Image crop | 0.1 | 0.00 | 0.00 | 0.02 | 0.00 | 0.00 | 0.00 | 0.00 |
+| Image crop | 0.3 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| Image recompression | 50 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| Image recompression | 75 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| Image recompression | 90 | 0.00 | 0.00 | 0.03 | 0.00 | 0.00 | 0.00 | 0.00 |
+| Image resize | 0.5 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| Image resize | 0.9 | 0.00 | 0.00 | 0.02 | 0.00 | 0.00 | 0.00 | 0.00 |
+| JPEG comment | 64 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| JPEG comment | 4096 | 1.00 | 1.00 | 0.93 | 0.00 | 1.00 | 1.00 | 1.00 |
+| JPEG EXIF date | 1 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| Office metadata | 1 | 0.52 | 0.57 | 0.51 | 0.00 | 0.58 | 0.56 | 0.49 |
+| PDF incremental update | 1 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00 |
+| ZIP recompression | 1 | 0.49 | 0.53 | 0.46 | 0.00 | 0.67 | 0.50 | 0.39 |
+| ZIP recompression | 9 | 0.59 | 0.62 | 0.50 | 0.00 | 0.67 | 0.61 | 0.46 |
+| LibreOffice re-save | 1 | 0.10 | 0.12 | 0.03 | 0.00 | 0.23 | 0.19 | 0.33 |
+
+sdhash 3.4 The project page of sdhash, to which
+
+sdhash.org redirects and which has not changed since 2014, gives version 3.4 as the stable one and calls version 4.0 “very, very experimental”. The repository has not changed since 4.0, released in December 2013 and not marked as a
+
+pre-release; the tool is no longer maintained, so we did not report the defect. The check that lets a filter fill beyond 160 features was added in 4.0. With 3.4, the synthetic file above has no filter with more than 684 bits set, and scores 0 against the unrelated random bytes. We therefore measured sdhash
+
+Table 9
+
+sdhash 4.0: scores of the unrelated pairs (median, 99th percentile, number of pairs at 100) according to the number of bits set in the fullest filter of the digest that has more filters. Originals are counted by their own fullest filter.
+
+| Bits set | Originals | Unrelated pairs | Median | 99th pct. | At 100 |
+| at most 800 | 3,931 | 669,274 | 1 | 15 | 4 |
+| 801 to 1,200 | 498 | 146,059 | 16 | 40 | 0 |
+| 1,201 to 1,600 | 128 | 39,247 | 49 | 67 | 0 |
+| 1,601 to 2,000 | 68 | 21,582 | 80 | 96 | 0 |
+| 2,001 to 2,040 | 5 | 1,715 | 98 | 99 | 0 |
+| 2,041 to 2,048 | 37 | 10,864 | 100 | 100 | 10,674 |
+
+Table 10
+
+sdhash 4.0, preregistered, and sdhash 3.4, measured afterwards, on the main dataset, with the analysis code of the article: point estimate, 95% interval over resamples of originals, and in parentheses the rank among the eleven preregistered configurations (4.0) or among these and 3.4 (3.4); detection rates at a false-positive rate of 10−3 , calibrated on two folds for same lineage and with one threshold on all unrelated pairs for fragments.
+
+| Measure | sdhash 4.0 | sdhash 3.4 |
+| Same lineage, AUC | 0.895 [0.891, 0.899] (4) | 0.938 [0.937, 0.939] (2) |
+| Direct descent, AUC | 0.902 [0.897, 0.905] (4) | 0.943 [0.942, 0.944] (2) |
+| Byte containment, Spearman | 0.571 [0.561, 0.582] (6) | 0.823 [0.816, 0.832] (1) |
+| Content containment, Spearman | 0.446 [0.433, 0.459] (7) | 0.684 [0.675, 0.693] (1) |
+| Same lineage, TPR at FPR 10−3 | 0.000 | 0.876 |
+| Fragments of 1%, TPR at FPR 10−3 | 0.000 | 0.484 |
+| Unrelated pairs scored 100 | 10,678 | 1 |
+
+3.4 on the main dataset after all the results above were computed, with the same benchmark, the same comparator and the same analysis code (a deviation, Section 9). Its comparator returns the scores of its own command on the 780 pairs of the development set, and it scores the same 99.8% of the pairs as 4.0. Table 10 compares the two versions. sdhash 3.4 gives the maximum score to 1 unrelated pair. For provenance, its AUC is 0.938, higher than that of 4.0 by 0.043 (95% interval [0.039, 0.047]), second only to FbHash-E, and it detects 0.876 of the related pairs at an FPR of 10−3 , more than mrsh-v2 (0.844). For byte containment, its correlation (0.823) is higher than that of mrsh-v2 (0.815), and at 10−3 it detects 0.484 of the fragments of 1%, against 0.425 for mrsh-v2. The rankings, the inversions and Q1 above are those of the preregistered set; they are not recomputed with sdhash 3.4. At a falsepositive rate of 10−3 , the two versions of sdhash are the last and the first of the twelve configurations for provenance. The two versions were then timed side by side on another machine (Intel Core i7-9800X), with the sample and the rule of the timing campaign (Section 7.6); the three runs of each step differ by at most 0.4%. sdhash 3.4 computes the digests in the time of 4.0 to within 0.8% (315 s against 317 s, one core each), with a peak memory of 169 MiB against 500 MiB, and compares the pairs 1.8 times faster (11.0 s against 19.8 s). On that machine, 4.0 gives every pair the score it had in the timing campaign. Table 13 keeps the times of that campaign.
+
+The exact measure (analysis (d), Table 12) shows that the chunk-based truth stays within a few hundredths of it for most mutations, and underestimates it for random noise (median −0.45) and text edits (−0.32): each scattered change destroys a whole chunk. For these mutations the byte truths are lower bounds, as stated in Section 3. The provenance truths do not depend on them.
+
+7.5. Sensitivity analyses
+
+7.6. Q4: cost
+
+None of the five preregistered sensitivity analyses changes the answer to Q1 (Table 11). The minimal difference of 0.01 is the same number for an AUC and for a correlation; with 0.05 or 0.10 for Spearman’s correlation, 106 and 90 substantial inversions remain (descriptive, not preregistered). With chunks of 128 or 512 bytes instead of 256, mrsh-v2 remains first for byte containment. Removing the 315 unrelated pairs whose byte containment is at least 0.25 changes no AUC by more than 0.0001. Ranking (ii) and the population common to the five truths both give 117 substantial inversions.
+
+Table 11
+
+Sensitivity analyses (a), (b), (c) and (e); analysis (d) is in Table 12.
+
+| Analysis | Result |
+| (a) Byte containment, 128-byte chunks | top: mrsh-v2 (𝜌 = 0.780) |
+| (a) Byte containment, 512-byte chunks | top: mrsh-v2 (𝜌 = 0.888) |
+| (b) Same lineage, without unrelated pairs of byte containment ≥ 0.25 (315 pairs) | largest AUC change 0.000; order unchanged |
+| (b) Direct descent, without unrelated pairs of byte containment ≥ 0.25 (315 pairs) | largest AUC change 0.000; order unchanged |
+| (c) Pairs scored by all tools | 117 substantial inversions |
+| (e) Pairs judged by all five truths | 117 substantial inversions |
+
+Costs were measured in a separate campaign. The machine, a virtual machine reserved for the campaign and otherwise idle, had 62.8 GiB of memory and 16 cores (AMD EPYC 7413). The sample was drawn as preregistered: 5% of the originals of each extension (234 originals), all their versions (10,505 files, 12 GB) and the 13,186 pairs that they form among themselves. The files were copied to memory so that times do not include the network file system. Each tool ran four times, the first run being discarded, in an order that rotates at each run; Table 13 gives the medians of the three measured runs. Every tool uses one core, except the batch program of FbHash-E, which uses 16 threads. The total time
+
+Table 12
+
+Chunk-based minus exact byte containment on the sample, per mutation (mutations with at least 20 pairs).
+
+| Mutation | Pairs | Median | Range |
+| Prepend | 60 | −0.005 | [−0.163, 0.000] |
+| Append | 60 | −0.002 | [−0.061, 0.000] |
+| Random noise | 80 | −0.452 | [−0.954, −0.013] |
+| Copy | 20 | 0.000 | [0.000, 0.000] |
+| Office edit | 60 | −0.021 | [−0.258, +0.007] |
+| Text edit | 60 | −0.318 | [−0.906, 0.000] |
+| gzip wrapping | 20 | −0.006 | [−0.034, 0.000] |
+| ZIP wrapping | 40 | −0.002 | [−0.138, 0.000] |
+| Fragment | 97 | −0.058 | [−1.000, 0.000] |
+| Image crop | 40 | 0.000 | [−0.092, 0.000] |
+| Image recompression | 60 | −0.001 | [−0.111, 0.000] |
+| Image resize | 40 | −0.001 | [−0.027, +0.027] |
+| Embedding | 60 | −0.005 | [−0.159, 0.000] |
+| Insertion | 60 | −0.011 | [−0.523, 0.000] |
+| JPEG comment | 40 | −0.003 | [−0.067, 0.000] |
+| JPEG EXIF date | 20 | −0.001 | [−0.103, 0.000] |
+| Office metadata | 20 | −0.028 | [−0.168, +0.051] |
+| PDF incremental update | 20 | −0.003 | [−0.036, 0.000] |
+| Block permutation | 60 | −0.042 | [−0.851, −0.001] |
+| ZIP recompression | 40 | −0.038 | [−0.318, +0.025] |
+| LibreOffice re-save | 20 | −0.067 | [−0.633, −0.001] |
+| Unrelated | 200 | −0.005 | [−0.374, +0.583] |
+| Deletion | 60 | −0.044 | [−0.583, 0.000] |
+| Truncation (start) | 100 | −0.008 | [−0.269, 0.000] |
+| Truncation (end) | 100 | −0.002 | [−0.196, 0.000] |
+
+is the time to compute the digests of the 10,505 files and to compare the 13,186 pairs. No ranking inference is made on times.
+
+Digests The four ssdeep configurations, TLSH 5.0.0
+
+and mrsh-v2 process 127 to 191 MiB/s. sdhash processes 45 MiB/s and the two TLSH 3.4 versions 33 MiB/s, against 151 for version 5.0.0. LZJD is the slowest of the tools that write digests (5 MiB/s). Memory follows the way files are read. ssdeep reads by blocks and needs 2 MiB. The peaks of TLSH and mrsh-v2 (253 to 287 MiB) are the size of the largest file of the sample (252 MiB), which they load whole; sdhash needs about twice that (499 MiB) and LZJD 3,589 MiB.
+
+Comparison Comparing the 13,186 pairs takes 0.1 s for
+
+ssdeep and TLSH and 0.6 s for LZJD. At this size the time is mostly that of starting the program, and their rates in
+
+Table 13 are lower bounds. sdhash and mrsh-v2 take 15.4
+
+and 16.9 s (858 and 778 pairs per second). Their digests grow with the file: the median digest is 2.5 kB for sdhash and 1,038 bytes for mrsh-v2, and the largest 2.7 MB and 4.2 MB. An ssdeep digest never exceeds 263 bytes, a TLSH digest has 70 bytes or 72 bytes, and an LZJD digest always has 5.5 kB.
+
+Total The ssdeep configurations, TLSH 5.0.0 and mrsh-
+
+v2 process the sample in 60 to 90 s, sdhash in 271 s, the TLSH 3.4 versions in 350 s and LZJD in 2,272 s. FbHash-E takes 4,473 s with 16 threads, 50 to 75 times the time of
+
+an ssdeep configuration on one core, and its process reaches 31 GiB, within a Java heap that we bound at 60% of the free memory. For every step that lasts more than one second, the three measured runs differ by at most 5%. Cost does not order the tools as accuracy does. mrsh-v2, which keeps the highest detection rate at low false-positive rates, costs as little as ssdeep to compute; its comparison is the slowest of the tools that write digests, and its digests are the largest. FbHash-E, first for provenance, is the most expensive on every column that we could measure.
+
+7.7. Q5: replay
+
+The campaign can be replayed at three levels, which do not have the same answer. Analysis. We ran the deposited analysis code a second time on the raw scores. The bootstrap is seeded, and the two runs give identical output files for the inference and for the inversion criterion. The SHA-256 digests of the result files were recorded before any analysis. Measurement. The raw score of every pair is kept for every tool, so that every table of this article can be recomputed without running a tool. Replaying the measurement itself requires the dataset and the tool builds, which are defined by pinned sources and digests. In the timing campaign, 66 answers differed between the three measured runs (FbHashE); all other answers were identical. The benchmark lists 50 of these answers. Each involves a file of at least 39 MB, and 46 involve the largest original of the sample (53 MB). The scores of FbHash-E are not at stake: the batch program that we built around its classes records an empty score when the computation of a digest raises an error, and it does not log the error. The main campaign has the same trace: 2 of the 173 pairs for which FbHash-E has no score involve a file of 209 MB, while the other 171 involve a file of at most 24 kB. We ran these 2 pairs again, alone and with one worker thread: both receive a score (11). Their empty score therefore came from our batch run and not from FbHash-E. We then corrected the batch program, so that it logs every failure and computes the pairs concerned again on one thread, and ran FbHash-E a second time on the whole dataset (8 h 17 min). Of the 1,113,357 pairs, 1,113,184 receive the same score as in the campaign, 171 have no score in either run, and the 2 pairs above receive the score 11. No pair receives two different scores. The log of this second run holds one failure, an exhausted Java heap during the digest of one of the two versions of 209 MB; the pair received its score on the second attempt. The campaign did not record its errors, and we attribute its 2 empty scores to the same failure. The 171 other pairs are not failures: their second file is a short extract whose digest has fewer than two elements, and the comparison program of the authors writes no score in that case. As preregistered, no score was changed: every table uses the scores of the campaign, in which the 2 pairs keep the lowest score. Dataset. The dataset is defined by its bytes: the data deposit gives the SHA-256 digest of each of its files. The mutations that call LibreOffice are not deterministic, and the
+
+Table 13
+
+Cost on the timing sample (medians of three runs): digest throughput and peak memory, comparison rate and peak memory, total time, and digest size. †: the batch program that we built around the authors’ classes of FbHash-E computes each digest when a pair first needs it and keeps it in memory until its last pair: its comparison columns include the digests, and no digest file is written. It runs 16 threads; the other tools use one core.
+
+| Tool | Digests: MiB/s | Digests: Peak memory (MiB) | Comparison: Pairs/s | Comparison: Peak memory (MiB) | Total time (s) | Digest size (bytes): Median | Digest size (bytes): Maximum |
+| ssdeep 2.14.1 | 126.7 | 2 | 130,430 | 17 | 90 | 78 | 105 |
+| ssdeep 2.13 | 152.2 | 2 | 114,912 | 17 | 75 | 78 | 105 |
+| ssdeeper nomax | 181.0 | 2 | 123,459 | 17 | 63 | 81 | 136 |
+| ssdeeper 4b | 191.3 | 2 | 121,253 | 17 | 60 | 97 | 263 |
+| TLSH 5.0.0 | 150.6 | 287 | 131,632 | 18 | 76 | 72 | 72 |
+| TLSH 3.4.0 | 32.7 | 253 | 134,663 | 17 | 350 | 70 | 70 |
+| TLSH 3.4.4 | 32.6 | 253 | 133,502 | 17 | 351 | 70 | 70 |
+| sdhash 4.0 | 44.7 | 499 | 858 | 444 | 271 | 2,495 | 2,731,912 |
+| mrsh-v2 | 157.3 | 255 | 778 | 116 | 90 | 1,038 | 4,218,389 |
+| LZJD | 5.0 | 3,589 | 23,885 | 43 | 2,272 | 5,464 | 5,464 |
+| FbHash-E† | – | – | 2.9 | 31,741 | 4,473 | – | – |
+
+output of the image and compression libraries may depend on their versions: the 25,228 realistic versions are therefore deposited as they were measured, with the originals. The 720 program files of NapierOne (executables, libraries, Android packages) are not redistributed: NapierOne distributes them under terms that do not extend to third parties. The 177,717 synthetic versions and control copies (90% of the volume) depend only on the originals and on a pseudo-random generator seeded for each version, and the 2,520 realistic versions of the program files (ZIP and gzip wrappers, recompressed packages) only on these files. None is deposited: a released script takes the program files from NapierOne, rebuilds the rest and checks each file against its digest. Run on the generated dataset before the deposit, it rebuilt all 177,717 synthetic versions and copies and all 16,200 versions written by ZIP or gzip with the measured digests.
+
+8. Discussion
+
+Which tool for which question For an examiner, the
+
+practical reading is a choice by question, for corpora and mutations like ours and among the eleven preregistered configurations. To find versions of a known file, FbHashE and mrsh-v2 rank highest, and mrsh-v2 keeps the highest detection rate at a low false-positive rate. To attribute a fragment, or a file embedded in a larger one, mrsh-v2 is the only tool that keeps working on small fragments and large hosts. When changes are scattered over the file, FbHash-E, LZJD and TLSH resist where mrsh-v2 and ssdeep fail. ssdeep ranks last for provenance and in the middle for bytes. No tool recognises a re-encoded image, and every tool misses about half of the office documents that were edited and saved again. sdhash 3.4, measured outside the preregistered set, detects more related pairs and more fragments of 1% than mrsh-v2 at that rate (Table 10).
+
+What a ranking means A ranking of approximate match-
+
+ing tools answers one question. Between provenance and bytes, Kendall’s 𝜏 falls to 0.170: two evaluations that use different ground truths can disagree without either being wrong. An evaluation should say which question its ground truth models, and a reader should take its ranking for that question only.
+
+Scores and thresholds A high AUC does not guarantee
+
+a usable threshold. sdhash 4.0 ranks fourth for provenance, yet it gives its maximum score to more than one unrelated pair in a hundred. The decision rule also changes what a tool is said to detect. Singh et al. (2022) report that FbHashE “can correlate files with up to 10% random-noise with 100% detection rate” and is “able to detect commonality as small as 1% between the two documents with an appropriate similarity score”. Our results agree with the first statement: with 5% of the bytes changed, FbHash-E still detects 0.986 of the versions at a false-positive rate of 10−3 . They qualify the second: FbHash-E ranks fragments of 1% above unrelated pairs better than any other tool, but detects fewer than one in a hundred of them at that rate. Detection rates should therefore be reported at a stated false-positive rate, alongside threshold-free measures.
+
+Synthetic and realistic mutations The synthetic manipu-
+
+lations separate the tools clearly, and the realistic ones much less (Table 7). A test suite made of byte-level manipulations alone shows the differences between the algorithms, but it overestimates what any of them recovers from documents that were edited with an office suite, where about half of the versions are missed by every tool.
+
+Limits The provenance truths are the lineage that the gen-
+
+erator constructs: they model the examiner’s question on generated versions, and do not measure real-world provenance between the files of a corpus. The byte truths are
+
+lower bounds on the shared content. The results hold for the corpora used and for the generator’s mutations; with 180 originals per extension, they do not weigh the formats as a seized disk would. Images are compared as bytes and OLE documents are not interpreted. Each tool was run in its default configuration. FbHash-E relies on document frequencies that its authors computed on about a thousand files of the t5 corpus (Singh et al., 2022), most of whose files we found in govdocs1 by their digests; these files are excluded from our dataset, and FbHash-E also ranks first for provenance on the pairs whose originals all come from NapierOne (AUC 0.968, against 0.955 on those from govdocs1; this check is descriptive).
+
+server, with the benchmark and analysis code of the article (Section 7.4). Its times were measured afterwards on another machine, side by side with 4.0, and are not in Table 13. It enters neither Q1 nor the rankings. • The data deposit does not hold the bytes of the synthetic versions and of the control copies, as the preregistration announced, nor the program files of NapierOne and their realistic versions: a deposited script takes the program files from NapierOne, rebuilds the other files and checks each one against its digest (Section 7.7).
+
+9. Deviations from the preregistration
+
+All deviations are recorded, dated and justified in a file of the data deposit (Gernot, 2026a); none changes the method. • The main dataset has 893,852 unrelated pairs, not the 1.03 million estimated. The generator applied the declared procedure; the estimate did not count the duplicate draws, which are skipped. The deposit also called the detection rate at an FPR of 10−4 reportable “at the limit”; under the preregistered rule it is not, and it is not reported. • The measurement stopped once, during sdhash, on a disk quota of the server’s temporary directory. It was resumed at sdhash with the temporary files in memory, and no completed measurement was repeated. • Sensitivity analysis (a) required giving each tool’s score to the truths computed with 128- and 512-byte chunks, a step that the deposit did not describe. • The sample of the timing campaign, drawn by the declared procedure, has 10,505 files and 13,186 pairs, not the “about 9,000 files and 70,000 pairs” estimated: the estimate counted unrelated pairs whose other file is outside the sample. The files were copied to the memory of the reserved machine, a virtual machine, so that times do not include the network file system. • The grouping of the tools into algorithm families (Section 7.2), the pooled rates per family of mutation (Table 7), the description of the files behind the maximum scores of sdhash, the search for their cause and the count of the bits of its filters (Section 7.4), the comparison of the two source corpora, the uncertainty of the detection rates at 10−3 (Section 7.4) and the counts of inversions under a larger minimal difference for Spearman’s correlation (Section 7.5) were not preregistered. They are descriptive. • sdhash 3.4 was added after all results were computed, once we found that the project page of sdhash calls 4.0 experimental and 3.4 stable. It was measured on the main dataset in a separate campaign, on a shared
+
+10. Conclusion
+
+On 1.1 million pairs judged by five ground truths, the order of eleven approximate matching tools changes with the examiner’s question (117 substantial inversions; 96 of 102 pilot inversions reproduced on new files). FbHash-E leads for provenance and mrsh-v2 for shared bytes. At a falsepositive rate of 10−3 , only mrsh-v2 of the eleven detects small fragments, while FbHash-E, LZJD and TLSH resist random noise. Because the tools compare bytes, re-encoding hides a file: they miss at least three in four files compressed into a gzip or ZIP archive, about half of the office documents edited and saved again, and nearly all recompressed, resized or cropped images. A tool should be chosen for the question at hand, and an evaluation should state the question it answers and report detection rates at a stated false-positive rate.
+
+CRediT authorship contribution statement Tanguy Gernot: Conceptualization, Methodology, Software, Validation, Formal analysis, Investigation, Data curation, Writing – original draft, Writing – review and editing, Visualization.
+
+Declaration of competing interest The author declares no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+Funding This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors.
+
+Data availability The preregistration, the generator, the ground-truth specification, the benchmark, the tool definitions and the analysis code are deposited on Zenodo (Gernot, 2026b). The raw scores of every pair, the dataset manifest with the SHA-256 digest of every original, the list of pairs with their truths, the measurement logs, every analysis output, the scripts written after the preregistration, the record of deviations, the
+
+originals and the realistic versions of the generated dataset (except the program files of NapierOne and their versions), the SHA-256 digest of each of its files and the script that rebuilds the other files are deposited on Zenodo (Gernot, 2026a).
+
+Declaration of generative AI and AI-assisted technologies in the manuscript preparation process During the preparation of this work the author used generative AI tools based on large language models to assist with the writing of software and analysis scripts and with the drafting and revision of the text, to review the study protocol before its deposit, and to review the manuscript before submission. After using these tools, the author reviewed and edited the content as needed and takes full responsibility for the content of the published article.
+
+References
+
+Botacin, M., Galhardo Moia, V.H., Ceschin, F., Amaral Henriques, M.A., Grégio, A., 2021. Understanding uses and misuses of similarity hashing functions for malware detection and family clustering in actual scenarios. Forensic Science International: Digital Investigation 38, 301220. doi:10.1016/j.fsidi.2021.301220. Breitinger, F., 2020. mrsh-v2, reference implementation as mirrored in juxtin/mrsh-v2, commit 11f4846 [software]. https://github.com/ juxtin/mrsh-v2. Accessed 7 December 2026. Breitinger, F., Baier, H., 2013. Similarity preserving hashing: Eligible properties and a new algorithm MRSH-v2, in: Digital Forensics and Cyber Crime. Lecture Notes of the Institute for Computer Sciences, Social Informatics and Telecommunications Engineering, pp. 167–182. doi:10.1007/978-3-642-39891-9_11. Breitinger, F., Guttman, B., McCarrin, M., Roussev, V., White, D., 2014a. Approximate Matching: Definition and Terminology. NIST Special Publication 800-168. National Institute of Standards and Technology. doi:10.6028/NIST.SP.800-168. Breitinger, F., Stivaktakis, G., Baier, H., 2013. FRASH: A framework to test algorithms of similarity hashing. Digital Investigation 10, S50–S58. doi:10.1016/j.diin.2013.06.006. Breitinger, F., Stivaktakis, G., Roussev, V., 2014b. Evaluating detection error trade-offs for bytewise approximate matching algorithms. Digital Investigation 11, 81–89. doi:10.1016/j.diin.2014.05.002. Chang, D., Ghosh, M., Sanadhya, S.K., Singh, M., White, D.R., 2019. FbHash: A new similarity hashing scheme for digital forensics. Digital Investigation 29, S113–S123. doi:10.1016/j.diin.2019.04.006. Davies, S.R., Macfarlane, R., Buchanan, W.J., 2022. NapierOne: A modern mixed file data set alternative to Govdocs1. Forensic Science International: Digital Investigation 40, 301330. doi:10.1016/j.fsidi.2021. 301330. Fleming, M., Olukoya, O., 2024. A temporal analysis and evaluation of fuzzy hashing algorithms for android malware analysis. Forensic Science International: Digital Investigation 49, 301770. doi:10.1016/ j.fsidi.2024.301770. Fuchs, G., Nagy, R., Buttyán, L., 2023. A practical attack on the TLSH similarity digest scheme, in: Proceedings of the 18th International Conference on Availability, Reliability and Security, pp. 1–10. doi:10.1145/ 3600160.3600173. Garfinkel, S., Farrell, P., Roussev, V., Dinolt, G., 2009. Bringing science to digital forensics with standardized forensic corpora. Digital Investigation 6, S2–S11. doi:10.1016/j.diin.2009.06.016. Gernot, T., 2026a. Approximate matching tools against five ground truths: generated dataset, raw scores and analysis outputs. Zenodo. doi:10.5281/ zenodo.25009456.
+
+Gernot, T., 2026b. Reproducible evaluation of approximate matching (fuzzy hashing) tools: preregistration, ground-truth generator and analysis code. Zenodo. doi:10.5281/zenodo.24532691. Göbel, T., Uhlig, F., Baier, H., Breitinger, F., 2022. FRASHER – a framework for automated evaluation of similarity hashing. Forensic Science International: Digital Investigation 42, 301407. doi:10.1016/ j.fsidi.2022.301407. Huici, D., Rodríguez, R.J., Mena, E., 2025. An extensible and scalable system for hash lookup and approximate similarity search with similarity digest algorithms. Forensic Science International: Digital Investigation 53, 301930. doi:10.1016/j.fsidi.2025.301930. Jakobs, C., Lambertz, M., Hilgert, J.N., 2022a. ssdeeper: Evaluating and improving ssdeep. Forensic Science International: Digital Investigation 42, 301402. doi:10.1016/j.fsidi.2022.301402. Jakobs, C., Lambertz, M., Hilgert, J.N., 2022b. ssdeeper, supplemental material of the article, commits 1112ed2 and b8af0d6 [software]. https: //github.com/fkie-cad/ssdeeper. Accessed 7 December 2026. Jakobs, C., Mahr, A., Lambertz, M., Rybalka, M., Plohmann, D., 2025. Bytewise approximate matching: Evaluating common scenarios for executable files. Forensic Science International: Digital Investigation 53, 301927. doi:10.1016/j.fsidi.2025.301927. Kornblum, J., 2006. Identifying almost identical files using context triggered piecewise hashing. Digital Investigation 3, 91–97. doi:10.1016/j. diin.2006.06.015. Kornblum, J., Grohne, H., OI, T., 2017. ssdeep, versions 2.13 and 2.14.1 [software]. https://github.com/ssdeep-project/ssdeep. Accessed 7 December 2026. Martín-Pérez, M., Rodríguez, R.J., Breitinger, F., 2021. Bringing order to approximate matching: Classification and attacks on similarity digest algorithms. Forensic Science International: Digital Investigation 36, 301120. doi:10.1016/j.fsidi.2021.301120. Moia, V.H.G., Breitinger, F., Henriques, M.A.A., 2020. The impact of excluding common blocks for approximate matching. Computers & Security 89, 101676. doi:10.1016/j.cose.2019.101676. Oliver, J., Cheng, C., Chen, Y., 2013. TLSH – a locality sensitive hash, in: 2013 Fourth Cybercrime and Trustworthy Computing Workshop, pp. 7–13. doi:10.1109/CTC.2013.9. Owen, A.B., 2007. The pigeonhole bootstrap. The Annals of Applied Statistics 1, 386–411. doi:10.1214/07-AOAS122. Pagani, F., Dell’Amico, M., Balzarotti, D., 2018. Beyond precision and recall: Understanding uses (and misuses) of similarity hashes in binary analysis, in: Proceedings of the Eighth ACM Conference on Data and Application Security and Privacy, pp. 354–365. doi:10.1145/3176258. 3176306. Raff, E., 2017. LZJD, C++ implementation, commit ea949b8 [software]. https://github.com/EdwardRaff/LZJD. Accessed 7 December 2026. Raff, E., Nicholas, C., 2017. An alternative to NCD for large sequences, Lempel-Ziv Jaccard distance, in: Proceedings of the 23rd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining, pp. 1007–1015. doi:10.1145/3097983.3098111. Roussev, V., 2010. Data fingerprinting with similarity digests, in: Advances in Digital Forensics VI. IFIP Advances in Information and Communication Technology, pp. 207–226. doi:10.1007/978-3-642-15506-2_15. Roussev, V., 2011. An evaluation of forensic similarity hashes. Digital Investigation 8, S34–S41. doi:10.1016/j.diin.2011.05.005. Roussev, V., Quates, C., 2013. sdhash, versions 3.4 and 4.0 [software]. https://github.com/sdhash/sdhash. Accessed 7 December 2026. Singh, M., 2022. FbHash, commit cb4a0dea [software]. https://github. com/MonikaSinghGit/FbHash. Accessed 7 December 2026. Singh, M., Khunteta, A., Ghosh, M., Chang, D., Sanadhya, S.K., 2022. FbHash-E: A time and memory efficient version of FbHash similarity hashing algorithm. Forensic Science International: Digital Investigation 41, 301375. doi:10.1016/j.fsidi.2022.301375. Trend Micro, 2026. TLSH – Trend Micro locality sensitive hash, versions 3.4.0, 3.4.4 and 5.0.0 [software]. https://github.com/trendmicro/tlsh. Accessed 7 December 2026.
+
+Supplementary material
+Every table below is generated from the result files by article/tables.py. Tool names: ssd. 2.13 is ssdeep 2.13; nomax
+and 4b are the two ssdeeper variants; T. 3.4.0 and T. 3.4.4 are the two 2015 versions of TLSH.
+
+S1. Pairs without a score
+
+Table S1
+Pairs in error and pairs without a score, per tool, out of 1,113,357 pairs. A pair has no score when one of its files has no digest.
+
+Tool | Pairs in error | Pairs without a score | Share scored
+ssdeep 2.14.1 | 0 | 0 | 1.0000
+ssdeep 2.13 | 0 | 0 | 1.0000
+ssdeeper nomax | 0 | 0 | 1.0000
+ssdeeper 4b | 0 | 0 | 1.0000
+TLSH 5.0.0 | 0 | 294 | 0.9997
+TLSH 3.4.0 | 1,339 | 1,339 | 0.9988
+TLSH 3.4.4 | 1,339 | 1,339 | 0.9988
+sdhash 4.0 | 2,441 | 2,441 | 0.9978
+mrsh-v2 | 0 | 0 | 1.0000
+LZJD | 0 | 0 | 1.0000
+FbHash-E | 0 | 173 | 0.9998
+
+S2. Measures under every truth
+
+Table S2: Measures and 95% intervals, ranking (i): a judged pair without a score
+keeps the lowest score. AP: average precision.
+
+Tool | Measure | 95% interval | AP
+Same lineage (1,113,317 pairs, AUC)
+FbHash-E | 0.963 | [0.962, 0.964] | 0.946
+mrsh-v2 | 0.925 | [0.924, 0.926] | 0.880
+LZJD | 0.913 | [0.911, 0.915] | 0.830
+sdhash 4.0 | 0.895 | [0.891, 0.899] | 0.754
+TLSH 5.0.0 | 0.869 | [0.866, 0.871] | 0.779
+TLSH 3.4.0 | 0.867 | [0.865, 0.869] | 0.778
+TLSH 3.4.4 | 0.867 | [0.865, 0.869] | 0.778
+ssdeeper 4b | 0.862 | [0.860, 0.863] | 0.822
+ssdeeper nomax | 0.773 | [0.772, 0.774] | 0.636
+ssdeep 2.14.1 | 0.772 | [0.771, 0.773] | 0.634
+ssdeep 2.13 | 0.772 | [0.771, 0.773] | 0.634
+Direct descent (1,099,277 pairs, AUC)
+FbHash-E | 0.966 | [0.965, 0.967] | 0.950
+mrsh-v2 | 0.930 | [0.929, 0.931] | 0.887
+LZJD | 0.919 | [0.917, 0.921] | 0.835
+sdhash 4.0 | 0.902 | [0.897, 0.905] | 0.754
+TLSH 5.0.0 | 0.875 | [0.873, 0.878] | 0.783
+TLSH 3.4.0 | 0.874 | [0.872, 0.876] | 0.783
+TLSH 3.4.4 | 0.874 | [0.872, 0.876] | 0.783
+ssdeeper 4b | 0.870 | [0.868, 0.871] | 0.830
+ssdeeper nomax | 0.782 | [0.781, 0.783] | 0.645
+ssdeep 2.14.1 | 0.781 | [0.780, 0.781] | 0.643
+ssdeep 2.13 | 0.781 | [0.780, 0.781] | 0.643
+Byte-similar (containment ≥ 0.25) (1,113,357 pairs, AUC)
+FbHash-E | 0.991 | [0.991, 0.991] | 0.939
+mrsh-v2 | 0.988 | [0.987, 0.989] | 0.980
+sdhash 4.0 | 0.967 | [0.963, 0.971] | 0.813
+LZJD | 0.921 | [0.919, 0.923] | 0.790
+
+Tool | Measure | 95% interval | AP
+ssdeeper 4b | 0.876 | [0.875, 0.877] | 0.852
+TLSH 3.4.0 | 0.869 | [0.867, 0.871] | 0.729
+TLSH 3.4.4 | 0.869 | [0.867, 0.871] | 0.729
+TLSH 5.0.0 | 0.869 | [0.867, 0.871] | 0.729
+ssdeeper nomax | 0.816 | [0.815, 0.817] | 0.693
+ssdeep 2.14.1 | 0.815 | [0.814, 0.816] | 0.692
+ssdeep 2.13 | 0.815 | [0.814, 0.816] | 0.692
+Byte containment (1,113,357 pairs, Spearman)
+mrsh-v2 | 0.815 | [0.808, 0.823] | –
+FbHash-E | 0.755 | [0.747, 0.763] | –
+ssdeeper nomax | 0.637 | [0.630, 0.643] | –
+ssdeep 2.14.1 | 0.636 | [0.630, 0.643] | –
+ssdeep 2.13 | 0.636 | [0.630, 0.643] | –
+sdhash 4.0 | 0.571 | [0.561, 0.582] | –
+LZJD | 0.534 | [0.526, 0.542] | –
+TLSH 3.4.0 | 0.474 | [0.467, 0.480] | –
+TLSH 3.4.4 | 0.474 | [0.467, 0.480] | –
+TLSH 5.0.0 | 0.473 | [0.467, 0.480] | –
+ssdeeper 4b | 0.453 | [0.446, 0.460] | –
+Byte resemblance (1,113,357 pairs, Spearman)
+mrsh-v2 | 0.815 | [0.807, 0.822] | –
+FbHash-E | 0.762 | [0.755, 0.770] | –
+ssdeeper nomax | 0.670 | [0.664, 0.677] | –
+ssdeep 2.14.1 | 0.670 | [0.663, 0.677] | –
+ssdeep 2.13 | 0.670 | [0.663, 0.677] | –
+sdhash 4.0 | 0.569 | [0.558, 0.579] | –
+LZJD | 0.556 | [0.549, 0.564] | –
+TLSH 3.4.0 | 0.503 | [0.496, 0.510] | –
+TLSH 3.4.4 | 0.503 | [0.496, 0.510] | –
+TLSH 5.0.0 | 0.503 | [0.496, 0.509] | –
+ssdeeper 4b | 0.481 | [0.474, 0.487] | –
+Content containment (1,082,533 pairs, Spearman)
+mrsh-v2 | 0.675 | [0.667, 0.685] | –
+FbHash-E | 0.631 | [0.619, 0.643] | –
+ssdeeper nomax | 0.543 | [0.537, 0.551] | –
+ssdeep 2.14.1 | 0.543 | [0.536, 0.550] | –
+ssdeep 2.13 | 0.543 | [0.536, 0.550] | –
+LZJD | 0.520 | [0.512, 0.529] | –
+sdhash 4.0 | 0.446 | [0.433, 0.459] | –
+TLSH 3.4.0 | 0.435 | [0.426, 0.443] | –
+TLSH 3.4.4 | 0.435 | [0.426, 0.443] | –
+TLSH 5.0.0 | 0.434 | [0.426, 0.443] | –
+ssdeeper 4b | 0.394 | [0.386, 0.402] | –
+Byte containment by construction (194,079 pairs, Spearman)
+mrsh-v2 | 0.345 | [0.343, 0.347] | –
+sdhash 4.0 | 0.290 | [0.288, 0.292] | –
+ssdeep 2.14.1 | 0.202 | [0.198, 0.205] | –
+ssdeep 2.13 | 0.202 | [0.198, 0.205] | –
+ssdeeper nomax | 0.200 | [0.196, 0.203] | –
+ssdeeper 4b | 0.150 | [0.147, 0.154] | –
+FbHash-E | -0.207 | [−0.210, −0.204] | –
+LZJD | -0.238 | [−0.241, −0.236] | –
+TLSH 3.4.0 | -0.280 | [−0.283, −0.278] | –
+TLSH 3.4.4 | -0.280 | [−0.283, −0.278] | –
+TLSH 5.0.0 | -0.280 | [−0.283, −0.278] | –
+Byte resemblance by construction (194,079 pairs, Spearman)
+TLSH 3.4.0 | 0.954 | [0.953, 0.954] | –
+TLSH 3.4.4 | 0.954 | [0.953, 0.954] | –
+
+Tool | Measure | 95% interval | AP
+TLSH 5.0.0 | 0.953 | [0.953, 0.954] | –
+FbHash-E | 0.950 | [0.949, 0.952] | –
+LZJD | 0.874 | [0.873, 0.875] | –
+ssdeeper 4b | 0.741 | [0.739, 0.743] | –
+ssdeep 2.14.1 | 0.691 | [0.689, 0.693] | –
+ssdeep 2.13 | 0.691 | [0.689, 0.693] | –
+ssdeeper nomax | 0.689 | [0.687, 0.691] | –
+mrsh-v2 | 0.151 | [0.146, 0.155] | –
+sdhash 4.0 | 0.123 | [0.119, 0.127] | –
+
+Table S3: Measures and 95% intervals, ranking (ii): pairs scored by all tools.
+
+Tool | Measure | 95% interval | AP
+Same lineage (1,110,718 pairs, AUC)
+FbHash-E | 0.964 | [0.963, 0.965] | 0.947
+mrsh-v2 | 0.930 | [0.929, 0.931] | 0.888
+LZJD | 0.919 | [0.918, 0.921] | 0.836
+sdhash 4.0 | 0.906 | [0.902, 0.910] | 0.761
+TLSH 5.0.0 | 0.875 | [0.872, 0.877] | 0.784
+TLSH 3.4.0 | 0.875 | [0.872, 0.877] | 0.784
+TLSH 3.4.4 | 0.875 | [0.872, 0.877] | 0.784
+ssdeeper 4b | 0.869 | [0.867, 0.870] | 0.829
+ssdeeper nomax | 0.776 | [0.776, 0.777] | 0.640
+ssdeep 2.14.1 | 0.775 | [0.774, 0.776] | 0.639
+ssdeep 2.13 | 0.775 | [0.774, 0.776] | 0.639
+Direct descent (1,096,988 pairs, AUC)
+FbHash-E | 0.967 | [0.966, 0.968] | 0.951
+mrsh-v2 | 0.935 | [0.934, 0.936] | 0.895
+LZJD | 0.925 | [0.923, 0.927] | 0.841
+sdhash 4.0 | 0.912 | [0.907, 0.915] | 0.761
+TLSH 5.0.0 | 0.881 | [0.879, 0.883] | 0.789
+TLSH 3.4.0 | 0.881 | [0.879, 0.883] | 0.789
+TLSH 3.4.4 | 0.881 | [0.879, 0.883] | 0.789
+ssdeeper 4b | 0.877 | [0.875, 0.878] | 0.837
+ssdeeper nomax | 0.785 | [0.784, 0.786] | 0.650
+ssdeep 2.14.1 | 0.784 | [0.783, 0.785] | 0.648
+ssdeep 2.13 | 0.784 | [0.783, 0.785] | 0.648
+Byte-similar (containment ≥ 0.25) (1,110,758 pairs, AUC)
+FbHash-E | 0.991 | [0.991, 0.991] | 0.940
+mrsh-v2 | 0.989 | [0.988, 0.989] | 0.981
+sdhash 4.0 | 0.968 | [0.964, 0.972] | 0.814
+LZJD | 0.922 | [0.920, 0.924] | 0.791
+ssdeeper 4b | 0.877 | [0.876, 0.878] | 0.853
+TLSH 5.0.0 | 0.870 | [0.868, 0.872] | 0.730
+TLSH 3.4.0 | 0.870 | [0.868, 0.872] | 0.730
+TLSH 3.4.4 | 0.870 | [0.868, 0.872] | 0.730
+ssdeeper nomax | 0.816 | [0.815, 0.817] | 0.694
+ssdeep 2.14.1 | 0.815 | [0.815, 0.817] | 0.693
+ssdeep 2.13 | 0.815 | [0.815, 0.817] | 0.693
+Byte containment (1,110,758 pairs, Spearman)
+mrsh-v2 | 0.816 | [0.808, 0.824] | –
+FbHash-E | 0.757 | [0.749, 0.764] | –
+ssdeeper nomax | 0.637 | [0.631, 0.644] | –
+ssdeep 2.14.1 | 0.637 | [0.630, 0.643] | –
+ssdeep 2.13 | 0.637 | [0.630, 0.643] | –
+sdhash 4.0 | 0.572 | [0.562, 0.583] | –
+
+Tool | Measure | 95% interval | AP
+LZJD | 0.535 | [0.527, 0.542] | –
+TLSH 5.0.0 | 0.474 | [0.467, 0.480] | –
+TLSH 3.4.0 | 0.474 | [0.467, 0.480] | –
+TLSH 3.4.4 | 0.474 | [0.467, 0.480] | –
+ssdeeper 4b | 0.453 | [0.446, 0.460] | –
+Byte resemblance (1,110,758 pairs, Spearman)
+mrsh-v2 | 0.815 | [0.808, 0.823] | –
+FbHash-E | 0.764 | [0.756, 0.772] | –
+ssdeeper nomax | 0.671 | [0.664, 0.678] | –
+ssdeep 2.14.1 | 0.670 | [0.664, 0.677] | –
+ssdeep 2.13 | 0.670 | [0.664, 0.677] | –
+sdhash 4.0 | 0.570 | [0.559, 0.580] | –
+LZJD | 0.557 | [0.550, 0.564] | –
+TLSH 5.0.0 | 0.504 | [0.497, 0.510] | –
+TLSH 3.4.0 | 0.504 | [0.497, 0.510] | –
+TLSH 3.4.4 | 0.504 | [0.497, 0.510] | –
+ssdeeper 4b | 0.481 | [0.475, 0.488] | –
+Content containment (1,079,971 pairs, Spearman)
+mrsh-v2 | 0.676 | [0.667, 0.686] | –
+FbHash-E | 0.633 | [0.621, 0.645] | –
+ssdeeper nomax | 0.544 | [0.537, 0.551] | –
+ssdeep 2.14.1 | 0.543 | [0.536, 0.550] | –
+ssdeep 2.13 | 0.543 | [0.536, 0.550] | –
+LZJD | 0.520 | [0.512, 0.529] | –
+sdhash 4.0 | 0.446 | [0.434, 0.459] | –
+TLSH 5.0.0 | 0.434 | [0.426, 0.443] | –
+TLSH 3.4.0 | 0.434 | [0.426, 0.443] | –
+TLSH 3.4.4 | 0.434 | [0.426, 0.443] | –
+ssdeeper 4b | 0.394 | [0.386, 0.402] | –
+Byte containment by construction (191,514 pairs, Spearman)
+mrsh-v2 | 0.356 | [0.354, 0.358] | –
+sdhash 4.0 | 0.304 | [0.301, 0.306] | –
+ssdeep 2.14.1 | 0.208 | [0.204, 0.211] | –
+ssdeep 2.13 | 0.208 | [0.204, 0.211] | –
+ssdeeper nomax | 0.206 | [0.203, 0.209] | –
+ssdeeper 4b | 0.160 | [0.157, 0.164] | –
+FbHash-E | -0.205 | [−0.208, −0.202] | –
+LZJD | -0.236 | [−0.239, −0.234] | –
+TLSH 5.0.0 | -0.280 | [−0.282, −0.277] | –
+TLSH 3.4.0 | -0.280 | [−0.282, −0.277] | –
+TLSH 3.4.4 | -0.280 | [−0.282, −0.277] | –
+Byte resemblance by construction (191,514 pairs, Spearman)
+TLSH 5.0.0 | 0.952 | [0.952, 0.953] | –
+TLSH 3.4.0 | 0.952 | [0.952, 0.953] | –
+TLSH 3.4.4 | 0.952 | [0.952, 0.953] | –
+FbHash-E | 0.949 | [0.947, 0.951] | –
+LZJD | 0.869 | [0.868, 0.870] | –
+ssdeeper 4b | 0.732 | [0.730, 0.733] | –
+ssdeep 2.14.1 | 0.685 | [0.683, 0.687] | –
+ssdeep 2.13 | 0.685 | [0.683, 0.687] | –
+ssdeeper nomax | 0.683 | [0.681, 0.685] | –
+mrsh-v2 | 0.119 | [0.116, 0.123] | –
+sdhash 4.0 | 0.089 | [0.085, 0.092] | –
+
+Table S4: Detection rate at a target false-positive rate of 10−3 , threshold cali-
+brated by two-fold cross-validation over originals. TLSH thresholds are negated
+distances.
+
+Tool | TPR | Realised FPR | Thresholds (two folds)
+Same lineage
+ssdeep 2.14.1 | 0.539 | 0.0009 | 32, 32
+ssdeep 2.13 | 0.539 | 0.0009 | 32, 32
+ssdeeper nomax | 0.547 | 0.0007 | 0, 0
+ssdeeper 4b | 0.647 | 0.0009 | 36, 34
+TLSH 5.0.0 | 0.410 | 0.0010 | -88, -83
+TLSH 3.4.0 | 0.410 | 0.0010 | -88, -83
+TLSH 3.4.4 | 0.410 | 0.0010 | -88, -83
+sdhash 4.0 | 0.000 | 0.0000 | 100, 100
+mrsh-v2 | 0.844 | 0.0009 | 7, 6
+LZJD | 0.543 | 0.0010 | 24, 24
+FbHash-E | 0.702 | 0.0010 | 50, 49
+Direct descent
+ssdeep 2.14.1 | 0.556 | 0.0009 | 32, 32
+ssdeep 2.13 | 0.556 | 0.0009 | 32, 32
+ssdeeper nomax | 0.564 | 0.0007 | 0, 0
+ssdeeper 4b | 0.665 | 0.0009 | 36, 34
+TLSH 5.0.0 | 0.425 | 0.0010 | -88, -83
+TLSH 3.4.0 | 0.425 | 0.0010 | -88, -83
+TLSH 3.4.4 | 0.425 | 0.0010 | -88, -83
+sdhash 4.0 | 0.000 | 0.0000 | 100, 100
+mrsh-v2 | 0.855 | 0.0009 | 7, 6
+LZJD | 0.560 | 0.0010 | 24, 24
+FbHash-E | 0.718 | 0.0010 | 50, 49
+Byte-similar (containment ≥ 0.25)
+ssdeep 2.14.1 | 0.594 | 0.0010 | 46, 46
+ssdeep 2.13 | 0.594 | 0.0010 | 46, 46
+ssdeeper nomax | 0.569 | 0.0009 | 52, 52
+ssdeeper 4b | 0.555 | 0.0010 | 60, 61
+TLSH 5.0.0 | 0.137 | 0.0008 | -4, -3
+TLSH 3.4.0 | 0.137 | 0.0008 | -4, -3
+TLSH 3.4.4 | 0.137 | 0.0008 | -4, -3
+sdhash 4.0 | 0.000 | 0.0000 | 100, 100
+mrsh-v2 | 0.904 | 0.0010 | 40, 41
+LZJD | 0.167 | 0.0009 | 68, 68
+FbHash-E | 0.251 | 0.0009 | 97, 97
+
+Table S5
+Uncertainty of the detection rate at a false-positive rate of 10−3 (same lineage; descriptive analysis, not preregistered). 95%
+interval: percentiles over the 1,000 resamples of originals of the inference, with the partition and the thresholds of the article
+fixed. Min and max: over the partitions of the originals into two folds drawn with other seeds.
+
+Tool | TPR | 95% interval | Over 50 partitions (originals): min | Over 50 partitions (originals): max
+
+mrsh-v2 | 0.844 | [0.842, 0.846] | 0.843 | 0.845
+FbHash-E | 0.702 | [0.700, 0.703] | 0.697 | 0.714
+ssdeeper 4b | 0.647 | [0.645, 0.649] | 0.647 | 0.657
+ssdeeper nomax | 0.547 | [0.545, 0.548] | 0.547 | 0.547
+LZJD | 0.543 | [0.541, 0.544] | 0.538 | 0.543
+ssdeep 2.14.1 | 0.539 | [0.537, 0.540] | 0.537 | 0.541
+ssdeep 2.13 | 0.539 | [0.537, 0.540] | 0.537 | 0.541
+TLSH 5.0.0 | 0.410 | [0.409, 0.411] | 0.410 | 0.414
+TLSH 3.4.0 | 0.410 | [0.409, 0.411] | 0.410 | 0.414
+TLSH 3.4.4 | 0.410 | [0.409, 0.411] | 0.410 | 0.414
+sdhash 4.0 | 0.000 | [0.000, 0.000] | 0.000 | 0.000
+
+S3. Sensitivity to the chunk size
+
+Table S6: Sensitivity (a): Spearman’s correlation with the byte containment (C)
+and resemblance (R) computed with chunks of 128, 256 (primary) and 512 bytes.
+
+Tool | C 128 | C 256 | C 512 | R 128 | R 256 | R 512
+ssdeep 2.14.1 | 0.609 | 0.636 | 0.692 | 0.640 | 0.670 | 0.727
+ssdeep 2.13 | 0.609 | 0.636 | 0.692 | 0.640 | 0.670 | 0.727
+ssdeeper nomax | 0.609 | 0.637 | 0.695 | 0.641 | 0.670 | 0.730
+ssdeeper 4b | 0.429 | 0.453 | 0.481 | 0.462 | 0.481 | 0.503
+TLSH 5.0.0 | 0.463 | 0.473 | 0.484 | 0.500 | 0.503 | 0.507
+TLSH 3.4.0 | 0.463 | 0.474 | 0.484 | 0.500 | 0.503 | 0.507
+TLSH 3.4.4 | 0.463 | 0.474 | 0.484 | 0.500 | 0.503 | 0.507
+sdhash 4.0 | 0.558 | 0.571 | 0.629 | 0.553 | 0.569 | 0.629
+mrsh-v2 | 0.780 | 0.815 | 0.888 | 0.779 | 0.815 | 0.888
+LZJD | 0.533 | 0.534 | 0.541 | 0.562 | 0.556 | 0.558
+FbHash-E | 0.761 | 0.755 | 0.720 | 0.770 | 0.762 | 0.727
+
+S4. Inversions and predictions
+
+Table S7: The 117 substantial inversions (ranking (i), Holm over 275 comparisons).
+
+X | Y | Truth 1 | X − Y, 95% interval | Truth 2 | X − Y, 95% interval
+FbHash-E | mrsh-v2 | Same lineage | +0.038 [0.037, 0.039] | Byte containment | −0.060 [−0.073, −0.048]
+LZJD | sdhash 4.0 | Same lineage | +0.018 [0.014, 0.023] | Byte containment | −0.037 [−0.051, −0.022]
+LZJD | ssdeep 2.14.1 | Same lineage | +0.141 [0.139, 0.143] | Byte containment | −0.102 [−0.110, −0.095]
+LZJD | ssdeep 2.13 | Same lineage | +0.141 [0.139, 0.143] | Byte containment | −0.102 [−0.110, −0.095]
+LZJD | ssdeeper nomax | Same lineage | +0.140 [0.138, 0.142] | Byte containment | −0.102 [−0.110, −0.095]
+sdhash 4.0 | ssdeep 2.14.1 | Same lineage | +0.123 [0.119, 0.127] | Byte containment | −0.065 [−0.075, −0.055]
+sdhash 4.0 | ssdeep 2.13 | Same lineage | +0.123 [0.119, 0.127] | Byte containment | −0.065 [−0.075, −0.055]
+sdhash 4.0 | ssdeeper nomax | Same lineage | +0.122 [0.118, 0.126] | Byte containment | −0.066 [−0.075, −0.055]
+ssdeep 2.14.1 | ssdeeper 4b | Same lineage | −0.090 [−0.091, −0.088] | Byte containment | +0.183 [0.177, 0.189]
+ssdeep 2.14.1 | TLSH 5.0.0 | Same lineage | −0.097 [−0.099, −0.094] | Byte containment | +0.163 [0.156, 0.171]
+ssdeep 2.14.1 | TLSH 3.4.0 | Same lineage | −0.095 [−0.097, −0.092] | Byte containment | +0.163 [0.155, 0.171]
+ssdeep 2.14.1 | TLSH 3.4.4 | Same lineage | −0.095 [−0.097, −0.092] | Byte containment | +0.163 [0.155, 0.171]
+ssdeep 2.13 | ssdeeper 4b | Same lineage | −0.090 [−0.091, −0.088] | Byte containment | +0.183 [0.177, 0.189]
+ssdeep 2.13 | TLSH 5.0.0 | Same lineage | −0.097 [−0.099, −0.094] | Byte containment | +0.163 [0.156, 0.171]
+ssdeep 2.13 | TLSH 3.4.0 | Same lineage | −0.095 [−0.097, −0.092] | Byte containment | +0.163 [0.155, 0.171]
+
+ssdeep 2.13 | TLSH 3.4.4 | Same lineage | −0.095 [−0.097, −0.092] | Byte containment | +0.163 [0.155, 0.171]
+ssdeeper 4b | ssdeeper nomax | Same lineage | +0.088 [0.087, 0.090] | Byte containment | −0.183 [−0.190, −0.177]
+ssdeeper nomax | TLSH 5.0.0 | Same lineage | −0.095 [−0.098, −0.093] | Byte containment | +0.163 [0.156, 0.171]
+ssdeeper nomax | TLSH 3.4.0 | Same lineage | −0.094 [−0.096, −0.091] | Byte containment | +0.163 [0.156, 0.171]
+ssdeeper nomax | TLSH 3.4.4 | Same lineage | −0.094 [−0.096, −0.091] | Byte containment | +0.163 [0.156, 0.171]
+FbHash-E | mrsh-v2 | Same lineage | +0.038 [0.037, 0.039] | Byte resemblance | −0.052 [−0.064, −0.041]
+LZJD | ssdeep 2.14.1 | Same lineage | +0.141 [0.139, 0.143] | Byte resemblance | −0.113 [−0.121, −0.106]
+LZJD | ssdeep 2.13 | Same lineage | +0.141 [0.139, 0.143] | Byte resemblance | −0.113 [−0.121, −0.106]
+LZJD | ssdeeper nomax | Same lineage | +0.140 [0.138, 0.142] | Byte resemblance | −0.114 [−0.122, −0.106]
+sdhash 4.0 | ssdeep 2.14.1 | Same lineage | +0.123 [0.119, 0.127] | Byte resemblance | −0.101 [−0.112, −0.091]
+sdhash 4.0 | ssdeep 2.13 | Same lineage | +0.123 [0.119, 0.127] | Byte resemblance | −0.101 [−0.112, −0.091]
+sdhash 4.0 | ssdeeper nomax | Same lineage | +0.122 [0.118, 0.126] | Byte resemblance | −0.102 [−0.112, −0.091]
+ssdeep 2.14.1 | ssdeeper 4b | Same lineage | −0.090 [−0.091, −0.088] | Byte resemblance | +0.189 [0.183, 0.196]
+ssdeep 2.14.1 | TLSH 5.0.0 | Same lineage | −0.097 [−0.099, −0.094] | Byte resemblance | +0.167 [0.159, 0.175]
+ssdeep 2.14.1 | TLSH 3.4.0 | Same lineage | −0.095 [−0.097, −0.092] | Byte resemblance | +0.167 [0.159, 0.175]
+ssdeep 2.14.1 | TLSH 3.4.4 | Same lineage | −0.095 [−0.097, −0.092] | Byte resemblance | +0.167 [0.159, 0.175]
+ssdeep 2.13 | ssdeeper 4b | Same lineage | −0.090 [−0.091, −0.088] | Byte resemblance | +0.189 [0.183, 0.196]
+ssdeep 2.13 | TLSH 5.0.0 | Same lineage | −0.097 [−0.099, −0.094] | Byte resemblance | +0.167 [0.159, 0.175]
+ssdeep 2.13 | TLSH 3.4.0 | Same lineage | −0.095 [−0.097, −0.092] | Byte resemblance | +0.167 [0.159, 0.175]
+ssdeep 2.13 | TLSH 3.4.4 | Same lineage | −0.095 [−0.097, −0.092] | Byte resemblance | +0.167 [0.159, 0.175]
+ssdeeper 4b | ssdeeper nomax | Same lineage | +0.088 [0.087, 0.090] | Byte resemblance | −0.190 [−0.196, −0.183]
+ssdeeper nomax | TLSH 5.0.0 | Same lineage | −0.095 [−0.098, −0.093] | Byte resemblance | +0.167 [0.159, 0.176]
+ssdeeper nomax | TLSH 3.4.0 | Same lineage | −0.094 [−0.096, −0.091] | Byte resemblance | +0.167 [0.159, 0.175]
+ssdeeper nomax | TLSH 3.4.4 | Same lineage | −0.094 [−0.096, −0.091] | Byte resemblance | +0.167 [0.159, 0.175]
+FbHash-E | mrsh-v2 | Same lineage | +0.038 [0.037, 0.039] | Content containment | −0.044 [−0.057, −0.031]
+LZJD | ssdeep 2.14.1 | Same lineage | +0.141 [0.139, 0.143] | Content containment | −0.023 [−0.034, −0.013]
+LZJD | ssdeep 2.13 | Same lineage | +0.141 [0.139, 0.143] | Content containment | −0.023 [−0.034, −0.013]
+LZJD | ssdeeper nomax | Same lineage | +0.140 [0.138, 0.142] | Content containment | −0.023 [−0.034, −0.013]
+
+sdhash 4.0 | ssdeep 2.14.1 | Same lineage | +0.123 [0.119, 0.127] | Content containment | −0.097 [−0.108, −0.087]
+sdhash 4.0 | ssdeep 2.13 | Same lineage | +0.123 [0.119, 0.127] | Content containment | −0.097 [−0.108, −0.087]
+sdhash 4.0 | ssdeeper nomax | Same lineage | +0.122 [0.118, 0.126] | Content containment | −0.098 [−0.108, −0.087]
+ssdeep 2.14.1 | ssdeeper 4b | Same lineage | −0.090 [−0.091, −0.088] | Content containment | +0.149 [0.141, 0.157]
+
+X | Y | Truth 1 | X − Y, 95% interval | Truth 2 | X − Y, 95% interval
+ssdeep 2.14.1 | TLSH 5.0.0 | Same lineage | −0.097 [−0.099, −0.094] | Content containment | +0.109 [0.100, 0.117]
+ssdeep 2.14.1 | TLSH 3.4.0 | Same lineage | −0.095 [−0.097, −0.092] | Content containment | +0.108 [0.100, 0.117]
+ssdeep 2.14.1 | TLSH 3.4.4 | Same lineage | −0.095 [−0.097, −0.092] | Content containment | +0.108 [0.100, 0.117]
+ssdeep 2.13 | ssdeeper 4b | Same lineage | −0.090 [−0.091, −0.088] | Content containment | +0.149 [0.141, 0.157]
+ssdeep 2.13 | TLSH 5.0.0 | Same lineage | −0.097 [−0.099, −0.094] | Content containment | +0.109 [0.100, 0.117]
+ssdeep 2.13 | TLSH 3.4.0 | Same lineage | −0.095 [−0.097, −0.092] | Content containment | +0.108 [0.100, 0.117]
+ssdeep 2.13 | TLSH 3.4.4 | Same lineage | −0.095 [−0.097, −0.092] | Content containment | +0.108 [0.100, 0.117]
+ssdeeper 4b | ssdeeper nomax | Same lineage | +0.088 [0.087, 0.090] | Content containment | −0.150 [−0.157, −0.142]
+ssdeeper nomax | TLSH 5.0.0 | Same lineage | −0.095 [−0.098, −0.093] | Content containment | +0.109 [0.100, 0.118]
+ssdeeper nomax | TLSH 3.4.0 | Same lineage | −0.094 [−0.096, −0.091] | Content containment | +0.109 [0.100, 0.118]
+ssdeeper nomax | TLSH 3.4.4 | Same lineage | −0.094 [−0.096, −0.091] | Content containment | +0.109 [0.100, 0.118]
+FbHash-E | mrsh-v2 | Direct descent | +0.036 [0.035, 0.037] | Byte containment | −0.060 [−0.073, −0.048]
+LZJD | sdhash 4.0 | Direct descent | +0.017 [0.013, 0.022] | Byte containment | −0.037 [−0.051, −0.022]
+LZJD | ssdeep 2.14.1 | Direct descent | +0.138 [0.136, 0.140] | Byte containment | −0.102 [−0.110, −0.095]
+LZJD | ssdeep 2.13 | Direct descent | +0.138 [0.136, 0.140] | Byte containment | −0.102 [−0.110, −0.095]
+LZJD | ssdeeper nomax | Direct descent | +0.137 [0.135, 0.139] | Byte containment | −0.102 [−0.110, −0.095]
+sdhash 4.0 | ssdeep 2.14.1 | Direct descent | +0.121 [0.117, 0.125] | Byte containment | −0.065 [−0.075, −0.055]
+
+sdhash 4.0 | ssdeep 2.13 | Direct descent | +0.121 [0.117, 0.125] | Byte containment | −0.065 [−0.075, −0.055]
+sdhash 4.0 | ssdeeper nomax | Direct descent | +0.120 [0.116, 0.124] | Byte containment | −0.066 [−0.075, −0.055]
+ssdeep 2.14.1 | ssdeeper 4b | Direct descent | −0.089 [−0.091, −0.088] | Byte containment | +0.183 [0.177, 0.189]
+ssdeep 2.14.1 | TLSH 5.0.0 | Direct descent | −0.095 [−0.097, −0.093] | Byte containment | +0.163 [0.156, 0.171]
+ssdeep 2.14.1 | TLSH 3.4.0 | Direct descent | −0.093 [−0.095, −0.091] | Byte containment | +0.163 [0.155, 0.171]
+ssdeep 2.14.1 | TLSH 3.4.4 | Direct descent | −0.093 [−0.095, −0.091] | Byte containment | +0.163 [0.155, 0.171]
+ssdeep 2.13 | ssdeeper 4b | Direct descent | −0.089 [−0.091, −0.088] | Byte containment | +0.183 [0.177, 0.189]
+ssdeep 2.13 | TLSH 5.0.0 | Direct descent | −0.095 [−0.097, −0.093] | Byte containment | +0.163 [0.156, 0.171]
+ssdeep 2.13 | TLSH 3.4.0 | Direct descent | −0.093 [−0.095, −0.091] | Byte containment | +0.163 [0.155, 0.171]
+ssdeep 2.13 | TLSH 3.4.4 | Direct descent | −0.093 [−0.095, −0.091] | Byte containment | +0.163 [0.155, 0.171]
+ssdeeper 4b | ssdeeper nomax | Direct descent | +0.088 [0.086, 0.089] | Byte containment | −0.183 [−0.190, −0.177]
+ssdeeper nomax | TLSH 5.0.0 | Direct descent | −0.094 [−0.096, −0.091] | Byte containment | +0.163 [0.156, 0.171]
+ssdeeper nomax | TLSH 3.4.0 | Direct descent | −0.092 [−0.094, −0.090] | Byte containment | +0.163 [0.156, 0.171]
+ssdeeper nomax | TLSH 3.4.4 | Direct descent | −0.092 [−0.094, −0.090] | Byte containment | +0.163 [0.156, 0.171]
+FbHash-E | mrsh-v2 | Direct descent | +0.036 [0.035, 0.037] | Byte resemblance | −0.052 [−0.064, −0.041]
+LZJD | ssdeep 2.14.1 | Direct descent | +0.138 [0.136, 0.140] | Byte resemblance | −0.113 [−0.121, −0.106]
+LZJD | ssdeep 2.13 | Direct descent | +0.138 [0.136, 0.140] | Byte resemblance | −0.113 [−0.121, −0.106]
+LZJD | ssdeeper nomax | Direct descent | +0.137 [0.135, 0.139] | Byte resemblance | −0.114 [−0.122, −0.106]
+sdhash 4.0 | ssdeep 2.14.1 | Direct descent | +0.121 [0.117, 0.125] | Byte resemblance | −0.101 [−0.112, −0.091]
+sdhash 4.0 | ssdeep 2.13 | Direct descent | +0.121 [0.117, 0.125] | Byte resemblance | −0.101 [−0.112, −0.091]
+sdhash 4.0 | ssdeeper nomax | Direct descent | +0.120 [0.116, 0.124] | Byte resemblance | −0.102 [−0.112, −0.091]
+ssdeep 2.14.1 | ssdeeper 4b | Direct descent | −0.089 [−0.091, −0.088] | Byte resemblance | +0.189 [0.183, 0.196]
+ssdeep 2.14.1 | TLSH 5.0.0 | Direct descent | −0.095 [−0.097, −0.093] | Byte resemblance | +0.167 [0.159, 0.175]
+ssdeep 2.14.1 | TLSH 3.4.0 | Direct descent | −0.093 [−0.095, −0.091] | Byte resemblance | +0.167 [0.159, 0.175]
+ssdeep 2.14.1 | TLSH 3.4.4 | Direct descent | −0.093 [−0.095, −0.091] | Byte resemblance | +0.167 [0.159, 0.175]
+ssdeep 2.13 | ssdeeper 4b | Direct descent | −0.089 [−0.091, −0.088] | Byte resemblance | +0.189 [0.183, 0.196]
+ssdeep 2.13 | TLSH 5.0.0 | Direct descent | −0.095 [−0.097, −0.093] | Byte resemblance | +0.167 [0.159, 0.175]
+ssdeep 2.13 | TLSH 3.4.0 | Direct descent | −0.093 [−0.095, −0.091] | Byte resemblance | +0.167 [0.159, 0.175]
+
+ssdeep 2.13 | TLSH 3.4.4 | Direct descent | −0.093 [−0.095, −0.091] | Byte resemblance | +0.167 [0.159, 0.175]
+ssdeeper 4b | ssdeeper nomax | Direct descent | +0.088 [0.086, 0.089] | Byte resemblance | −0.190 [−0.196, −0.183]
+ssdeeper nomax | TLSH 5.0.0 | Direct descent | −0.094 [−0.096, −0.091] | Byte resemblance | +0.167 [0.159, 0.176]
+ssdeeper nomax | TLSH 3.4.0 | Direct descent | −0.092 [−0.094, −0.090] | Byte resemblance | +0.167 [0.159, 0.175]
+ssdeeper nomax | TLSH 3.4.4 | Direct descent | −0.092 [−0.094, −0.090] | Byte resemblance | +0.167 [0.159, 0.175]
+
+X | Y | Truth 1 | X − Y, 95% interval | Truth 2 | X − Y, 95% interval
+FbHash-E | mrsh-v2 | Direct descent | +0.036 [0.035, 0.037] | Content containment | −0.044 [−0.057, −0.031]
+LZJD | ssdeep 2.14.1 | Direct descent | +0.138 [0.136, 0.140] | Content containment | −0.023 [−0.034, −0.013]
+LZJD | ssdeep 2.13 | Direct descent | +0.138 [0.136, 0.140] | Content containment | −0.023 [−0.034, −0.013]
+LZJD | ssdeeper nomax | Direct descent | +0.137 [0.135, 0.139] | Content containment | −0.023 [−0.034, −0.013]
+sdhash 4.0 | ssdeep 2.14.1 | Direct descent | +0.121 [0.117, 0.125] | Content containment | −0.097 [−0.108, −0.087]
+sdhash 4.0 | ssdeep 2.13 | Direct descent | +0.121 [0.117, 0.125] | Content containment | −0.097 [−0.108, −0.087]
+sdhash 4.0 | ssdeeper nomax | Direct descent | +0.120 [0.116, 0.124] | Content containment | −0.098 [−0.108, −0.087]
+ssdeep 2.14.1 | ssdeeper 4b | Direct descent | −0.089 [−0.091, −0.088] | Content containment | +0.149 [0.141, 0.157]
+ssdeep 2.14.1 | TLSH 5.0.0 | Direct descent | −0.095 [−0.097, −0.093] | Content containment | +0.109 [0.100, 0.117]
+ssdeep 2.14.1 | TLSH 3.4.0 | Direct descent | −0.093 [−0.095, −0.091] | Content containment | +0.108 [0.100, 0.117]
+ssdeep 2.14.1 | TLSH 3.4.4 | Direct descent | −0.093 [−0.095, −0.091] | Content containment | +0.108 [0.100, 0.117]
+ssdeep 2.13 | ssdeeper 4b | Direct descent | −0.089 [−0.091, −0.088] | Content containment | +0.149 [0.141, 0.157]
+ssdeep 2.13 | TLSH 5.0.0 | Direct descent | −0.095 [−0.097, −0.093] | Content containment | +0.109 [0.100, 0.117]
+ssdeep 2.13 | TLSH 3.4.0 | Direct descent | −0.093 [−0.095, −0.091] | Content containment | +0.108 [0.100, 0.117]
+ssdeep 2.13 | TLSH 3.4.4 | Direct descent | −0.093 [−0.095, −0.091] | Content containment | +0.108 [0.100, 0.117]
+ssdeeper 4b | ssdeeper nomax | Direct descent | +0.088 [0.086, 0.089] | Content containment | −0.150 [−0.157, −0.142]
+ssdeeper nomax | TLSH 5.0.0 | Direct descent | −0.094 [−0.096, −0.091] | Content containment | +0.109 [0.100, 0.118]
+
+ssdeeper nomax | TLSH 3.4.0 | Direct descent | −0.092 [−0.094, −0.090] | Content containment | +0.109 [0.100, 0.118]
+ssdeeper nomax | TLSH 3.4.4 | Direct descent | −0.092 [−0.094, −0.090] | Content containment | +0.109 [0.100, 0.118]
+LZJD | sdhash 4.0 | Byte containment | −0.037 [−0.051, −0.022] | Content containment | +0.074 [0.057, 0.092]
+
+Table S8: Pilot inversions not reproduced on the main dataset (differences
+observed on the pilot).
+
+X | Y | Truth 1 | X − Y (pilot) | Truth 2 | X − Y (pilot)
+FbHash-E | sdhash 4.0 | Same lineage | +0.050 | Byte containment | −0.021
+FbHash-E | sdhash 4.0 | Same lineage | +0.050 | Content containment | −0.038
+FbHash-E | sdhash 4.0 | Direct descent | +0.047 | Byte containment | −0.021
+FbHash-E | sdhash 4.0 | Direct descent | +0.047 | Content containment | −0.038
+FbHash-E | sdhash 4.0 | Byte containment | −0.021 | Byte resemblance | +0.059
+FbHash-E | sdhash 4.0 | Byte resemblance | +0.059 | Content containment | −0.038
+
+Table S9: Substantial inversions of the main dataset that were not among the
+pilot’s.
+
+X | Y | Truth 1 | X−Y | Truth 2 | X−Y
+LZJD | sdhash 4.0 | Byte containment | −0.037 | Content containment | +0.074
+LZJD | sdhash 4.0 | Direct descent | +0.017 | Byte containment | −0.037
+sdhash 4.0 | ssdeep 2.14.1 | Direct descent | +0.121 | Byte containment | −0.065
+sdhash 4.0 | ssdeep 2.13 | Direct descent | +0.121 | Byte containment | −0.065
+sdhash 4.0 | ssdeeper nomax | Direct descent | +0.120 | Byte containment | −0.066
+LZJD | sdhash 4.0 | Same lineage | +0.018 | Byte containment | −0.037
+sdhash 4.0 | ssdeep 2.14.1 | Same lineage | +0.123 | Byte containment | −0.065
+sdhash 4.0 | ssdeep 2.13 | Same lineage | +0.123 | Byte containment | −0.065
+sdhash 4.0 | ssdeeper nomax | Same lineage | +0.122 | Byte containment | −0.066
+sdhash 4.0 | ssdeep 2.14.1 | Direct descent | +0.121 | Content containment | −0.097
+sdhash 4.0 | ssdeep 2.13 | Direct descent | +0.121 | Content containment | −0.097
+sdhash 4.0 | ssdeeper nomax | Direct descent | +0.120 | Content containment | −0.098
+sdhash 4.0 | ssdeep 2.14.1 | Same lineage | +0.123 | Content containment | −0.097
+sdhash 4.0 | ssdeep 2.13 | Same lineage | +0.123 | Content containment | −0.097
+sdhash 4.0 | ssdeeper nomax | Same lineage | +0.122 | Content containment | −0.098
+sdhash 4.0 | ssdeep 2.14.1 | Direct descent | +0.121 | Byte resemblance | −0.101
+sdhash 4.0 | ssdeep 2.13 | Direct descent | +0.121 | Byte resemblance | −0.101
+sdhash 4.0 | ssdeeper nomax | Direct descent | +0.120 | Byte resemblance | −0.102
+sdhash 4.0 | ssdeep 2.14.1 | Same lineage | +0.123 | Byte resemblance | −0.101
+sdhash 4.0 | ssdeep 2.13 | Same lineage | +0.123 | Byte resemblance | −0.101
+sdhash 4.0 | ssdeeper nomax | Same lineage | +0.122 | Byte resemblance | −0.102
+
+S5. Results per mutation
+
+Table S10: Detection rate per mutation and level at FPR 10−3 (same lineage), eleven tools.
+
+Mutation | Level | Pairs | ssdeep | ssd. 2.13 | nomax | 4b | TLSH | T. 3.4.0 | T. 3.4.4 | sdhash | mrsh-v2 | LZJD | FbHash-E
+Copy | 1 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00
+Siblings |  | 14,040 | 0.28 | 0.28 | 0.30 | 0.38 | 0.18 | 0.18 | 0.18 | 0.00 | 0.69 | 0.29 | 0.47
+Prepend | 0.1 | 4,680 | 0.99 | 0.99 | 1.00 | 1.00 | 0.96 | 0.96 | 0.96 | 0.00 | 1.00 | 0.99 | 1.00
+Prepend | 1.0 | 4,680 | 0.75 | 0.75 | 0.83 | 0.96 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 | 0.00 | 0.87
+Prepend | 4.0 | 4,680 | 0.00 | 0.00 | 0.00 | 0.30 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 | 0.00 | 0.00
+Append | 0.1 | 4,680 | 0.99 | 0.99 | 1.00 | 1.00 | 0.96 | 0.96 | 0.96 | 0.00 | 1.00 | 1.00 | 1.00
+Append | 1.0 | 4,680 | 0.76 | 0.76 | 0.84 | 0.96 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 | 0.55 | 0.87
+Append | 4.0 | 4,680 | 0.00 | 0.00 | 0.00 | 0.33 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 | 0.00 | 0.00
+Random noise | 0.0001 | 4,680 | 0.74 | 0.74 | 0.75 | 0.93 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00
+Random noise | 0.001 | 4,680 | 0.36 | 0.36 | 0.36 | 0.65 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00
+Random noise | 0.01 | 4,680 | 0.03 | 0.03 | 0.04 | 0.24 | 1.00 | 1.00 | 1.00 | 0.00 | 0.02 | 1.00 | 1.00
+Random noise | 0.05 | 4,680 | 0.00 | 0.00 | 0.00 | 0.01 | 0.83 | 0.83 | 0.83 | 0.00 | 0.00 | 0.97 | 0.99
+Fragment | 0.01 | 4,557 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.43 | 0.00 | 0.01
+Fragment | 0.05 | 4,680 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.72 | 0.00 | 0.04
+Fragment | 0.1 | 4,680 | 0.00 | 0.00 | 0.00 | 0.02 | 0.00 | 0.00 | 0.00 | 0.00 | 0.84 | 0.00 | 0.13
+
+Fragment | 0.25 | 4,680 | 0.14 | 0.14 | 0.11 | 0.62 | 0.00 | 0.00 | 0.00 | 0.00 | 0.96 | 0.00 | 0.82
+Fragment | 0.5 | 4,680 | 0.89 | 0.89 | 0.89 | 0.97 | 0.00 | 0.00 | 0.00 | 0.00 | 0.99 | 0.38 | 0.99
+Embedding | 1.0 | 4,680 | 0.80 | 0.80 | 0.85 | 0.94 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 | 0.25 | 0.92
+Embedding | 4.0 | 4,680 | 0.08 | 0.08 | 0.05 | 0.34 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 | 0.01 | 0.23
+Embedding | 16.0 | 4,680 | 0.01 | 0.01 | 0.01 | 0.02 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 | 0.00 | 0.02
+Insertion | 0.01 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00
+Insertion | 0.1 | 4,680 | 0.99 | 0.99 | 0.99 | 1.00 | 0.96 | 0.96 | 0.96 | 0.00 | 1.00 | 1.00 | 1.00
+Insertion | 0.5 | 4,680 | 0.88 | 0.88 | 0.92 | 0.98 | 0.10 | 0.10 | 0.10 | 0.00 | 1.00 | 0.67 | 0.96
+Block permutation | 2 | 4,680 | 0.99 | 0.99 | 0.98 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00
+Block permutation | 8 | 4,680 | 0.98 | 0.98 | 0.98 | 0.99 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00
+Block permutation | 32 | 4,680 | 0.51 | 0.51 | 0.59 | 0.71 | 1.00 | 1.00 | 1.00 | 0.00 | 0.98 | 1.00 | 1.00
+Deletion | 0.01 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00
+Deletion | 0.1 | 4,680 | 0.99 | 0.99 | 1.00 | 1.00 | 0.99 | 0.99 | 0.99 | 0.00 | 1.00 | 1.00 | 1.00
+Deletion | 0.5 | 4,680 | 0.82 | 0.82 | 0.83 | 0.99 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 | 0.66 | 1.00
+Truncation (start) | 0.1 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 | 0.95 | 0.95 | 0.00 | 1.00 | 1.00 | 1.00
+Truncation (start) | 0.3 | 4,680 | 0.97 | 0.97 | 0.97 | 0.99 | 0.25 | 0.25 | 0.25 | 0.00 | 1.00 | 0.87 | 1.00
+Truncation (start) | 0.5 | 4,680 | 0.82 | 0.82 | 0.85 | 0.96 | 0.00 | 0.00 | 0.00 | 0.00 | 0.99 | 0.24 | 0.99
+Truncation (start) | 0.7 | 4,680 | 0.21 | 0.21 | 0.23 | 0.79 | 0.00 | 0.00 | 0.00 | 0.00 | 0.95 | 0.01 | 0.89
+Truncation (start) | 0.9 | 4,680 | 0.00 | 0.00 | 0.00 | 0.01 | 0.00 | 0.00 | 0.00 | 0.00 | 0.80 | 0.00 | 0.12
+Truncation (end) | 0.1 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 | 0.95 | 0.95 | 0.00 | 1.00 | 1.00 | 1.00
+Truncation (end) | 0.3 | 4,680 | 1.00 | 1.00 | 0.99 | 1.00 | 0.24 | 0.24 | 0.24 | 0.00 | 1.00 | 1.00 | 1.00
+Truncation (end) | 0.5 | 4,680 | 0.93 | 0.93 | 0.92 | 0.99 | 0.00 | 0.00 | 0.00 | 0.00 | 1.00 | 1.00 | 1.00
+Truncation (end) | 0.7 | 4,680 | 0.39 | 0.39 | 0.34 | 0.89 | 0.00 | 0.00 | 0.00 | 0.00 | 0.98 | 0.16 | 0.98
+Truncation (end) | 0.9 | 4,680 | 0.02 | 0.02 | 0.01 | 0.04 | 0.00 | 0.00 | 0.00 | 0.00 | 0.86 | 0.00 | 0.13
+Office edit | 0.01 | 670 | 0.52 | 0.52 | 0.54 | 0.57 | 0.46 | 0.46 | 0.46 | 0.00 | 0.57 | 0.56 | 0.47
+Office edit | 0.05 | 710 | 0.51 | 0.51 | 0.53 | 0.56 | 0.45 | 0.45 | 0.45 | 0.00 | 0.55 | 0.55 | 0.45
+Office edit | 0.2 | 718 | 0.51 | 0.51 | 0.53 | 0.55 | 0.44 | 0.44 | 0.44 | 0.00 | 0.56 | 0.53 | 0.45
+Text edit | 0.01 | 1,197 | 0.88 | 0.88 | 0.89 | 0.97 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00
+
+Text edit | 0.05 | 1,197 | 0.69 | 0.69 | 0.69 | 0.89 | 0.98 | 0.98 | 0.98 | 0.00 | 0.99 | 1.00 | 1.00
+Text edit | 0.2 | 1,197 | 0.35 | 0.35 | 0.38 | 0.72 | 0.87 | 0.87 | 0.87 | 0.00 | 0.81 | 0.99 | 1.00
+gzip wrapping | 1 | 4,680 | 0.09 | 0.09 | 0.10 | 0.14 | 0.09 | 0.09 | 0.09 | 0.00 | 0.25 | 0.16 | 0.16
+ZIP wrapping | 0 | 4,680 | 0.09 | 0.09 | 0.10 | 0.14 | 0.09 | 0.09 | 0.09 | 0.00 | 0.25 | 0.16 | 0.16
+
+Mutation | Level | Pairs | ssdeep | ssd. 2.13 | nomax | 4b | TLSH | T. 3.4.0 | T. 3.4.4 | sdhash | mrsh-v2 | LZJD | FbHash-E
+ZIP wrapping | 1 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00
+Image crop | 0.1 | 540 | 0.00 | 0.00 | 0.00 | 0.00 | 0.02 | 0.02 | 0.02 | 0.00 | 0.00 | 0.00 | 0.00
+Image crop | 0.3 | 540 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00
+Image recompression | 50 | 360 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00
+Image recompression | 75 | 360 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00
+Image recompression | 90 | 360 | 0.00 | 0.00 | 0.00 | 0.00 | 0.03 | 0.03 | 0.03 | 0.00 | 0.00 | 0.00 | 0.00
+Image resize | 0.5 | 540 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00
+Image resize | 0.9 | 540 | 0.00 | 0.00 | 0.00 | 0.00 | 0.02 | 0.02 | 0.02 | 0.00 | 0.00 | 0.00 | 0.00
+JPEG comment | 64 | 180 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00
+JPEG comment | 4096 | 180 | 1.00 | 1.00 | 1.00 | 1.00 | 0.93 | 0.93 | 0.93 | 0.00 | 1.00 | 1.00 | 1.00
+JPEG EXIF date | 1 | 26 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00
+Office metadata | 1 | 720 | 0.52 | 0.52 | 0.54 | 0.57 | 0.51 | 0.51 | 0.51 | 0.00 | 0.58 | 0.56 | 0.49
+PDF incremental update | 1 | 103 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.00 | 1.00 | 1.00 | 1.00
+ZIP recompression | 1 | 1,080 | 0.49 | 0.49 | 0.52 | 0.53 | 0.46 | 0.46 | 0.46 | 0.00 | 0.67 | 0.50 | 0.39
+ZIP recompression | 9 | 1,080 | 0.59 | 0.59 | 0.62 | 0.62 | 0.50 | 0.50 | 0.50 | 0.00 | 0.67 | 0.61 | 0.46
+LibreOffice re-save | 1 | 1,410 | 0.10 | 0.10 | 0.11 | 0.12 | 0.03 | 0.03 | 0.03 | 0.00 | 0.23 | 0.19 | 0.33
+
+Table S11: AUC of the versions of each mutation and level against all unrelated pairs, eleven
+tools.
+
+Mutation | Level | Pairs | ssdeep | ssd. 2.13 | nomax | 4b | TLSH | T. 3.4.0 | T. 3.4.4 | sdhash | mrsh-v2 | LZJD | FbHash-E
+Copy | 1 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 | 1.00 | 1.00 | 1.00
+Siblings |  | 14,040 | 0.65 | 0.65 | 0.65 | 0.74 | 0.77 | 0.77 | 0.77 | 0.80 | 0.85 | 0.83 | 0.92
+Prepend | 0.1 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.97 | 1.00 | 1.00 | 1.00
+Prepend | 1.0 | 4,680 | 0.88 | 0.88 | 0.92 | 0.98 | 0.98 | 0.98 | 0.98 | 0.97 | 1.00 | 0.96 | 1.00
+Prepend | 4.0 | 4,680 | 0.50 | 0.50 | 0.50 | 0.75 | 0.80 | 0.80 | 0.80 | 0.97 | 1.00 | 0.78 | 1.00
+Append | 0.1 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 | 1.00 | 1.00 | 1.00
+Append | 1.0 | 4,680 | 0.88 | 0.88 | 0.92 | 0.98 | 0.98 | 0.98 | 0.98 | 0.99 | 1.00 | 0.99 | 1.00
+Append | 4.0 | 4,680 | 0.50 | 0.50 | 0.50 | 0.76 | 0.80 | 0.80 | 0.80 | 0.99 | 1.00 | 0.87 | 1.00
+Random noise | 0.0001 | 4,680 | 0.87 | 0.87 | 0.87 | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 | 1.00 | 1.00 | 1.00
+Random noise | 0.001 | 4,680 | 0.68 | 0.68 | 0.68 | 0.98 | 1.00 | 1.00 | 1.00 | 0.98 | 1.00 | 1.00 | 1.00
+Random noise | 0.01 | 4,680 | 0.51 | 0.51 | 0.52 | 0.94 | 1.00 | 1.00 | 1.00 | 0.92 | 0.54 | 1.00 | 1.00
+Random noise | 0.05 | 4,680 | 0.50 | 0.50 | 0.50 | 0.89 | 1.00 | 1.00 | 1.00 | 0.37 | 0.50 | 1.00 | 1.00
+Fragment | 0.01 | 4,557 | 0.50 | 0.50 | 0.50 | 0.22 | 0.20 | 0.13 | 0.13 | 0.48 | 0.71 | 0.31 | 0.95
+Fragment | 0.05 | 4,680 | 0.50 | 0.50 | 0.50 | 0.23 | 0.39 | 0.38 | 0.38 | 0.78 | 0.86 | 0.60 | 0.98
+Fragment | 0.1 | 4,680 | 0.50 | 0.50 | 0.50 | 0.44 | 0.54 | 0.54 | 0.54 | 0.89 | 0.92 | 0.77 | 0.99
+Fragment | 0.25 | 4,680 | 0.57 | 0.57 | 0.56 | 0.92 | 0.82 | 0.82 | 0.82 | 0.96 | 0.98 | 0.94 | 1.00
+Fragment | 0.5 | 4,680 | 0.95 | 0.95 | 0.95 | 0.99 | 0.97 | 0.97 | 0.97 | 0.97 | 1.00 | 0.99 | 1.00
+Embedding | 1.0 | 4,680 | 0.91 | 0.91 | 0.92 | 0.98 | 0.92 | 0.92 | 0.92 | 0.97 | 1.00 | 0.98 | 1.00
+Embedding | 4.0 | 4,680 | 0.54 | 0.54 | 0.52 | 0.78 | 0.67 | 0.67 | 0.67 | 0.97 | 1.00 | 0.84 | 1.00
+Embedding | 16.0 | 4,680 | 0.50 | 0.50 | 0.50 | 0.27 | 0.35 | 0.35 | 0.35 | 0.97 | 1.00 | 0.56 | 0.99
+Insertion | 0.01 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.98 | 1.00 | 1.00 | 1.00
+Insertion | 0.1 | 4,680 | 0.99 | 0.99 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.97 | 1.00 | 1.00 | 1.00
+
+Insertion | 0.5 | 4,680 | 0.94 | 0.94 | 0.96 | 0.99 | 0.99 | 0.99 | 0.99 | 0.97 | 1.00 | 1.00 | 1.00
+Block permutation | 2 | 4,680 | 1.00 | 1.00 | 0.99 | 1.00 | 1.00 | 1.00 | 1.00 | 0.97 | 1.00 | 1.00 | 1.00
+Block permutation | 8 | 4,680 | 1.00 | 1.00 | 0.99 | 1.00 | 1.00 | 1.00 | 1.00 | 0.97 | 1.00 | 1.00 | 1.00
+Block permutation | 32 | 4,680 | 0.79 | 0.79 | 0.80 | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 | 0.99 | 1.00 | 1.00
+
+Mutation | Level | Pairs | ssdeep | ssd. 2.13 | nomax | 4b | TLSH | T. 3.4.0 | T. 3.4.4 | sdhash | mrsh-v2 | LZJD | FbHash-E
+Deletion | 0.01 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.98 | 1.00 | 1.00 | 1.00
+Deletion | 0.1 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.98 | 1.00 | 1.00 | 1.00
+Deletion | 0.5 | 4,680 | 0.91 | 0.91 | 0.92 | 1.00 | 0.98 | 0.98 | 0.98 | 0.97 | 1.00 | 1.00 | 1.00
+Truncation (start) | 0.1 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.97 | 1.00 | 1.00 | 1.00
+Truncation (start) | 0.3 | 4,680 | 0.99 | 0.99 | 0.98 | 1.00 | 0.99 | 0.99 | 0.99 | 0.97 | 1.00 | 1.00 | 1.00
+Truncation (start) | 0.5 | 4,680 | 0.92 | 0.92 | 0.92 | 0.99 | 0.97 | 0.97 | 0.97 | 0.97 | 0.99 | 0.99 | 1.00
+Truncation (start) | 0.7 | 4,680 | 0.62 | 0.62 | 0.62 | 0.94 | 0.87 | 0.87 | 0.87 | 0.97 | 0.97 | 0.95 | 1.00
+Truncation (start) | 0.9 | 4,680 | 0.50 | 0.50 | 0.50 | 0.40 | 0.54 | 0.54 | 0.54 | 0.89 | 0.90 | 0.73 | 1.00
+Truncation (end) | 0.1 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 | 1.00 | 1.00 | 1.00
+Truncation (end) | 0.3 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 | 0.99 | 0.99 | 0.99 | 1.00 | 1.00 | 1.00
+Truncation (end) | 0.5 | 4,680 | 0.97 | 0.97 | 0.96 | 1.00 | 0.97 | 0.97 | 0.97 | 0.99 | 1.00 | 1.00 | 1.00
+Truncation (end) | 0.7 | 4,680 | 0.70 | 0.70 | 0.67 | 0.98 | 0.86 | 0.86 | 0.86 | 0.99 | 0.99 | 0.99 | 1.00
+Truncation (end) | 0.9 | 4,680 | 0.51 | 0.51 | 0.51 | 0.46 | 0.53 | 0.53 | 0.53 | 0.91 | 0.93 | 0.84 | 1.00
+Office edit | 0.01 | 670 | 0.77 | 0.77 | 0.77 | 0.95 | 0.99 | 0.99 | 0.99 | 0.74 | 0.83 | 0.97 | 0.92
+Office edit | 0.05 | 710 | 0.76 | 0.76 | 0.76 | 0.95 | 0.99 | 0.99 | 0.99 | 0.73 | 0.82 | 0.97 | 0.92
+Office edit | 0.2 | 718 | 0.76 | 0.76 | 0.76 | 0.95 | 0.99 | 0.99 | 0.99 | 0.73 | 0.82 | 0.97 | 0.92
+Text edit | 0.01 | 1,197 | 0.94 | 0.94 | 0.94 | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 | 1.00 | 1.00 | 1.00
+
+Text edit | 0.05 | 1,197 | 0.85 | 0.85 | 0.84 | 0.99 | 1.00 | 1.00 | 1.00 | 0.98 | 1.00 | 1.00 | 1.00
+Text edit | 0.2 | 1,197 | 0.68 | 0.68 | 0.69 | 0.98 | 1.00 | 1.00 | 1.00 | 0.96 | 0.95 | 1.00 | 1.00
+gzip wrapping | 1 | 4,680 | 0.55 | 0.55 | 0.55 | 0.81 | 0.76 | 0.76 | 0.76 | 0.53 | 0.65 | 0.73 | 0.55
+ZIP wrapping | 0 | 4,680 | 0.55 | 0.55 | 0.55 | 0.81 | 0.76 | 0.76 | 0.76 | 0.53 | 0.65 | 0.73 | 0.56
+ZIP wrapping | 1 | 4,680 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 | 1.00 | 1.00 | 1.00
+Image crop | 0.1 | 540 | 0.50 | 0.50 | 0.50 | 0.85 | 0.92 | 0.92 | 0.92 | 0.26 | 0.50 | 0.91 | 0.44
+Image crop | 0.3 | 540 | 0.50 | 0.50 | 0.50 | 0.80 | 0.85 | 0.85 | 0.85 | 0.25 | 0.50 | 0.86 | 0.45
+Image recompression | 50 | 360 | 0.50 | 0.50 | 0.50 | 0.81 | 0.88 | 0.88 | 0.88 | 0.25 | 0.50 | 0.89 | 0.45
+Image recompression | 75 | 360 | 0.50 | 0.50 | 0.50 | 0.83 | 0.92 | 0.92 | 0.92 | 0.26 | 0.50 | 0.91 | 0.46
+Image recompression | 90 | 360 | 0.50 | 0.50 | 0.50 | 0.85 | 0.92 | 0.92 | 0.92 | 0.26 | 0.50 | 0.91 | 0.42
+Image resize | 0.5 | 540 | 0.50 | 0.50 | 0.50 | 0.69 | 0.69 | 0.69 | 0.69 | 0.27 | 0.50 | 0.80 | 0.49
+Image resize | 0.9 | 540 | 0.50 | 0.50 | 0.50 | 0.82 | 0.89 | 0.89 | 0.89 | 0.26 | 0.50 | 0.90 | 0.44
+JPEG comment | 64 | 180 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 | 1.00 | 1.00 | 1.00
+JPEG comment | 4096 | 180 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.95 | 1.00 | 1.00 | 1.00
+JPEG EXIF date | 1 | 26 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 | 1.00 | 1.00 | 1.00
+Office metadata | 1 | 720 | 0.77 | 0.77 | 0.77 | 0.95 | 0.99 | 0.99 | 0.99 | 0.74 | 0.83 | 0.97 | 0.92
+PDF incremental update | 1 | 103 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 | 1.00 | 1.00 | 1.00
+ZIP recompression | 1 | 1,080 | 0.77 | 0.77 | 0.76 | 0.96 | 0.99 | 0.99 | 0.99 | 0.83 | 0.89 | 0.98 | 0.96
+ZIP recompression | 9 | 1,080 | 0.81 | 0.81 | 0.81 | 0.96 | 0.99 | 0.99 | 0.99 | 0.79 | 0.87 | 0.98 | 0.95
+LibreOffice re-save | 1 | 1,410 | 0.56 | 0.56 | 0.55 | 0.85 | 0.91 | 0.91 | 0.91 | 0.62 | 0.64 | 0.94 | 0.88
+
+S6. Versions not produced
+
+Table S12: Versions not produced: the mutation did not apply to the file or yielded
+fewer than 64 bytes (all levels).
+
+Mutation | Versions not produced
+Office edit | 62
+Text edit | 111
+Fragment | 123
+JPEG EXIF date | 154
+PDF incremental update | 77
+LibreOffice re-save | 1,254
