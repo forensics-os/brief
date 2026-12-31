@@ -104,6 +104,33 @@
     "author": "与秋学习之路"
   },
   {
+    "id": "ac6101089d36",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "arXiv cs.CR Digital Forensics",
+    "title": "TriageGuard: Evidence-Cited Memory Forensics and Cryptographic Malware Triage with an Injection-Resistant LLM Report",
+    "link": "https://arxiv.org/abs/2612.40402v1",
+    "date": "2026-12-24",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/ac6101089d36.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/ac6101089d36.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/ac6101089d36.orig.txt"
+      }
+    ],
+    "added_at": "2027-01-01T03:07+08:00",
+    "title_zh": "TriageGuard：内存取证、密钥恢复与抗提示注入报告",
+    "author": "Sagnik Basu, Arjun Mittal"
+  },
+  {
     "id": "803a4b168d17",
     "kind": "curated",
     "type": "article",
