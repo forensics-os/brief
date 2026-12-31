@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T02:53:33+08:00",
+  "updated_at": "2027-01-01T03:00:21+08:00",
   "items": {
     "77540d3373c7": {
       "id": "77540d3373c7",
@@ -655,19 +655,21 @@
     "9189d5315d5f": {
       "id": "9189d5315d5f",
       "title": "五类取证真值下的近似匹配工具评测：排序倒置与低误报表现",
-      "verdict": "block",
+      "verdict": "approved_by_human",
       "method": "pi opencode-go/deepseek-v4.1-flash（结合人工复核）",
       "checked_at": "2027-01-01T02:52:25+08:00",
       "summary_sha256": "ea002b0b05d2e264195a8276cb85b5d8acde8b4a5b7bac006ddf545861e09e61",
-      "source_sha256": "d20edd4587e067886dab451948d1f275fde2698bdfe04dd19bf78be70937d63b",
-      "transcript_sha256": "8d578bd308d3795d419d8c33a115d93e732bf4fbb03dbf5bfb59a564ee6856df",
+      "source_sha256": "d599dc0d6224d3e0ddaf4ab7d44e06e8e188c77493c6b50d5cc70c75bae11208",
+      "transcript_sha256": "da9240c1aeea5c2999a829b63e3cef9b40f02ac1dafa4450316b88031c19841b",
       "summary_path": "curated/9189d5315d5f.txt",
       "source_path": "curated/9189d5315d5f.source.txt",
       "transcript_path": "curated/9189d5315d5f.transcript.txt",
       "qc_original_path": "qc/originals/9189d5315d5f.md",
       "report_path": "qc/reports/9189d5315d5f.json",
       "issue_count": 7,
-      "notes": "附录 S1–S6、表 S1–S12 均有对应译文；表 S10、S11 各有一行数值数量错误。另核实正文表 7、表 8 和 sdhash 段落存在错误。"
+      "notes": "附录 S1–S6、表 S1–S12 均有对应译文；表 S10、S11 各有一行数值数量错误。另核实正文表 7、表 8 和 sdhash 段落存在错误。",
+      "approved_at": "2027-01-01T03:00:21+08:00",
+      "decision_note": "cain「一致了都发」：复审通过。上次 7 处错误均已改正；原文修改仅为格式调整，与 arXiv 2612.18282v1 PDF 一致；译文表 1–13、S1–S12 的行数、单元格数和数值与原文逐项一致；总结未改，引用数字与原文一致。"
     }
   }
 }
