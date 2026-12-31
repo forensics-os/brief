@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-16T11:33:17+08:00",
+  "updated_at": "2027-01-01T02:36:43+08:00",
   "items": {
     "77540d3373c7": {
       "id": "77540d3373c7",
@@ -77,9 +77,9 @@
       "score": 90,
       "reason": "人工直接投喂精读",
       "feed_full_content": "",
-      "status": "published",
+      "status": "drafted",
       "picked_at": "2026-12-04T02:15:41+08:00",
-      "updated_at": "2026-12-04T02:20:37+08:00",
+      "updated_at": "2027-01-01T02:36:43+08:00",
       "lang": "zh",
       "orig_stats": {
         "lang": "zh",
@@ -96,7 +96,7 @@
         "hard_min": 900,
         "hard_max": 2100
       },
-      "title_zh": "本地部署大模型取证实战：从模型权重到会话日志的全证据面剖析",
+      "title_zh": "本地大模型取证实战：五层证据面与 LM Studio、WorkBuddy 双案例",
       "history_refs": [],
       "drafted_at": "2026-12-04T02:18:11+08:00",
       "qc": {
@@ -1417,9 +1417,9 @@
       "lang_hint": "zh",
       "score": 91,
       "reason": "同份检材约30分钟，Qiko 3.0得343分、苍穹AI得274分，附128题逐题对比",
-      "status": "published",
+      "status": "drafted",
       "picked_at": "2026-12-16T09:52:46+08:00",
-      "updated_at": "2026-12-16T09:58:09+08:00",
+      "updated_at": "2027-01-01T02:36:43+08:00",
       "fetch_method": "wx_js_content",
       "final_url": "https://mp.weixin.qq.com/s/TON3acOSrFYSboh43PTw4Q",
       "lang": "zh",
@@ -1438,7 +1438,7 @@
         "hard_min": 900,
         "hard_max": 2100
       },
-      "title_zh": "Qiko3.0与苍穹AI同卷实测：343分对274分，差距集中于高价值综合题与选择题",
+      "title_zh": "Qiko3.0与苍穹AI同卷实测：美亚杯资格赛343分对274分",
       "history_refs": [
         "87c32f0f4642",
         "13ab9c77d220"
@@ -1480,9 +1480,9 @@
       "lang_hint": "zh",
       "score": 90,
       "reason": "GPT 6.3 Astra挑战美亚杯128题，16分22秒答对114题，并附逐题评分复盘",
-      "status": "published",
+      "status": "drafted",
       "picked_at": "2026-12-16T09:52:46+08:00",
-      "updated_at": "2026-12-16T09:58:09+08:00",
+      "updated_at": "2027-01-01T02:36:43+08:00",
       "fetch_method": "wx_js_content",
       "final_url": "https://mp.weixin.qq.com/s/8X9dmZZYJsgwFOWra9TVVQ",
       "lang": "zh",
@@ -1501,7 +1501,7 @@
         "hard_min": 1200,
         "hard_max": 2400
       },
-      "title_zh": "GPT-6.3 Astra 实测 2026 美亚杯资格赛：严格评分 325/375，道德审查致 5 题失 18 分",
+      "title_zh": "GPT-6.3 Astra 实测美亚杯资格赛：严格评分 325/375，安全审查使 5 题共失 18 分",
       "history_refs": [
         "87c32f0f4642",
         "13ab9c77d220"
@@ -1543,9 +1543,9 @@
       "lang_hint": "zh",
       "score": 88,
       "reason": "用5个子Agent并行完成美亚杯检材关联分析，自动输出html报告并定位加密文件",
-      "status": "published",
+      "status": "drafted",
       "picked_at": "2026-12-16T09:52:46+08:00",
-      "updated_at": "2026-12-16T09:58:09+08:00",
+      "updated_at": "2027-01-01T02:36:43+08:00",
       "fetch_method": "wx_js_content",
       "final_url": "https://mp.weixin.qq.com/s/Nf-CtFCSK9yi1DOV4U3WOQ",
       "lang": "zh",
@@ -1564,7 +1564,7 @@
         "hard_min": 900,
         "hard_max": 2100
       },
-      "title_zh": "Qiko3.0关联分析与比武检材研判：AI取证智能体的两例实操",
+      "title_zh": "Qiko3.0取证智能体实战：2026美亚杯资格赛多检材关联与某市市赛计算机检材研判",
       "history_refs": [
         "87c32f0f4642",
         "13ab9c77d220"
@@ -1727,6 +1727,299 @@
         "report_path": "qc/reports/6a94bf3637df.json",
         "issue_count": 2
       }
+    },
+    "ac6101089d36": {
+      "id": "ac6101089d36",
+      "title": "TriageGuard: Evidence-Cited Memory Forensics and Cryptographic Malware Triage with an Injection-Resistant LLM Report",
+      "url": "https://arxiv.org/abs/2612.40402v1",
+      "published": "2026-12-24T06:21:22Z",
+      "author": "Sagnik Basu, Arjun Mittal",
+      "feed_id": "arxiv-forensics",
+      "feed_name": "arXiv cs.CR Digital Forensics",
+      "region": "overseas",
+      "category": "技术研究",
+      "entities": [
+        "TriageGuard",
+        "Volatility 3",
+        "LLM",
+        "NIST SP 800-57",
+        "WannaCry"
+      ],
+      "lang_hint": "en",
+      "score": 92,
+      "reason": "提出内存取证管线，用抗注入LLM生成带引用报告，在14个镜像与15次注入攻击上验证。",
+      "feed_full_content": "Ransomware and credential-stealing malware leave their most useful evidence in RAM: injected code, the ciphers they load, live keys and session tokens. Existing tools each answer one part of the question, and large language models (LLMs) that could write the incident report are both prone to unsupported claims and exposed to prompt injection through the evidence itself. We present TriageGuard, a pipeline that takes a Windows or Linux memory image, extracts processes and injected code with Volatility 3, identifies ciphers with a Dempster-Shafer confidence, tests every RSA key against NIST SP 800-57, recovers live AES, ChaCha20 and RSA private keys, decodes tokens, and fuses the evidence into a risk score whose every input is cited. An LLM writes the report from the numbered findings only; four defences (sanitising, spotlighting, a citation check and a rule-based cross-check) gate what reaches the reader. On 14 public and self-built images the pipeline separates a clean baseline (risk 28) from compromised hosts (60 to 97), rebuilds four RSA-2048 private keys from a WannaCry image, and passes all 12 ground-truth checks on a VM with planted keys. A benchmark of 50 processes identifies the cipher in use 45/45 times. Against 15 injection attacks, including adaptive ones, 2/90 succeed undefended and 0/90 defended, and none reaches a reader unflagged. All 14 LLM reports pass validation with 90 to 100% of claims cited and the stated risk equal to the computed one.",
+      "status": "ready",
+      "picked_at": "2027-01-01T02:31:53+08:00",
+      "updated_at": "2027-01-01T02:31:53+08:00"
+    },
+    "a001f7539b8e": {
+      "id": "a001f7539b8e",
+      "title": "Forensic Answerability: When Do AI Agent Records Support a Claim?",
+      "url": "https://arxiv.org/abs/2612.02531v1",
+      "published": "2026-12-01T08:35:17Z",
+      "author": "Jinqian Zhang, Haojun Xia, Shujiang Wu, Chen Li, Jingkun Yue",
+      "feed_id": "arxiv-forensics",
+      "feed_name": "arXiv cs.CR Digital Forensics",
+      "region": "overseas",
+      "category": "技术研究",
+      "entities": [
+        "AI Agent",
+        "Forensic Answerability",
+        "执行轨迹",
+        "证据溯源"
+      ],
+      "lang_hint": "en",
+      "score": 86,
+      "reason": "arXiv论文定义AI智能体记录的可取证回答性契约，要求执行轨迹关联来源与完整性证据",
+      "feed_full_content": "Tool-using agents can turn untrusted instructions or retrieved artifacts into side effects, yet execution traces may show what ran without establishing which recorded source, authority, policy, or integrity evidence supports an incident claim, or whether a candidate rule would block the same path on replay. We define forensic answerability as a question-specific contract for a selected sink: a claim is admitted only when its required evidence objects are valid and their asserted relations are explicitly bound to the sink or the same recorded path; when a required object or binding is absent, the check reports an evidence gap rather than an inferred answer. We present Exhibit, an evidence pipeline that implements this contract through typed evidence admission, signed content-addressed artifacts, sink-centered Agent Forensic Causality Graph (AFCG) slices, and query-specific replay and policy feedback. On six matched executions scored against expectations frozen before each run, Exhibit answers all 36 forensic questions, while an independently implemented OpenTelemetry baseline answers 15 of 36 with typed semantics and 21 with its own signed seal. On three reproduced disclosed vulnerabilities, only Exhibit answers replay and recurrence; native traces answer 3 of 18 questions, typed semantics 9, the seal 12, and Exhibit all 18. On two same-execution launches, an unauthenticated MCP Inspector proxy starts Codex and Copilot and each writes a marker file; only Exhibit answers replay and recurrence. On each launch, native traces answer 1 of 6 questions, the baseline answers 3 of 6 with typed semantics and 4 with its own signed seal, and Exhibit answers all 6. Exhibit detects every tested post-recording tamper probe, and each of seven evidence-removal interventions makes the affected questions fail closed.",
+      "status": "ready",
+      "picked_at": "2027-01-01T02:31:53+08:00",
+      "updated_at": "2027-01-01T02:31:53+08:00"
+    },
+    "020588660e32": {
+      "id": "020588660e32",
+      "title": "Rethinking Capture for Security-Oriented Provenance",
+      "url": "https://arxiv.org/abs/2612.23988v1",
+      "published": "2026-12-15T08:17:59Z",
+      "author": "Paul Houssel, Omar Anser, Léo Lavaur, Nicolas Dejon, Olivier Levillain",
+      "feed_id": "arxiv-forensics",
+      "feed_name": "arXiv cs.CR Digital Forensics",
+      "region": "overseas",
+      "category": "技术研究",
+      "entities": [
+        "eBPF",
+        "LSM",
+        "provenance graph",
+        "RECAP",
+        "Linux"
+      ],
+      "lang_hint": "en",
+      "score": 84,
+      "reason": "分析Linux溯源捕获设计陷阱，提出基于LSM的RECAP实现，生成更简洁图并提升入侵检测性能。",
+      "feed_full_content": "Provenance supports security monitoring and forensics by capturing causal relationships between system objects and representing them as provenance graphs. On Linux, eBPF has become the preferred capture means for provenance, but key design decisions for security-oriented capture remain unsettled: i) where to capture in the kernel execution flow; ii) what kernel hooks to instrument; and iii) how to model objects as graph nodes. We analyze how these choices affect the portability, robustness, performance, and downstream usability of capture systems. We find recurring pitfalls in existing systems, such as unsound graphs due to incomplete node attributes, dangling edges, or kernel objects that cannot be uniquely identified without a patched kernel. From these findings, we derive recommendations for robustly capturing sound and concise graphs: i) capture at the Linux Security Module (LSM) interface, immune to TOCTOU attacks; ii) instrument a curated set of LSM hooks tailored to intrusion detection and forensics; and iii) version objects only on modification and identify them uniquely via an atomic UUID counter. We implement and empirically validate them in RECAP, a configurable LSM-based reference implementation instrumenting 43 LSM hooks. Against state-of-the-art baselines, our recommended design yields sound and $11$--$20\\times$ more concise graphs and improves performance by $7.6$--$13\\times$ for intrusion detection and by $4\\times$ for signature-based forensics, while reducing data loss and imposing similar or lower overhead. We release RECAP and a dataset of graphs captured by its variants and the compared systems in benign and malicious scenarios.",
+      "status": "ready",
+      "picked_at": "2027-01-01T02:31:53+08:00",
+      "updated_at": "2027-01-01T02:31:53+08:00"
+    },
+    "fde242a00597": {
+      "id": "fde242a00597",
+      "title": "CA3: Progressive APT Investigation Using a Forensic Memory Graph",
+      "url": "https://arxiv.org/abs/2612.34696v1",
+      "published": "2026-12-21T12:50:48Z",
+      "author": "Yiren Chen, Xueying Han, Wentao Li, Wenhao Yan, Wei Qiao",
+      "feed_id": "arxiv-forensics",
+      "feed_name": "arXiv cs.CR Digital Forensics",
+      "region": "overseas",
+      "category": "技术研究",
+      "entities": [
+        "CA3",
+        "APT",
+        "forensic memory graph",
+        "DARPA E3/E5"
+      ],
+      "lang_hint": "en",
+      "score": 82,
+      "reason": "提出渐进式APT调查框架，基于取证内存图与延迟标注，在DARPA数据集上提升匹配并降低处理时间。",
+      "feed_full_content": "Advanced persistent threats (APTs) pose increasing risks to information infrastructure. APT investigation systems typically follow an attack-detection-to-reconstruction pipeline. However, most of them remain sensitive to detection errors, struggle to connect temporally scattered evidence, and offer limited control over investigation under unknown attack boundaries. In this context, we present CA3, a framework for progressive APT investigation. A Collector constructs complexity-controlled provenance graphs (PGs), and a Detector supplies provisional anomaly labels and contextual evidence. CA3 organizes topology-derived communities into a forensic memory graph, preserving witnessed cross-window relations and references to archived traces. Through delayed labeling and hierarchical reasoning, a Lead agent refines the global attack backbone while an Assistant performs bounded local verification. An evidence-gated Controller validates proposed updates and governs backward expansion and stopping, reusing investigation state as earlier windows are activated. Evaluation on four DARPA E3 and E5 datasets demonstrates the benefits of investigation-time label refinement. CA3 achieves the highest node- and edge-level Jaccard scores compared to baselines and, in a conditional scope-control evaluation initialized from fixed campaign-associated seeds, accurate-stop rates of 70\\%--87\\% under blind historical access. The overhead analysis on E3-CADETS further shows that incremental FMG updates reduce cumulative processing and investigation time by 57.8\\% compared with rebuilding the FMG at each checkpoint. These results support CA3 as a promising framework for progressive APT investigation.",
+      "status": "ready",
+      "picked_at": "2027-01-01T02:31:53+08:00",
+      "updated_at": "2027-01-01T02:31:53+08:00"
+    },
+    "9189d5315d5f": {
+      "id": "9189d5315d5f",
+      "title": "Version, fragment or shared content? Approximate matching tools judged against five forensic ground truths",
+      "url": "https://arxiv.org/abs/2612.18282v1",
+      "published": "2026-12-11T10:22:37Z",
+      "author": "Tanguy Gernot",
+      "feed_id": "arxiv-forensics",
+      "feed_name": "arXiv cs.CR Digital Forensics",
+      "region": "overseas",
+      "category": "技术研究",
+      "entities": [
+        "ssdeep",
+        "TLSH",
+        "sdhash",
+        "mrsh-v2",
+        "LZJD",
+        "FbHash-E"
+      ],
+      "lang_hint": "en",
+      "score": 81,
+      "reason": "以五类取证真值评测十一种近似匹配工具配置，覆盖 4680 个原始文件与 20 万余片段。",
+      "feed_full_content": "Approximate matching tools are usually ranked as if similarity were a single notion. An examiner asks different questions: is this file a version of that one, does this fragment come from that file, do these documents share content? We measured eleven implementations and configurations of ssdeep, TLSH, sdhash, mrsh-v2, LZJD and FbHash-E on 4,680 originals drawn from govdocs1 and NapierOne, 205,465 generated versions and 1,113,357 pairs, judged by five ground truths: same lineage, direct descent, byte containment, byte resemblance and content containment. Protocol, analysis code and decision criterion were deposited before the dataset was generated. The ranking depends on the question: we found 117 substantial pairwise inversions, all but one between a provenance truth and a byte or content truth, and 96 of the 102 inversions observed on a pilot were reproduced on new files. FbHash-E ranks first for provenance (AUC 0.963) and mrsh-v2 for shared bytes (Spearman 0.815); LZJD and TLSH rank above ssdeep for provenance and below it for bytes. At a false-positive rate of 10^-3 , only mrsh-v2 among the eleven detects small fragments and files embedded in larger ones, while FbHash-E, LZJD and TLSH resist random noise that defeats mrsh-v2 and ssdeep. Every tool misses about half of the office documents that were edited and saved again, and sdhash 4.0, unlike its stable version 3.4, gives its maximum score to 1.2% of the unrelated pairs. A tool should be chosen for the examiner's question, and an evaluation should state which question it answers.",
+      "status": "ready",
+      "picked_at": "2027-01-01T02:31:53+08:00",
+      "updated_at": "2027-01-01T02:31:53+08:00"
+    },
+    "c47017b609fd": {
+      "id": "c47017b609fd",
+      "title": "Introducing Container Hashes for AFF4-L",
+      "url": "https://dfrws.org/introducing-container-hashes-for-aff4-l",
+      "published": "Sat, 19 Sep 2026 03:06:25 +0000",
+      "author": "Eoghan Casey",
+      "feed_id": "dfrws-official",
+      "feed_name": "DFRWS",
+      "region": "overseas",
+      "category": "技术研究",
+      "entities": [
+        "AFF4-L",
+        "Container Hashes",
+        "Francesco Servida",
+        "Eoghan Casey"
+      ],
+      "lang_hint": "en",
+      "score": 80,
+      "reason": "DFRWS刊文提出面向逻辑镜像的AFF4-L容器哈希机制，用于文件级取证保全",
+      "feed_full_content": "Article authored by Francesco Servida\n\nContributions by Eoghan Casey\n\nIt is becoming more common to encounter digital files that must be forensically preserved, rather than the entire device or storage media.\n\nFor example, increasing use of encryption by criminals, especially File-Based Encryption (FBE) devices, is driving the need for logical forensic images. A logical image “captures specific files, folders, cloud artifacts, or mobile data instead of an entire physical disk, offering a forensically sound, compressed alternative to standard ZIP or proprietary logical containers.”\n\nLogical images are being used to exchange files between different organizations for legal proceedings in a manner that their authenticity, integrity, and provenance can be verified (EU E-Evidence Package, ETSI TS 103 643).\n\nLogical images are also required to safely collect and preserve loose files that could be provided by witnesses to protect them from unintentional modifications or, with proper chain of custody, guarantee their provenance and integrity.\n\nIndeed, not all witnesses might agree to a forensic acquisition of their devices, even partially, or the data might need to be retrieved in the field by an investigator not specialized in digital forensic.\n\nLogical Image Standardization\n\nAlthough organizations may develop a logical image format to store, document, and exchange, not conforming with existing standards in digital forensics can create problems and potentially render evidence inadmissible in legal proceedings. An open, standardized, logical image format would allow for the development of simplified tools for packaging up the loose files collected, guaranteeing integrity and chain of custody from that moment onward.\n\nDifferent formats for logical forensic images exist such as the proprietary L01 and Lx01, AD1, and X-Ways Evidence Containers. In 2019, Bradley Schatz introduced AFF4-L, as an extension to AFF4 to support logical imaging, in an open format (DFRWS US 2019 paper and presentation). In 2026, AFF4 became a DFRWS.org supported project (https://dfrws.org/projects/).\n\nForensic containers based on AFF4-L can be created, read and verified by Schatz’s reference implementation in Python. A set of reference images was also provided.\n\nIn 2020, Magnet implemented AFF4-L as the logical format for forensic images of remote endpoints for their tool “Magnet Axiom Cyber” albeit in a slightly different and incompatible version. Currently, Magnet Axiom is unable to open AFF4-L reference images, and vice versa the reference implementation pyAFF4 could not open AFF4-L images created by Magnet Cyber, requiring workarounds.\n\nContainer Hashes\n\nTo fully guarantee the integrity of the content stored in the forensic image and allow verification of the container at later stages, and especially when explicitly challenged, practitioners rely on a combination of proper handling procedures and strong documentation.\n\nIndeed, the use of a forensic image by itself is not enough, as a malicious actor could easily repackage the forensic image after tampering. This is especially easy with open or reverse engineered formats.\n\nTo this end, generally a single “container hash” is recorded by the practitioner in their documentation. Systems relying on private and public blockchains have also been proposed, to prevent the hashes themselves from being changed at later stages (Burri et al, 2020, Jaquet-Chiffelle et al, 2020).\n\nWhile AD1, L01 and Lx01 provide a container hash, AFF4 in its published implementation currently does not.\n\nThis is not to say that AFF4 does not have a mechanism to ensure integrity of data; currently AFF4 can record hashes for each segment stored in the container, alongside additional metadata for the segments, such as timestamps and original names or paths. However, the hashes are “per file/segment” and as such are useful to verify that no corruption happened. With the current setup, to prove that no tampering occurred, practitioners would need to store each file hash in their documentation, which for obvious reasons would be unwieldy when handling anything other than a small number of files.\n\nTo prevent tampering and ensure proper chain of custody in a simpler way, this article proposes to introduce a container hash for AFF4 format.\n\nSuch container hashes are defined as the hashes (multiple algorithms can be used on the same container) of the “information.turtle” file, calculated after all files/segments have been added to the container and the metadata written in the “information.turtle” file.\n\nThe container hash can then be recorded in the AFF4 container as a separate file: “container.hashes.” This file can provide an easy way to retrieve the hash locally, similarly to how AD1/E01 containers also store the hash value itself. The file can be structured as a JSON dictionary with the algorithm name as key and the hexadecimal hash as value.\n\nThe hash could afterwards be stored externally in the Investigator’s notebook, Chain of Custody Forms, Evidence Management systems or even following a secure ledger approach, as proposed by (Burri et al., 2020, Jaquet-Chiffelle et al, 2020).\n\nGenerating and storing such container hashes allows investigators and courts to later easily verify that the container they are presented with is not corrupted (integrity) and has not been tampered with since it was generated (authenticity).\n\nThis can be achieved by chaining the following steps:\n\nA. Retrieve the data for each file/segment stored in the container, calculate the bitwise hash(es) for it and compare with the hash(es) stored in the information.turtle file for the specific files/segments.\n\n- A hash difference at this stage would indicate data corruption (eg. failed transfer/bitrot) or incomplete tampering\n\nB) Calculate the bitwise hash(es) for the information.turtle file and compare to the hash(es) stored in the container.hashes file.\n\n- A hash difference at this stage would indicate data corruption (eg. failed transfer/bitrot) or incomplete tampering.\n\nC) Compare the hash(es) stored in the information.turtle file with the hash(es) stored in the investigator’s notebook/evidence management system/chain of custody forms…\n\n- A hash difference at this stage would indicate tampering, that the wrong container is being examined or an error in the initial documentation of the hash.\n\nA custom implementation of pyAFF4 with the proposed changes is provided here (see specific modifications) and is currently integrated in the tool Gemino.\n\nExtending AFF4 with container hashes in this way allows for a simple, yet needed, functionality for AFF4 containers without impact to existing tools supporting AFF4 as the additional container.hashes file can be simply ignored by tools not yet supporting this functionality.\n\nLarge scale adoption of AFF4 and especially AFF4-L will benefit from the existence of a single container hash for investigators to more easily record and verify integrity of collected forensic images.\n\nNext Steps\n\nThe implementation proposed in this article reflects the changes made to the AFF4 library fork in use, and published, by Gemino over the last year.\n\nSchatz recently published a draft proposal of updates to AFF4-L specification specifying, between other changes, a container hash. In the draft specification the container hash is equally defined as the hash of the “information.turtle”; the main difference from the above proposal resides in the naming of the file, “information.turtle.hashes” instead of “container.hashes” and the data being stored using RDF instead of being serialized with JSON.\n\nWhile the technical specification currently differs in those details, it is important to note the convergence of the approach to the container hash, and consensus on the structural approach.\n\nGoing forward, as the standard solidifies we propose to follow the technical approach by Schatz to ensure uniformity in naming and how data is structured inside AFF4-L containers.\n\nTo collaborate on implementing, updating, and adopting the standard, join the AFF4 Working Group: https://groups.google.com/g/aff4-wg\n\nThe post Introducing Container Hashes for AFF4-L appeared first on DFRWS.",
+      "status": "ready",
+      "picked_at": "2027-01-01T02:31:53+08:00",
+      "updated_at": "2027-01-01T02:34:05+08:00",
+      "fetch_method": "http_html",
+      "final_url": "https://dfrws.org/introducing-container-hashes-for-aff4-l/"
+    },
+    "34daa9818a79": {
+      "id": "34daa9818a79",
+      "title": "Pouring Pints - Untappd for Android Analysis",
+      "url": "https://www.stark4n6.com/2026/08/pouring-pints-untappd-for-android.html",
+      "published": "Mon, 31 Aug 2026 19:27:26 +0000",
+      "author": "noreply@blogger.com (Kevin Pagano)",
+      "feed_id": "stark4n6",
+      "feed_name": "Stark4N6",
+      "region": "overseas",
+      "category": "技术研究",
+      "entities": [
+        "Untappd",
+        "Android",
+        "移动取证"
+      ],
+      "lang_hint": "en",
+      "score": 76,
+      "reason": "拆解Untappd安卓应用本地数据与设备侧追踪内容",
+      "feed_full_content": "Hello fellow socially responsible beer drinkers. I've using the Untappd app for a long time now (3.7k check-ins and counting) but just more recently had the chance to extract my own device for some fun testing. I was curious what the app was tracking on the device side since I already knew it didn't function in airplane mode and required network connectivity to function. What I found wasn't all too surprising but could be helpful for investigations.\n\nThere were a few files of interest that I keyed in on:\n\nUser Profile\n\nStarting with the profile, there was a SQLite database call clevertap found in the databases folder at path:\n\ndata/data/com.untappdllc.app/databases/clevertap*\n\nI will caveat that this file may or may not exist based on some analysis on a secondary test device. The table of interest is \"userProfiles\" and the column \"data\" is JSON, which makes parsing easy. Keys of interesting include:\n\n- Name - name of the user, can be just a first name or full first and last\n\n- Username - username set by the user\n\n- Email - email address of the account\n\n- Gender - M for Male, F for Female, for \"Prefer not to say\"\n\n- dob - the user's selected date of birth, Unix in seconds from 1 January 1970\n\n- last_checkin_beer - name of the last checked in beer\n\n- last_checkin_category - category of the beer last checked in\n\nThere a bunch of boolean key/values for push notifications but I will exclude them from this for now.\n\nApp Events & Device Analytics\n\nAnother database file that may or may not exist is the superwall_database, another SQLite database found at:\n\ndata/data/com.untappdllc.app/databases/superwall_database*\n\nIt's intended purpose is for monetization analytics but it also servers a purpose of having device specific information. The table of interest is \"ManagedEventData\". We get 3 columns of useful information:\n\n- createdAt - Unix epoch timestamp in milliseconds\n\n- name - category of event types including, app_install, app_launch, app_close, app_open, device_attributes and more\n\n- parameters - JSON formatted information related to the name categories\n\nThe name fields for most are self explanatory, the app was installed, opened, launched, closed.\n\nFigure 1: app events info from superwall_database\n\nFor the device attributes one is where it gets interested. Here we see approximate device locations by IP included information about the device such as the OS type and version, app version, what type of network the device was on at the time.\n\nFigure 2: device_attributes info from superwall_database\n\nYou can see I was traveling up the East coast last summer.\n\nCache, Cache, and more Cache\n\nFrom what I could see, Untappd does a good job of not storing too much on the local device but there is one cache location that has a bunch of API call type records. The folder is found at path:\n\ndata/data/com.untappdllc.app/cache/http-cache\n\nThe files with the \".1\" extension seem to the important files. They are gunzip compressed JSON files that mostly match the API documentation Untappd provides.\n\nDiscover Locations\n\nWhen you load the app, if you've allowed the app to use location permissions, then the default \"home\" screen is the Discover page.\n\nFigure 3: Discover page in Untappd\n\nWhat this provides you from a user perspective is a location map of places you can visit near you. It also provides Upcoming Events nearby as well as Nearby Places.\n\nFrom a forensic side of the house, we can see these queries in the cache. Under the \"discover_items\" key we see two different item types, \"home_screen_title\" and \"local_badges\" (this is another category below the Nearby Places). From what I could tell, the latitude and longitude coordinates were the same for each time the page was loaded.\n\nWhile it doesn't contain timestamps of when those coordinates were loaded in the JSON itself, we can pull in the metadata information from the correlated metadata file with the same name as the source just a .0 extension\n\nFigure 4: Discover page location coordinates in cache\n\nThese coordinates align with Front Street Brewing when I was at TechnoSec conference in 2025 in Wilmington, North Carolina. I most likely was loading the app to checkin a beer.\n\nCached Checkins\n\nSome of the JSON entries were related to checkins that occurred. Under the \"response\" key was \"checkin\", which included the timestamp of when the event occurred, the user's name and info of who checked it in, the information about the beer, and any venue information if it was included in the checkin. If the user uploaded a photo there are URL paths to those as well.\n\nFigure 5: Cached beer checkin\n\nThis not only can give location of a user but also some insights into surroundings if a picture was captured.\n\nCheckin Location Suggestions\n\nWhen checking in a beer you can select a location for the checkin. If you had previously tagged a location these could popup as an option as well as the app utilizes your location information to query Foursquare for nearby locations (businesses/restaurants/etc.). Foursquare entries don't have timestamps but we can pull the cached metadata timestamp to correlate when these suggestions were queried. Recent checkin locations will have the cached metadata timestamp as well as a timestamp associated with when the checkin occurred (these seem to be hit or miss as some had the same timestamp as the cached record itself so verification is necessary to rely on these).\n\nresponse > recent > items\n\nresponse > foursquare > items\n\nFigure 6: sampling of Foursquare suggested locations parsed in LAVA\n\nThis just shows more current location information and timestamps to add to the timeline of usage.\n\nBased off the API documentation from Untappd, there is potential for more events to be found such as items related to friends and comments but I haven't gotten enough test data to generate those at this time. I will update if I can generate some.\n\nPush Notifications\n\nPush notifications can be turned on for a bunch of different alerting in the app. You can turn on specific notifications for a venue's menu updates, in stock notifications for certain beers, and then all the normal notifications such as someone commented or toasting one of your checkins. From what I saw on my own device these items lived in an XML file at the following path:\n\ndata/data/com.untappdllc.app/shared_prefs/io.invertase.firebase.xml\n\nThe XML file contains JSON formatted entries that include:\n\n- title - category of the notification\n\n- body - content of the notification\n\n- pushType - type of push the notification is\n\nI'm not quite sure what some of the fields indicate but we can see the messageId (also shown the main key) contains a Unix epoch timestamp.\n\nFigure 7: io.invertase.firebase.xml entries\n\nClosing Time\n\nThis is just a sampler (a taster if you will) of items that I've found so far. As I consume a few more beers hopefully I can generate more test data for analysis.\n\nFigure 8: LAVA report\n\nAs always, the parsers are now part of ALEAPP, cheers!",
+      "status": "ready",
+      "picked_at": "2027-01-01T02:31:53+08:00",
+      "updated_at": "2027-01-01T02:34:05+08:00",
+      "fetch_method": "http_html",
+      "final_url": "https://www.stark4n6.com/2026/08/pouring-pints-untappd-for-android.html"
+    },
+    "fbdfb5ca9449": {
+      "id": "fbdfb5ca9449",
+      "title": "Elcomsoft Quick Triage gets AI Image Classifier",
+      "url": "https://blog.elcomsoft.com/2026/12/elcomsoft-quick-triage-gets-ai-image-classifier",
+      "published": "Tue, 29 Dec 2026 08:59:31 +0000",
+      "author": "Oleg Afonin",
+      "feed_id": "elcomsoft-blog",
+      "feed_name": "ElcomSoft Blog",
+      "region": "overseas",
+      "category": "厂商动态",
+      "entities": [
+        "Elcomsoft Quick Triage",
+        "Elcomsoft Image Classifier",
+        "SigLIP 2"
+      ],
+      "lang_hint": "en",
+      "score": 78,
+      "reason": "Elcomsoft Quick Triage 2.04集成基于SigLIP 2的本地AI图像分类器，可按提示筛选取证图像。",
+      "feed_full_content": "A single seized computer can easily hold thousands of pictures. Or tens of thousands. Or more. Viewing each one for just a second would take… you do the math. Nobody should have to go through thousands of pictures by hand. There are tools for that, and Elcomsoft Image Classifier is one of them. A mobile GeForce RTX 3050 can sort the same images in minutes – literally. That, by definition, is forensic triage.\n\nElcomsoft Image Classifier is a new tool introduced in Elcomsoft Quick Triage 2.04. You describe what you are looking for in plain English, and the tool finds the pictures that deserve a closer look. (We didn’t train on anything objectionable. We didn’t train it at all.) All images are processed locally, and none are sent to external servers. In this article, we explain how it works, how to adapt it to a case, and what it cannot do.\n\nTwo ways to use it\n\nElcomsoft Image Classifier is useful at two points in an investigation.\n\nThe first is triage in its purest form: is the game worth the candle? You have a computer or a flash drive, very little time, and one question: is there anything in these pictures that deserves attention? The classifier filters out what is of no interest, and you decide whether to dig deeper. This is a tool for customs officers, corporate security teams, and anyone who has to check what people carry on their flash drives.\n\nThe second is the lab. The images have already been collected with Elcomsoft Quick Triage, and there is time for a closer look. The investigator sorts them into categories, runs the searches the case calls for, and pieces the evidence together.\n\nThat is why the new tool works both ways: on its own, and as part of Elcomsoft Quick Triage.\n\nHow it works\n\nElcomsoft Image Classifier uses SigLIP 2, an AI model that Google trained to match pictures with text. We use the model with its original weights. Each category is defined by several short text descriptions, called prompts. The Photo ID category, for example, has five of them, including “a passport open at the photo page” and “a driver’s license card with a photo”.\n\nThe model measures how closely each picture matches every prompt. If the match is strong enough, the picture is added to the category. Pictures that match nothing go to “Other”.\n\nThere are 11 built-in categories: NSFW, weapons, money, documents and handwriting, receipts and invoices, photo ID, vehicles, payment cards, drugs, screenshots, and faces. We tuned the prompts for each of them and calibrated the thresholds on about 100,000 background images to limit false positives.\n\nIn this example, 369 of 5,000 test pictures were classified as vehicles. Every match has a confidence score, and weaker matches are marked in yellow. The selected photo of a pickup truck scored only 54%, so it is one of the matches to check by eye.\n\nOne picture can belong to several categories. In another test, a photo of banknotes next to a notepad was tagged as money (77%), documents and handwriting (68%), and receipts and invoices (65%).\n\nFrom a hundred thousand pictures to a few hundred\n\nWe ran the classifier on a set of about a hundred thousand test pictures, most of them from public image datasets. It tagged 372 pictures as weapons and 135 as drugs, and it placed 84% of the set in “Other”. (If anything, this tells you how “safe” the public datasets really are.) An examiner looking for weapons could start with 372 pictures instead of the whole set.\n\nAn expert still needs to review the matches. You can correct categories by hand, for one picture or for many at once, and return to the original AI result at any time.\n\nAdding your own category\n\nMany image classifiers are trained to recognize a fixed list of subjects. Adding a new subject means collecting sample pictures and training the model again. In Elcomsoft Image Classifier, you describe the new category in words:\n\n- Create a category and give it a name.\n\n- Add prompts that describe what the pictures look like. We recommend three to eight short prompts per category.\n\n- Choose one of five sensitivity presets, or enter an exact threshold.\n\n- Run the classification and review the results. If there are too many wrong matches, make the category stricter. If you see too few matches, make it softer.\n\nAs a test, we created an “Animals” category with only two prompts. It found 2,033 pictures in the same set. A customs officer investigating wildlife trafficking could begin with a category like this, and then add more specific prompts, such as “a parrot in a cage” or “an ivory carving”.\n\nWe calibrated the thresholds for the built-in categories only. For your own categories, test the settings on pictures that you already know before you rely on the results.\n\nSearching by description or by sample\n\nFor a one-time question, you can search without creating a category. Type a description, such as “a motorcycle on a road”, and the tool sorts the pictures by similarity to it. You can also use a picture as a sample, for example to find other photos of the same kind of object. The sample can come from the results or from outside the case.\n\nYou can narrow the results by category, date, camera model, data source, file name, or the presence of GPS coordinates.\n\nSimilarity scores in the two types of search have different scales. In our tests, the best result for a text query scored 0.12, while the closest match to a sample picture scored 0.82. Compare scores only within the same search, and do not treat a low number in a text search as a poor match.\n\nSet up and test before you use it\n\nMake sure to set it up and test before you use it on a real case, especially on the go. Prepare your portable version before you leave the office. The AI files take up about 1.4 GB and are not part of the installer. Download them once through the built-in update manager, and every portable version that you create afterwards will include them.\n\nTo load the model, the classifier needs about 2.4 GB of free RAM. If there is not enough, it shows a warning before loading. This is what we saw on a test system with 4 GB of RAM:\n\nIn the lab: work inside the project\n\nElcomsoft Image Classifier works as a separate utility and as part of Elcomsoft Quick Triage. In a project, you select folders from your data sources, and the results appear in the project tree. You can then export the pictures you need to the project’s open VHDX container. Exported pictures can be reviewed on another computer without the original media.\n\nThe classifier runs on graphics cards from any vendor through DirectML. Our laptop with an RTX 3050 processed nearly 50 pictures per second. Without a suitable graphics card, the tool switches to the CPU. A Core i7-12700H handles about 12 pictures per second, so 50,000 pictures would take a little over an hour. Virtual machines normally use the CPU as well.\n\nWhat it does not do\n\nHere goes “the honest reading”. Just kidding; even Claude no longer says that.\n\n- It does not replace an expert. The tool can tag a harmless picture or miss a relevant one. An empty category does not prove that there is nothing to find. A 2024 academic study of AI-based forensic tools also reported misclassified pictures.\n\n- It does not identify people. The “Faces” category finds pictures that contain faces.\n\n- It does not detect child abuse material as such. The “NSFW” category covers adult content in general.\n\n- It analyzes image files only. Deleted files, videos, and pictures embedded in documents are skipped.\n\n- It works best in English. We tested prompts and searches in English and Russian, and English was more accurate.\n\nTry it on your own data\n\nThe best way to evaluate an AI classifier is to run it on pictures that you already know. You can try Elcomsoft Quick Triage for free. Get it from the product page.",
+      "status": "ready",
+      "picked_at": "2027-01-01T02:31:53+08:00",
+      "updated_at": "2027-01-01T02:34:07+08:00",
+      "fetch_method": "http_html",
+      "final_url": "https://blog.elcomsoft.com/2026/12/elcomsoft-quick-triage-gets-ai-image-classifier/"
+    },
+    "d5153e45b397": {
+      "id": "d5153e45b397",
+      "title": "Bissa Scanner Exposed: AI-Assisted Mass Exploitation and Credential Harvesting",
+      "title_zh": "暴露服务器还原 Bissa Scanner：AI 辅助的 React2Shell 大规模利用与凭据收割",
+      "url": "https://thedfirreport.com/2026/04/22/bissa-scanner-exposed-ai-assisted-mass-exploitation-and-credential-harvesting",
+      "published": "2026-12-16",
+      "author": "editor",
+      "feed_id": "dfir-report",
+      "feed_name": "The DFIR Report",
+      "region": "overseas",
+      "category": "技术研究",
+      "entities": [
+        "Claude Code",
+        "OpenClaw",
+        "Bissa Scanner",
+        "AI辅助攻击"
+      ],
+      "type": "article",
+      "lang": "en",
+      "status": "drafted",
+      "published_at": "2026-12-16T17:49+08:00",
+      "drafted_at": "2027-01-01T02:36:43+08:00",
+      "updated_at": "2027-01-01T02:36:43+08:00"
+    },
+    "6c9cf81113fe": {
+      "id": "6c9cf81113fe",
+      "title": "IoT Forensics on the Rise: Extracting More Apple Watch, Apple TV 4K Devices",
+      "title_zh": "iOS Forensic Toolkit 10.11 借 usbliter8 新增 Apple Watch S4/S5 与第二代 Apple TV 4K 提取",
+      "url": "https://blog.elcomsoft.com/2026/09/iot-forensics-on-the-rise-extracting-more-apple-watch-apple-tv-and-homepod-models",
+      "published": "2026-12-16",
+      "author": "Oleg Afonin",
+      "feed_id": "elcomsoft-blog",
+      "feed_name": "ElcomSoft Blog",
+      "region": "overseas",
+      "category": "厂商动态",
+      "entities": [
+        "Elcomsoft",
+        "iOS Forensic Toolkit 10.11",
+        "Apple Watch Series 4/5",
+        "Apple TV 4K"
+      ],
+      "type": "article",
+      "lang": "en",
+      "status": "drafted",
+      "published_at": "2026-12-16T17:49+08:00",
+      "drafted_at": "2027-01-01T02:36:43+08:00",
+      "updated_at": "2027-01-01T02:36:43+08:00"
+    },
+    "08682339675f": {
+      "id": "08682339675f",
+      "title": "【行业标准】GA∕T 1071-2021《法庭科学 电子物证 Windows操作系统日志检验技术规范》",
+      "title_zh": "GA/T 1071-2021《法庭科学 电子物证 Windows操作系统日志检验技术规范》",
+      "url": "https://mp.weixin.qq.com/s/cw83kCxiLEFdRyosjIEiIg",
+      "published": "2026-12-12",
+      "author": "蘇小沐",
+      "feed_id": "wx-doonsec",
+      "feed_name": "公众号：DFIR蘇小沐",
+      "region": "domestic",
+      "category": "政策合规",
+      "entities": [
+        "GA/T 1071-2021",
+        "Windows操作系统日志"
+      ],
+      "type": "article",
+      "lang": "zh",
+      "status": "drafted",
+      "published_at": "2026-12-16T17:49+08:00",
+      "drafted_at": "2027-01-01T02:36:43+08:00",
+      "updated_at": "2027-01-01T02:36:43+08:00"
+    },
+    "ab45f08b6467": {
+      "id": "ab45f08b6467",
+      "title": "Which Tool Writes the Bytes? Measuring How AI Agents Produce PDF Documents",
+      "title_zh": "哪个工具写入字节：测量 AI 代理生成 PDF 文档的方式",
+      "url": "https://arxiv.org/abs/2612.10139v3",
+      "published": "2026-12-10",
+      "author": "Xingyu Shen, Ankit Raj, Huaiyu Guo, Tommy Duong, Dennis Ng",
+      "feed_id": "arxiv-forensics",
+      "feed_name": "arXiv cs.CR Digital Forensics",
+      "region": "overseas",
+      "category": "技术研究",
+      "entities": [
+        "AI Agent",
+        "PDF 字节取证",
+        "5,026 份 PDF"
+      ],
+      "type": "article",
+      "lang": "en",
+      "status": "drafted",
+      "published_at": "2026-12-16T17:49+08:00",
+      "drafted_at": "2027-01-01T02:36:43+08:00",
+      "updated_at": "2027-01-01T02:36:43+08:00"
     }
   }
 }

@@ -1,0 +1,21 @@
+2026年9月22日，ElcomSoft 博客发布消息称，iOS Forensic Toolkit 10.11 在 checkm8 发布七年后，把 bootloader 级提取扩展到 Apple Watch Series 4、Series 5 和第二代 Apple TV 4K，相关机型均可取得完整文件系统镜像与解密后的钥匙串。文章将这一变化归因于 2026 年 6 月公开、名为 usbliter8 的 SecureROM 漏洞利用，并称低层提取边界首次越过 A11 世代。
+
+文章给出的使用场景是：iPhone 被锁、损坏或从未被扣押时，这些设备可补充数据。Apple Watch 在文中价值最高，保存配对 iPhone 的大量副本，包括健康与活动记录、位置历史（含约每秒写入一次的训练轨迹）、短信与 iMessage、联系人、Wallet 卡券、网络与蓝牙事件、手表解锁事件，以及存有用户密码的钥匙串。手表通常设四位数密码，iPhone 目前多为六位数；用户可在 iPhone 的 Watch App 中设置更长的密码，但不能设为字母数字组合，实际很少有人这样做。原文称手表密码常是手机密码的前四位或机主能提供的短数字。提取 Apple Watch 必须取得密码，没有恢复或攻击路径，无密码就没有提取。
+
+Apple TV 排在第二，原文称其没有密码，无需输入、配对或寻找锁定记录。它保存 Wi-Fi 密码、Apple 账户令牌、带完整 EXIF（含位置）的 iCloud 照片元数据——即使这些照片从未存到机顶盒本地，knowledgeC 中的播放和使用记录；若充当家庭中枢，还保存家庭内其他设备活动的时间线。HomePod mini 的支持即将到来。其钥匙串通常存有音箱从未连接过的网络 Wi-Fi 密码与账户令牌；文件系统包含通话记录、由 Wi-Fi 查询得到的位置报告、已配对和观察到的蓝牙设备列表、闹钟以及带时间戳的播放历史。与 Apple TV 一样，HomePod mini 不能用密码保护。文章强调，这些设备没有备份服务，逻辑提取只返回媒体文件和日志等少量内容；上述数据都在文件系统访问之后。
+
+具体支持范围包括：Apple Watch Series 4 的 A1977、A1978（GPS），北美版 A1975、A1976，以及欧洲、亚太和中国大陆版 A2007、A2008（GPS + 蜂窝网络），支持 watchOS 5 至 10；Series 5 的 A2092、A2093（GPS），北美版 A2094、A2095，以及欧洲、亚太和中国大陆版 A2156、A2157（GPS + 蜂窝网络），支持 watchOS 6 至 10；第一代 Apple Watch SE 的 A2351、A2352（GPS），北美版 A2353、A2354，以及欧洲、亚太和中国大陆版 A2355、A2356（GPS + 蜂窝网络），支持 watchOS 7 至 10。这些范围覆盖相应手表能运行的全部 watchOS 版本，因而不必检查系统版本。第一代 SE 与 Series 5 同为 S5 封装，文章称其状态会在 Apple Watch 提取专文中展开。
+
+Apple TV 4K 第二代（2021）型号为 A2169。原文前段称本版新增 tvOS 27 支持，使调查人员首次访问第 27 代 Apple 移动操作系统的内部；但在具体支持范围处又写明当前支持 tvOS 14 至 26、tvOS 27 支持稍后提供，两处表述存在矛盾，原文未交代 tvOS 27 的明确可用状态。原有支持保持不变：Apple Watch S0 至 S3、Apple TV 直到并包括 4K 第一代以及初代 HomePod 继续通过 checkm8 处理，初代 HomePod 与 Apple TV HD 还可通过 Perfect Acquisition 处理。
+
+这些设备同时得到支持，原因是共享芯片。Apple Watch S4、S5 与 HomePod mini 均为 T8006，Apple TV 4K 第二代使用 A12（T8020）。Paradigm Shift 发布的 usbliter8 覆盖 A12、A13 与 S4、S5。漏洞位于 USB 控制器，由格式错误、尺寸不足的 USB 控制包触发；Mac 或 PC 的普通主机控制器无法发出偏离规范如此远的包，所以利用过程需要一块在物理线路上实现 USB 协议并可发出任意数据的微控制器板。漏洞位于 SecureROM，无法通过软件更新修补，利用需要物理持有设备并进入 DFU 模式。
+
+ElcomSoft 在 github.com/Elcomsoft/usbliter8 发布了自己的分支。公开版本提供两项能力，均不适合取证流程；该分支加入读、写、执行原语与 BootROM 签名补丁，达到与 checkm8 相同的基础，并使其余工具链保持不变。实际结果是，该提取方法需要使用其固件，两者配套。硬件为 Waveshare RP2350 USB-A 板；同芯片的其他板都需要焊接，这一款不需要。编译好的固件位于仓库 Releases，刷写时压住板上的按钮，插入电脑，把文件复制到出现的卷。板卡价格低于 10 美元，覆盖文中四类设备。
+
+三类设备都没有便捷接口。Apple Watch 的隐藏诊断口在表带下方，需要有线适配器；覆盖 S0 至 S6 的通用有线适配器低于 150 美元，昂贵无线适配器只从 Series 7 起需要，而该漏洞利用达不到这一代。Apple TV 4K 第二代同样需要适配器，文章称正在测试方案，尚未点名具体型号。HomePod mini 有 USB-C 口，但进入 DFU 模式并运行漏洞利用需要定制适配器，已有原型在测试。每类设备都会有专文交代硬件、连接步骤与确切命令。
+
+仍无法覆盖的是 Apple Watch Series 6 及后续机型，它们使用 T8301，不受影响；Apple TV 4K 第三代使用 A15，第二代 HomePod 使用 S7，均不在范围内。对这些设备，逻辑提取与 sysdiagnose 仍是可选路径。文章所述内容都位于 ROM，覆盖范围不会随下一次系统更新失效。
+
+文章末尾称，目前可从几乎无人解析的设备类别取得完整文件系统镜像与解密钥匙串，而主流分析套件的发布记录中找不到 tvOS 或 watchOS 制品支持；两个平台都没有公开参考镜像，唯一公开数据集是 Mattia Epifani 为 2023 年 RSAC 实验室发布的数据。文章向 Cellebrite、Magnet Forensics、MSAB、MOBILedit 和 Oxygen Forensics 提出：愿意基于真实数据开发 watchOS 与 tvOS 镜像解析的人，可获赠 iOS Forensic Toolkit 免费许可。
+
+历史脉络对照：本库后续条目显示，同一工具在 2026 年 12 月的 10.14 版把基于 agent 的提取扩展到 iOS/iPadOS 27.0 至 27.2.1、iPhone 18 系列与 M5 芯片 iPad Pro，并以双 agent 拆分适配旧系统；本条记录的是 10.11 在 watchOS 与 tvOS 上的 bootloader 层提取进展，两条路线不同。

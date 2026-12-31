@@ -1,0 +1,153 @@
+« Apple Watch S4/S5 的低层提取
+
+Elcomsoft Quick Triage 2.2：时间线、文件系统快照与插件引擎 »
+
+物联网取证方兴未艾：提取更多 Apple Watch 与 Apple TV 4K 设备
+
+2026 年 9 月 22 日，作者：Oleg Afonin
+
+类别：«Elcomsoft News»、«Mobile»
+
+在 checkm8 问世七年之后，iOS Forensic Toolkit 10.11 新增了对 Apple Watch Series 4 与 Series 5 以及第二代 Apple TV 4K 的引导加载程序级提取。在每种情况下，结果都是完整的文件系统镜像和解密后的钥匙串。这是低层提取边界首次越过 A11 代际，其原因是一个名为 usbliter8 的 SecureROM 漏洞利用，于 2026 年 6 月公开。
+
+为什么要费劲去弄手表、机顶盒和音箱
+
+这些设备会在手机帮不上忙的情形中派上用场。iPhone 被锁、损坏，或者从未被扣押。
+
+三款设备中，Apple Watch 的价值遥遥领先。它保存着配对 iPhone 所持有的很大一部分内容的独立副本：健康与活动记录、位置历史（包括大约每秒写入一次的训练轨迹）、短信与 iMessage、联系人、Wallet 卡券、网络与蓝牙事件、手表解锁事件，以及存有用户密码的钥匙串。它也有密码，但通常比 iPhone 的密码短；Apple Watch 密码默认是四位数字码，而如今 iPhone 通常是六位数字密码。可以在 iPhone 上的 Watch App 中设置更长的密码，但不能是字母数字组合，而且几乎没人这么做。实践中，手表密码常常就是手机密码的前四位，或者是机主能提供的某个短数字。
+
+Apple TV 排在第二，而且它有个优势：该平台根本没有密码。无需输入任何内容，无需配对，也不用去寻找 lockdown 记录。它保存的是 Wi-Fi 密码、Apple 账户令牌、带完整 EXIF（包括位置信息）的 iCloud 照片元数据——即便是该机顶盒本身从未存储过的图像，以及 knowledgeC 中的播放与使用记录；如果它充当家庭中枢，还会记录家中其他设备活动的时间线。值得注意的是，本次发布新增了对 tvOS 27 的支持，使调查人员和取证专家首次能够访问 Apple 移动操作系统第 27 代的内部。
+
+HomePod 将紧随其后。它落后于前两者，但绝非空无一物。其钥匙串通常存有该音箱自身从未连接过的网络的 Wi-Fi 密码，以及账户令牌。文件系统中有通话记录、由 Wi-Fi 查询得出的位置报告、已配对和已观测到的蓝牙设备列表、闹钟，以及带时间戳的播放历史。与 Apple TV 一样，它无法用密码保护。
+
+这些设备都没有备份服务，因此逻辑提取只能拿到媒体文件和日志，除此之外别无他物。上面列出的一切都藏在文件系统访问之后。
+
+我们现在支持的内容
+
+Apple Watch 的清单很长。所有型号编号都在 Apple 的“识别你的 Apple Watch”页面上。
+
+- Apple Watch Series 4：A1977、A1978（GPS）；GPS + Cellular 为 A1975、A1976（北美）以及 A2007、A2008（欧洲、亚太、中国大陆）。支持 watchOS 5 至 10。
+
+- Apple Watch Series 5：A2092、A2093（GPS）；GPS + Cellular 为 A2094、A2095（北美）以及 A2156、A2157（欧洲、亚太、中国大陆）。支持 watchOS 6 至 10。
+
+- Apple Watch SE（第一代）：A2351、A2352（GPS）；GPS + Cellular 为 A2353、A2354（北美）以及 A2355、A2356（欧洲、亚太、中国大陆）。支持 watchOS 7 至 10。
+
+这些范围覆盖了这些手表所能运行的每一个 watchOS 版本，因此操作系统版本不是你需要检查的因素。
+
+此外，第二代 Apple TV 4K 也受支持。目前我们支持 tvOS 14 至 26 的所有版本；tvOS 27 的支持将在稍后推出。
+
+- Apple TV 4K，第二代（2021），型号 A2169；参见“识别你的 Apple TV 机型”。
+
+第一代 Apple Watch SE 与 Series 5 建立在相同的 S5 封装之上；其支持状态将在关于手表提取的文章中说明。
+
+HomePod mini 的支持即将推出。
+
+此前已受支持的一切仍然受支持。Apple Watch S0 至 S3、直至并包括 4K 第一代在内的 Apple TV，以及原版 HomePod 继续通过 checkm8 处理，原版 HomePod 和 Apple TV HD 还额外通过 Perfect Acquisition 处理。
+
+一个漏洞利用，多款设备
+
+这四款设备之所以同时到来，是因为它们共用芯片。Apple Watch S4 和 S5 封装以及 HomePod mini 都是 T8006；第二代 Apple TV 4K 运行的是 A12，即 T8020。由 Paradigm Shift 公开的 usbliter8 漏洞利用覆盖 A12、A13 和 S4/S5。
+
+该缺陷位于 USB 控制器本身，由畸形、过小的 USB 控制包触发。Mac 或 PC 中普通的宿主控制器无法发送如此严重偏离规范的包，这就是为什么该漏洞利用需要一块能在物理线路上实现 USB 协议、并且能发出任意内容的微控制器板。该漏洞存在于 SecureROM 中，因此无法通过软件更新修补，并且需要实际持有设备并进入 DFU 模式。
+
+我们公开了自己分叉的漏洞利用版本，可在 github.com/Elcomsoft/usbliter8 找到。公开版本提供两项能力，但都不适合取证工作流程；我们的版本增加了读、写和执行原语以及 BootROM 签名补丁，使其与 checkm8 处于同等水平，并让工具链的其余部分无需改动即可继续工作。相关论证在《A12 usbliter8 BootROM sigpatches》中详细说明。实际后果是：我们的提取方法需要我们的固件。两者是配套的。
+
+你需要一块 Waveshare RP2350 USB-A 板。虽然存在若干基于同一芯片组的板子，但它们都需要焊接；这块不用。
+
+编译好的固件镜像位于该仓库的 Releases 部分。刷写方法：按住板上的按钮，将其插入计算机，然后把文件复制到出现的卷上。板子本身价格不到 10 美元，涵盖全部四个设备家族。
+
+你还需要几样其他东西
+
+这些设备都没有方便的接口。Apple Watch 在表带下方有一个隐藏的诊断端口，需要一个有线适配器；覆盖 S0 至 S6 范围的通用有线适配器价格不到 150 美元，昂贵的无线适配器只在 Series 7 及以后才需要，而该漏洞利用本来也够不到那些型号。第二代 Apple TV 4K 同样需要适配器；我们正在测试各种方案，暂不点名具体型号。HomePod mini 确实有一个 USB-C 端口，在撬开全尺寸 HomePod 的底座之后，这算是个令人愉快的改变，但进入 DFU 模式并运行该漏洞利用需要定制适配器。我们有一个正在测试的工作原型。
+
+每种设备都会有各自的文章，介绍硬件、连接步骤和确切命令。
+
+我需要密码吗？
+
+对于 Apple Watch，需要。不存在恢复或攻击路径。没有密码就没有提取。
+
+Apple TV 和 HomePod mini 没有密码。
+
+延伸阅读
+
+我们自己关于这些设备的文章：
+
+- 《Apple 生态：被忽视的设备》，关于哪些机型上能做到什么的总体图谱
+
+- 《Apple Watch 数据提取的取证洞察》以及《iOS Forensic Toolkit 现已支持所有 Apple Watch 机型》
+
+- 《Apple Watch 取证：适配器及其他》，还有《更多关于适配器的内容》
+
+- 《Apple TV 取证 03：分析与突破壁垒：首次从运行 tvOS 26 的 Apple TV 4K 中完成完整文件系统提取》
+
+- 《探索 iPadOS、tvOS 和 audioOS 17 与 18 设备》
+
+- 《HomePod 取证》，共三部分：《攻陷 HomePod》、《checkm8 与数据提取》、《分析钥匙串与文件系统》
+
+- 《提取与分析 Apple sysdiagnose 日志》，在没有适配器在手时，这往往是唯一的途径
+
+他人的工作，值得完整阅读：
+
+- Mattia Epifani，《Apple 物联网设备的取证分析》，RSA Conference 2023；随附数据集是这些平台唯一的公开测试数据
+
+- RN Team，《物联网取证之旅》第 5 集：HomePod 与 HomeKit 环境
+
+- Sarah Edwards，《APOLLO 与 tvOS》
+
+- Max Bazaliy，《越狱 Apple Watch》，Black Hat Europe 2017，至今仍是关于 watchOS 内部机制最详尽的公开成果
+
+- Luke Jennings、Matthew Sorell 和 Hugo Espinosa，《解读从 Apple Health 数据库中提取的位置数据》，DFRWS EU 2023
+
+- Andrea Fortuna，《Apple Watch 取证》
+
+- Ahmet Birinci，《HomePod mini 的安全研究》
+
+向厂商发出的呼吁
+
+我们现在能够从几乎无人解析的设备类别中生成完整的文件系统镜像和解密后的钥匙串。去查阅各大分析套件发布说明中关于 tvOS 或 watchOS 制品支持的内容，你会一无所获；这两个平台都没有公开的参考镜像，唯一的公开数据集是 Mattia Epifani 于 2023 年为其 RSAC 实验发布的那个。
+
+因此，这里向 Cellebrite、Magnet Forensics、MSAB、MOBILedit 和 Oxygen Forensics 发出一项公开邀约：我们愿意向任何希望基于真实数据为 watchOS 和 tvOS 镜像构建解析功能的人免费提供 iOS Forensic Toolkit 许可证。请给我们来信。看看谁先做到，将会很有意思。
+
+仍未触及的部分
+
+Apple Watch Series 6 及后续机型改用 T8301 封装，不受影响。第三代 Apple TV 4K 搭载 A15，第二代 HomePod 搭载 S7；两者都不在覆盖范围内。对于这些设备，逻辑获取和 sysdiagnose 仍是可选方案。这里描述的一切都位于 ROM 中，这意味着覆盖范围不会随着下一次操作系统更新而过期。
+
+Apple TV、Apple Watch、引导加载程序漏洞利用、checkm8、HomePod、物联网取证
+
+最新文章
+
+iOS Forensic Toolkit 10.14：面向 iOS 27 和 iPhone 18 系列的应用程序数据提取
+
+提取代理 OTA 安装故障排查
+
+超越实时取证：分析磁盘镜像、虚拟机和移动 TAR 提取包
+
+ELCOMSOFT 新闻
+
+- Elcomsoft Phone Breaker 11.06：改进的 iCloud 提取　2026年12月15日
+
+- Advanced Sage Password Recovery 2.79 - 支持 Sage 50 Accounting 2026　2026年12月28日
+
+- iOS Forensic Toolkit 10.14 为当前代 iOS 27 新增基于代理的文件系统提取　2026年11月27日
+
+- Elcomsoft Quick Triage 2.3 新增磁盘镜像挂载、直接归档浏览和智能文件夹分类　2026年11月23日
+
+- iOS Forensic Toolkit 10.13 为整个 iOS 26 系列新增基于代理的文件系统提取　2026年11月17日
+
+新闻稿
+
+- Elcomsoft 在分布式密码恢复中推出智能负载均衡以最大化硬件效率　2024年11月14日
+
+- Elcomsoft 增强其取证 iOS 提取工具的 Windows 和 Linux 版本　2024年7月9日
+
+- Elcomsoft 推出其取证 iOS 提取工具的 Linux 版本　2023年11月30日
+
+- Elcomsoft 通过可启动取证工具简化现场分析　2023年7月14日
+
+- Elcomsoft iOS Forensic Toolkit 8.30 为近期 Apple 设备的 iOS 16 至 16.3.1 新增底层提取支持　2023年6月30日
+
+« Apple Watch S4/S5 的底层提取
+
+Elcomsoft Quick Triage 2.2：时间线、文件系统快照和插件引擎 »
+
+我们使用 Cookie 以确保为您提供最佳的网站体验。如果您继续使用本网站，我们将假定您对此感到满意。

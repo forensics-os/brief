@@ -1,0 +1,27 @@
+{
+  "id": "a001f7539b8e",
+  "kind": "curated",
+  "type": "article",
+  "category": "技术研究",
+  "source": "arXiv cs.CR Digital Forensics",
+  "title": "Forensic Answerability: When Do AI Agent Records Support a Claim?",
+  "link": "https://arxiv.org/abs/2612.02531v1",
+  "date": "2026-12-01",
+  "txt": [
+    {
+      "label": "总结",
+      "url": "txt/a001f7539b8e.txt"
+    },
+    {
+      "label": "译文",
+      "url": "txt/a001f7539b8e.zh.txt"
+    },
+    {
+      "label": "原文",
+      "url": "txt/a001f7539b8e.orig.txt"
+    }
+  ],
+  "added_at": "2026-12-16T17:49+08:00",
+  "title_zh": "取证可答性：AI Agent 记录何时能支撑一项主张",
+  "author": "Jinqian Zhang, Haojun Xia, Shujiang Wu, Chen Li, Jingkun Yue"
+}

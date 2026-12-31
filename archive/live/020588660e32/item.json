@@ -1,0 +1,27 @@
+{
+  "id": "020588660e32",
+  "kind": "curated",
+  "type": "article",
+  "category": "技术研究",
+  "source": "arXiv cs.CR Digital Forensics",
+  "title": "Rethinking Capture for Security-Oriented Provenance",
+  "link": "https://arxiv.org/abs/2612.23988v1",
+  "date": "2026-12-15",
+  "txt": [
+    {
+      "label": "总结",
+      "url": "txt/020588660e32.txt"
+    },
+    {
+      "label": "译文",
+      "url": "txt/020588660e32.zh.txt"
+    },
+    {
+      "label": "原文",
+      "url": "txt/020588660e32.orig.txt"
+    }
+  ],
+  "added_at": "2026-12-16T17:49+08:00",
+  "title_zh": "重新思考面向安全溯源的捕获：Recap 的 LSM 捕获设计与评估",
+  "author": "Paul Houssel, Omar Anser, Léo Lavaur, Nicolas Dejon, Olivier Levillain"
+}
