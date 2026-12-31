@@ -1,0 +1,441 @@
+CA3: Progressive APT Investigation Using a Forensic Memory Graph
+
+Authors: Yiren Chen, Xueying Han, Wentao Li, Wenhao Yan, Wei Qiao, Xinke Deng, Qiyuan Liu, Weiwei Ye, Bo Jiang, Zhigang Lu, Baoxu Liu
+
+Abstract
+
+Advanced persistent threats (APTs) pose increasing risks to information infrastructure. APT investigation systems typically follow an attack-detection-to-reconstruction pipeline. However, most of them remain sensitive to detection errors, struggle to connect temporally scattered evidence, and offer limited control over investigation under unknown attack boundaries. In this context, we present CA3, a framework for progressive APT investigation. A Collector constructs complexity-controlled provenance graphs (PGs), and a Detector supplies provisional anomaly labels and contextual evidence. CA3 organizes topology-derived communities into a forensic memory graph, preserving witnessed cross-window relations and references to archived traces. Through delayed labeling and hierarchical reasoning, a Lead agent refines the global attack backbone while an Assistant performs bounded local verification. An evidence-gated Controller validates proposed updates and governs backward expansion and stopping, reusing investigation state as earlier windows are activated. Evaluation on four DARPA E3 and E5 datasets demonstrates the benefits of investigation-time label refinement. CA3 achieves the highest node- and edge-level Jaccard scores compared to baselines and, in a conditional scope-control evaluation initialized from fixed campaign-associated seeds, accurate-stop rates of 70%–87% under blind historical access. The overhead analysis on E3-CADETS further shows that incremental FMG updates reduce cumulative processing and investigation time by 57.8% compared with rebuilding the FMG at each checkpoint. These results support CA3 as a promising framework for progressive APT investigation.
+
+Index Terms:
+
+I Introduction
+
+As cyberattack tactics continue to evolve, advanced persistent threats (APTs) pose increasing cybersecurity risks. Studies [1, 2] indicate that hackers are using agentic AI to refine attacks (e.g., generating adversarial attack vectors, planning evasion tactics). Accordingly, APTs’ persistent, covert behaviors can easily evade traditional defenses [3].
+
+In this context, recent studies [4, 5, 6, 7, 8] have extended intrusion detection systems (IDS) to APT investigation systems, which are crucial for security forensics. APT investigation aims to reconstruct an attack graph (or community) from massive logs across components (e.g., OS, network devices) [9]. To achieve this, most existing methods follow a detection-to-reconstruction pipeline [10]. Specifically, they first construct provenance graphs (PGs), which model causal dependencies among system entities, interactions, and their attributes. Then, they use a provenance-based IDS to extract suspicious nodes, edges, or subgraphs in PGs [11]. Finally, attack communities are reconstructed from suspicious evidence using algorithms (e.g., graph traversal [12], label propagation [13]).
+
+Fig. 1: Progressive APT investigation under an unknown APT boundary. When analysts cannot determine when APTs started, they need to continuously incorporate new logs and reuse previously collected evidence.
+
+Despite promising progress, existing work faces three challenges: C1: APT reconstruction is sensitive to detection errors. Prior systems mainly reconstruct APTs from suspicious evidence provided by IDS [10, 14, 15]. However, APTs often mimic benign behaviors to conceal their activities or trigger massive attack-irrelevant alarms [16], and the resulting IDS errors may severely mislead APT reconstruction. C2: Reconstructing long-span APTs from temporally scattered evidence is inefficient. Since most APTs operate in a “low-and-slow” pattern [4], suspicious evidence is often scattered across long periods. A strategy to cover all evidence is to construct PGs over a long span, but this may lead to dependency explosion [17] and high overhead. Conversely, constructing PGs within a narrow time window may miss cross-window dependencies, as some activities appear benign locally but malicious globally. C3: Most existing systems do not support progressive APT investigation. In real forensic scenarios, analysts rarely know the boundary and duration of APTs in advance. Since starting from an overly early entry introduces massive irrelevant events, analysts may progressively collect logs to cover all APT stages. Fig. 1 illustrates an example: when an attack is identified on May 22nd, analysts initially examine the most recent logs (from May 14th to now) but fail to identify the early APT stages. They thus progressively incorporate earlier logs until the initial compromise (IC) is identified. However, most existing systems [18, 19, 20] perform one-shot APT investigation within a fixed time window. Fixed-window reconstruction alone does not specify how to reuse investigation state or determine when sufficient historical evidence has been collected.
+
+To address these challenges, we propose CA3 1 The name is inspired by the CA3 subregion in the human hippocampus, which accounts for long-term memory positioning and reconstruction. [21], comprising a Collector, a Detector, and an Investigation Team (including a Lead, an Assistant, and a Controller agent). To address C1, CA3 adopts a delayed labeling strategy. The Detector provides provisional evidence seeds; the Lead agent uses preserved anomaly contexts to discard unsupported branches, bridge causal gaps, and refine anomaly labels during reconstruction. To address C2, CA3 introduces a forensic memory graph (FMG), where each node represents a detected community, each edge encodes cross-community dependencies, and node attributes preserve detection evidence in each community. The Lead and Assistant agents perform hierarchical reasoning over the FMG, enabling CA3 to efficiently capture long-range APT dependencies. To address C3, the Lead periodically assesses the attack-graph state and proposes investigation actions, while the Controller agent governs scope expansion and stopping. As new logs arrive, the FMG incrementally updates with new evidence, thereby supporting progressive investigation.
+
+We evaluate CA3 on four datasets from DARPA E3 [22] and E5 [23]. The results show the benefits of delayed labeling, and CA3 achieves the highest Node-Jac and Edge-Jac scores among the evaluated reconstruction methods on all four datasets. In a conditional scope-control evaluation initialized from fixed campaign-associated seeds, CA3 achieves accurate-stop rates of 70%–87% under blind historical access, outperforming the tested reference policies. Ablation and overhead studies further support the benefits of structured forensic memory, hierarchical reasoning, and incremental state reuse.
+
+The main contributions of this work are as follows:
+
+- • We adopt delayed labeling to mitigate the impacts of detection errors on APT reconstruction.
+It preserves provisional seeds and anomaly context to refine alert labels.
+
+- • We introduce the FMG to preserve anomaly-detection results while modeling long-range APT dependencies, improving APT reconstruction from scattered evidence.
+
+- • By reusing and updating the FMG, analysts can progressively perform forensics and investigate APTs when APT boundaries and durations are unknown.
+
+- • We conduct a comprehensive evaluation of CA3, showing its promising use for APT investigation.
+
+II Background
+
+II-A Motivating Example
+
+Fig. 2: Abstract diagram from the TRACE (DARPA E3) dataset, showing the ground-truth attack chain (red) is interleaved with benign events (blue).
+
+As shown in Fig. 2, this real attack scenario, sourced from the DARPA Transparent Computing program [22], presents a multi-stage intrusion on TRACE. The attack began with repeated exploit attempts against Firefox 54.0.1 via a malicious advertisement served from www.allstate.com. After several retries, the exploit succeeded when Firefox established connections associated with the attack infrastructure, and the attacker received operator-console access. After the initial compromise, the attacker established a foothold by writing a Drakon implant executable to the local file system at /home/admin/cache. The attacker then elevated this payload to launch a new root-level process, which connected to an additional external address and provided a second shell with root privileges. The original non-root shells were subsequently closed. The attack then moved to later-stage preparation. The attacker wrote another payload, libdrakon.linux.x64.so, to /var/log/xtmp for subsequent use, while leaving the root-level connection open. Shortly afterward, this remaining connection was unintentionally lost when the operator console crashed.
+
+II-B Problem Analysis and Motivation
+
+The Firefox example reveals three critical problems. First, APT detection errors are hard to eliminate and may mislead APT reconstruction. We find some APTs conceal their intent by triggering benign events (e.g., repeated DNS resolution, read & write, and routine workflows) through intentionally crafted operations or reflexive attacks. The resulting false positives and false negatives trigger two common reconstruction errors: fragmented reconstruction means clustering an attack-graph into multiple subgraphs; entangled reconstruction means disrupting the boundaries of different graphs.
+
+Second, APT evidence is often temporally scattered and suffers from extreme data sparsity [8]. Although this attack summary graph can be aligned with the DARPA ground-truth report, in practice, it must be reconstructed from millions of logs, where malicious activities constitute only a tiny fraction. During attackers’ inactive periods or failed attempts, benign logs continue to accumulate, continually enlarging the initial PGs and aggravating dependency complexity.
+
+Third, some APTs strategically remain dormant after compromising a component [24]. On TRACE, there exist intervals of several hours or more between different APT stages. This phenomenon can be more severe in real-world APT incidents [3], where attack stages may span weeks or months. Without knowing temporal boundaries of APTs in advance, analysts may need multiple attempts to cover all APT stages.
+
+Table I summarizes representative APT investigation systems from such perspectives.
+Although existing methods show remarkable performance, they struggle to simultaneously address all three problems, motivating our design of CA3.
+
+TABLE I: Representative APT investigation systems. ✓ indicates explicit support for this ability, while ○ indicates partial support.
+
+Method | Detection Error Tolerance 1 | Data Sparsity | Progressive Investigation | Detection Granularity
+NODLINK [25] |  | ○ |  | Node
+SLOT [13] | ✓ |  |  | Node
+FLASH [7] | ○ |  |  | Node
+KAIROS [5] | ○ | ○ |  | Node
+SAURONEYES [8] | ○ | ✓ |  | Edge 2
+OCR-APT [4] | ✓ | ○ |  | Graph
+CA3 | ✓ | ✓ | ✓ | Node
+
+Notes: 1 ✓ means reducing detection errors during reconstruction; ○ means providing limited tolerance, e.g., via alert ranking, graph summarization. 2 SAURONEYES detects at edge-level and reconstructs compact summary graphs in each time window.
+
+III Related Work
+
+Since the granularity of detected suspicious evidence influences how APT reconstruction is performed, APT investigation systems can be broadly categorized into three families.
+
+Node-driven methods identify anomalous system entities and concatenate them into a graph. NODLINK [25] utilizes the Steiner Tree Problem (STP) to model PGs, enabling real-time investigation. AIRTAG [9] uses BERT to train log embeddings and generates attack graphs by filtering malicious logs with a one-class SVM. FLASH [7] combines Word2Vec and a GNN to generate semantic embeddings, and reconstructs attacks via the Attack Evolution Graph (AEG). KAIROS [5] uses a GNN to quantify each event’s anomaly degree and reconstruct APTs. In addition, provenance-based IDS like THREATRACE [26] can be extended into APT investigation systems.
+
+Edge-driven methods trace suspicious system activities, which are then aggregated to a causal flow of attack behaviors. SAURONEYES [8] constructs double-view PGs and utilizes a graphical coupling algorithm combined with self-supervised contrastive learning to detect APTs. It uses the BigCLAM and NMF algorithms to reconstruct attacks. SHADEWATCHER [27] maps system interactions to recommendation tasks, using multi-hop paths and the TransR technique to infer potential attack paths. In addition, CAPTAIN [28], Holmes [24], and Morse [29] provide high-precision IDS alerts.
+
+Graph-driven methods detect anomalous subgraphs from PGs, capturing broader APT scenarios. OCR-APT [4] uses LLMs to iteratively validate APT stories from detected anomalous subgraphs. DEPCOMM [15] performs fuzzy clustering via hierarchical random walks on PGs, then compresses anomalous subgraphs to extract cross-community InfoPaths. FALCON [30] achieves PG partitioning via cross-host event alignment and information flow analysis, then uses Bi-Transformer to reconstruct APTs. ProTaging [6] uses TTPs to assign and update threat labels to system entities, providing high-quality PGs for APT investigation through weight aggregation and priority reverse analysis. In addition, ATLAS [10], LinTracer [31], DEPIMPACT [14], and OmegaLog [32] also perform causal inference on anomalous subgraphs.
+
+Fig. 3: The architecture of CA3. The Collector constructs complexity-controlled PGs, and the Detector emits provisional seeds with bounded provenance context. The Investigation Team maintains the FMG, lets the Lead propose backbone, gap, and task selections, and invokes the Assistant for bounded raw-evidence verification. A deterministic controller resolves references and commits the witnessed backbone. It requests a preceding interval only while the upstream entry boundary remains unresolved and stops backward expansion after the evidence gates are satisfied.
+
+IV Threat Model
+
+This study investigates “low and slow” APTs. We assume attackers maintain a persistent threat by infiltrating hosts via networks and deploying communication backdoors, which steal data, manipulate devices, and leave observable audit traces. Aligned with prior work [7, 5, 8], our trusted computing base (TCB) includes the OS kernels, the audit framework, and CA3’s analysis code. Log integrity is ensured via secure provenance systems [33, 34] and tamper-resistant logging [35, 36]. Covert-channel, hardware-level, side-channel, and LLM-targeted attacks are beyond the scope of this study.
+
+V Design
+
+As shown in Fig. 3, CA3 consists of three core modules: a Collector, a Detector, and an Investigation Team. First, the Collector initializes complexity-controlled PGs. Second, the Detector emits provisional suspicious seeds and bounded provenance contexts in each PG. Third, the Investigation Team organizes topology-defined provenance communities annotated with Detector evidence into an updatable forensic memory graph (FMG). The Lead proposes backbone refinements, the Assistant verifies bounded raw evidence, and the deterministic controller commits validated decisions to progressively construct a witnessed APT backbone. If its upstream entry boundary remains unresolved, the controller requests a bounded preceding interval for the next investigation round.
+
+V-A Collector
+
+The Collector parses each nonempty interval of length \Delta into a PG G=(V,E), where each audit event is represented as e=(u,r,v,\tau). Repeated events with the same source, destination, and relation type are compressed while retaining their count, temporal range, and raw-event references. If the compressed PG exceeds N_{\max} nodes, its interval is recursively bisected until the budget is satisfied or \Delta_{\min} is reached. A terminal over-budget PG is retained as limit-reached; otherwise it is marked bounded. For every split, the Collector records the parent interval, split timestamp, and child sides so that downstream investigation can recover evidence fragmented across PG boundaries. For each PG, the Collector constructs an undirected weighted projection solely for community partitioning. Let n_{uv} denote the number of compressed interactions from entity u to entity v. The projection and its PG-local membership function are defined as
+
+| \displaystyle\overline{G} | \displaystyle=(V,\overline{E},w),\qquad\overline{E}=\bigl\{\{u,v\}:n_{uv}+n_{vu}>0\bigr\}, |  | (1)
+ | \displaystyle w_{uv} | \displaystyle=\log\!\left(1+n_{uv}+n_{vu}\right), |
+ | \displaystyle\pi_{G} | \displaystyle=Leiden_{RB}\!\left(\overline{G},w;\gamma,\xi\right), |
+
+where \gamma and \xi are the fixed resolution and random seed.
+
+The projection is used only to assign PG-local community membership; it neither replaces the PG nor creates causal relations. Each C_{k}=\{v∈ V:\pi_{G}(v)=k\} is an evidence container whose stable ID combines the PG identifier and local membership number. Newly incorporated PGs are partitioned independently. Community records preserve host/time scope, split boundaries, stable entity join identifiers (audit object IDs namespaced by host and boot), typed directional statistics, and resolvable raw-event references used to construct c_{v} and b_{v}.
+
+V-B Detector
+
+The Detector identifies entities deviating from benign provenance patterns. Rather than assigning final anomaly labels, it provides the downstream investigation with a compact set of suspicious seeds and their anomaly context. The behavior predictor and residual normality model are fitted using only benign data. Attack labels are neither model inputs nor fitting targets, thereby avoiding assumptions about APT classes that may be incomplete or unavailable during deployment.
+
+Provenance-conditioned behavior prediction. Given a newly collected PG G_{t}=(V_{t},E_{t}) for interval t, we construct two compact signatures for each active entity v:
+
+| \displaystylec_{v}={} | \displaystyle[x^{type}_{v};p^{rel}_{v};p^{nbr}_{v};u^{deg}_{v}], |  | (2)
+ | \displaystyleb_{v}={} | \displaystyle[p^{evt}_{v};p^{role}_{v};u^{time}_{v};u^{str}_{v}]. |
+
+where c_{v} records the entity type, incident-relation distribution, neighboring entity types, and log-scaled incoming and outgoing degrees. The behavior signature b_{v} summarizes its event distribution, initiator/target endpoint roles, temporal activity, and local structural behavior. Incoming and outgoing statistics are kept separate when direction is available. These summaries do not require manually specified attack patterns.
+
+Only structured aggregates computed from G_{t} are used as inputs. Each PG is scored once; when an entity reappears in a later PG, the Detector emits a new evidence record linked to the same entity, without rescoring previous PGs. Entity identifiers, paths, and raw text are excluded from prediction and retained only as evidence references. The recorded edge directions follow provenance semantics and are not interpreted as causal relations discovered from observational data.
+
+Let G=\{evt,role,time,str\} denote the behavior groups. A shallow MLP with group-specific heads predicts
+
+| \widehat{b}^{(g)}_{v}=f_{\theta}^{(g)}(M_{g}c_{v}),\qquad g∈G, |  | (3)
+
+where M_{g} masks context coordinates that directly encode the corresponding target, such as relation frequencies when predicting event behavior. Thus, local provenance structure is supplied by the structured context signature rather than graph message passing or near-duplicate target features.
+
+To prevent high-dimensional behavior groups from dominating training, the model is fitted on benign entities with the dimension-normalized objective as
+
+| L_{pred}=\frac{1}{|V_{tr}||G|}\sum_{v∈ V_{tr}}\sum_{g∈G}\frac{1}{d_{g}}\sum_{j=1}^{d_{g}}SmoothL1\!\left(b_{v,j}^{(g)},\widehat{b}_{v,j}^{(g)}\right), |  | (4)
+
+Residual normality scoring. Residual centers \boldsymbol{\mu}_{e} and shrinkage covariance matrices \widehat{\boldsymbol{\Sigma}}_{e} are estimated for each entity type e from a held-out portion of the benign fitting stream. On a subsequent, chronologically disjoint benign calibration stream, we compute residual scores using these frozen statistics and construct the type-specific empirical score distributions F_{e}. Ledoit–Wolf shrinkage stabilizes covariance estimation under correlated residual dimensions. For entity types with fewer than n_{\min} samples, the Detector uses the corresponding pooled benign residual statistics and pooled calibration distribution.
+
+Specifically, the prediction residual, joint anomaly score, and coordinate-wise marginal attributions are computed as
+
+| \displaystyler_{v} | \displaystyle=b_{v}-concat_{g∈G}f_{\theta^{*}}^{(g)}(M_{g}c_{v}), |  | (5)
+ | \displaystyle\widetilde{r}_{v} | \displaystyle=r_{v}-\boldsymbol{\mu}_{e(v)}, |
+ | \displaystylea_{v} | \displaystyle=\widetilde{r}_{v}\odot\left(\widehat{\boldsymbol{\Sigma}}_{e(v)}^{-1}\widetilde{r}_{v}\right),\qquad s(v)=1^{T}a_{v}. |
+
+The joint score accounts for correlations among residual coordinates. The Detector ranks coordinates by |a_{j}(v)| to identify the behaviors that most affect the score; these contributions are evidence attributions, not attack-semantic labels.
+
+Evidence selection. We define the type-calibrated anomaly percentile as q(v)=F_{e(v)}(s(v)). Thresholding precedes the deterministic PG-level budget:
+
+| \displaystyleE_{t} | \displaystyle=\{v∈ V_{t}:q(v)≥\eta_{ctx}\}, |  | (6)
+ | \displaystyle B_{t} | \displaystyle=\min\!\left(B_{\max},\lceil\rho|V_{t}|\rceil\right), |
+ | \displaystyleS_{t} | \displaystyle=Top_{\min(B_{t},|E_{t}|)}(E_{t};q). |
+
+Equal percentiles are broken by the stable entity join identifier. Consequently, a benign PG may produce an empty seed set rather than being forced to contribute anomalous entities. A selected entity with q(v)≥\eta_{anc}>\eta_{ctx} is marked as an anchor and activates the Investigation Team; otherwise, it is emitted as a context carrier. Context carriers preserve weaker evidence but cannot independently activate an investigation.
+
+Evidence-oriented output. For each v∈S_{t}, the Detector emits its score, calibrated percentile, seed role, and m largest marginal attributions. Incident edges are ranked deterministically by attribution-matched relation, opposite-endpoint percentile, earliest raw timestamp, and stable edge ID. Incoming and outgoing one-hop edges are interleaved, after which the remaining B_{edge} budget is used for two-hop expansion. Duplicate PG edges are stored once with their raw references, and all retrieved edges remain within G_{t}; temporal or causal order is never inferred without resolving the underlying timestamps.
+
+V-C Investigation Team
+
+Using the provisional IDS seeds and bounded provenance contexts from the Detector, the Investigation Team lifts these local signals to community-level evidence, preserves them in an FMG, and progressively constructs an evidence-supported APT backbone. It comprises a Lead Investigator, an Assistant, and a deterministic controller. The controller owns the persistent state and commits investigation decisions.
+
+V-C 1 Forensic Memory Graph Construction
+
+To reconnect evidence separated by PG boundaries or long time gaps, CA3 maintains an FMG G^{C}=(V^{C},E^{C}). The controller-maintained builder materializes every topology-defined community as an FMG node and admits only evidence-gated edges. An FMG node is an observed evidence container, not an inferred attack step; its record retains scope metadata, Detector annotations, boundary evidence, and archive references as specified in Table II. Detector scores prioritize inspection but are not interpreted as attack probabilities.
+
+TABLE II: Reproducible operational FMG and investigation records.
+
+Record | Required fields | Construction/admission gate
+Community | ID; PG/time/host scope; seed IDs, scores, and roles; typed relations;
+boundary entities; subchain/archive refs | Builder materializes observed logs;
+Detector only annotates evidence
+Causal edge | Directed endpoints; lineage event or bounded provenance path; timestamps; raw refs | FMG builder resolves a nonempty,
+time-consistent causal witness
+Identity edge | Endpoints; persistent entity; endpoint events; timestamps; raw
+refs | Builder verifies activity at both endpoints; retrieval only
+Evidence Card | Card type; evidence/community IDs; uncommitted status | Controller groups resolved evidence; never an FMG mutation
+Ledger item | Claim/gap/task/verdict/action; actor; round; input-state hash | Controller validates schema and references before append
+
+Let W_{\rho}(C_{i},C_{j}) be the raw witnesses resolved for relation type \rho. CA3 admits an FMG edge only if
+
+| e_{ij}^{\rho}\!∈E^{C}\iffW_{\rho}(C_{i},C_{j})\!≠\!∅ \land TimeValid(W_{\rho})=1. |  | (7)
+
+For a causal edge, W_{\rho} is an observed lineage event or bounded directed provenance path. For an identity edge, W_{\rho} is time-ordered activity of one persistent entity across split or adjacent communities. Here, a verified core identity is a persistent entity ID already referenced by a controller-supported retained claim; for IC recovery, eligible identities are the persistent flow or subject IDs referenced by the resolved ingress and first local-effect claims. The identity edge is a retrieval-oriented temporal stitch, not an attack transition: its first use must intersect the verified core, and consecutive stitches must continue an eligible witnessed identity. Entity matches generate candidates only; textual similarity, LLM confidence, ATT&CK similarity, or co-occurrence cannot satisfy Eq. 7. Each admitted edge retains a versioned witness certificate.
+
+Fig. 4: Illustration of witness-gated cross-community retrieval in THEIA (E3). The matched entity Proc_xdev first proposes C09 as a continuation candidate for C06. CA3 admits an identity-continuity FMG edge only after resolving the shared entity to time-consistent raw events at both endpoints.
+
+Incremental memory. When new logs arrive, the builder materializes their communities and re-evaluates incident dependencies while reusing existing records and witnesses. LLM-generated claims, gaps, bridge candidates, and verdicts are stored in an append-only Investigation Ledger; rollback selects an earlier ledger state without rewriting forensic facts.
+
+V-C 2 Hierarchical Investigation over FMG
+
+Figure 5 presents an operational instance of a hierarchical reasoning workflow. The FMG provides global structure, while raw traces remain in the Evidence Archive and are activated only for bounded verification. CA3 reasons at three levels: (i) the campaign level maintains initial-compromise coverage, stage constraints, and the open left-time frontier; (ii) the backbone level maintains retained community transitions, alternatives, and connectivity gaps; and (iii) the evidence level resolves entity actions, timestamps, and raw event references. This hierarchy preserves a global view without placing the full FMG, provenance graph, or log stream in an LLM context.
+
+COI scheduling. Instead of traversing the full FMG, CA3 schedules communities of interest (COIs) using a fixed lexicographic evidence priority. At initialization, communities with anchors, stronger trust-boundary evidence, and higher calibrated Detector evidence are prioritized; earlier timestamps and stable community IDs break ties. For an active frontier, CA3 searches only witnessed adjacent communities, prioritizes causal-event relations over identity-continuity relations, and then prefers paths with fewer temporal stitches and fewer hops. A path that violates the verified-core identity gate remains unresolved rather than being promoted by graph connectivity alone. No learned weighting function is used.
+
+Lead–Assistant hierarchical reasoning protocol. For each COI, a ledger reducer constructs a Campaign Snapshot containing the retained backbone, supported and unresolved claims, open frontiers, available scope, and evidence references. For IC analysis, the controller also groups resolved evidence into uncommitted ingress, callback, and local-effect cards. Round-local references (e.g., C01 and E04) prevent malformed long identifiers in agent outputs and are deterministically resolved to persistent IDs before any ledger append.
+
+The Lead receives the snapshot, selected communities, witnessed FMG relations, Evidence Cards, and retrieved context. It then proposes backbone changes, gaps, or scope requests without committing them. Each round is rehydrated from the FMG and ledger. When verification is required, the controller exposes a typed task card with an allowed question and evidence scope; the Lead may select at most one card. The Assistant returns supported, refuted, or unknown from the referenced archive slice and cannot broaden the task.
+
+Evidence-gated backbone refinement.
+
+Omission recovery searches observed communities and bounded archive slices for a typed gap whose endpoints, time scope, direction, and required witness are specified. A bridge remains pending until its references satisfy the FMG admission gate; CA3 never creates a hypothetical community to complete an expected ATT&CK sequence.
+
+Backbone denoising withdraws unsupported branches from the retained backbone, never from the FMG. A withdrawal requires evidence-checkable contradiction or conflict; Detector scores and ATT&CK similarity are insufficient, and an unknown verdict leaves the branch unresolved.
+
+Backbone validation requires temporal order and connectivity, verified-core continuity for every temporal stitch, and an admitted causal witness for every attack transition. The controller resolves Assistant references before applying retain, withdraw, or defer; semantic coherence and ATT&CK coverage may guide gaps but cannot replace forensic evidence.
+
+Fig. 5: Illustration of evidence-gated hierarchical investigation. The Lead reasons over an FMG-derived Campaign Snapshot and issues a bounded verification task, which unlocks only the referenced raw-evidence slice for the Assistant. The deterministic Controller validates both outputs, commits witnessed bridges and projection changes to the Investigation Ledger, and selects the next frontier or outputs the attack summary graph.
+
+V-C 3 Progressive Investigation Control
+
+This module resolves the upstream entry boundary of the current single-host investigation and stops further backward expansion when the evidence gates are satisfied.
+
+Algorithm 1 summarizes the process.
+The budget B limits reasoning rounds per checkpoint, not historical windows, and resets upon successful window activation.
+Here, Y=(H,\Gamma,U) contains proposed updates, typed gaps, and an optional task; Z contains controller-resolved witnesses from the current round; \textsc{AssessIC}(S,Z) evaluates these witnesses jointly with previously committed evidence summarized in S; and A_{T}=\{\texttt{terminate},\texttt{suspend}\}. ValidateAgent checks schemas, resolves round-local references, and enforces scope; one failed repair becomes a recorded unknown no-op. The Assistant is invoked only for a validated task U. CommitRound records agent proposals and verdicts with their status, but applies state changes only from controller-resolved witnesses, frontiers, and actions.
+
+Algorithm 1 Evidence-Gated Hierarchical Investigation
+
+Entry-boundary recognition. For the public-facing-service IC profile instantiated in this work, the controller assigns one of five deterministic states: absent when no entry evidence is resolved; attempted for trust-boundary ingress without a verified local effect; probable when ingress has a time-consistent callback or local effect; supported when resolved ingress, callback, and local-effect cards form an entity-linked sequence; and conflicted when verified identity or temporal evidence contradicts a required relation. For a public-facing service, the local effect may be a causally linked write–execute sequence within the bounded scope. ATT&CK retrieval may interpret or suggest missing evidence but cannot change the IC state or serve as a forensic witness.
+
+Typed frontiers and actions. The controller maintains three classes of critical frontiers. A validation frontier represents invalid or conflicting evidence or a competing interpretation and exposes a typed verify_claim task card U. If the Lead selects the card, the Assistant resolves it before Control; otherwise, the frontier remains open and blocks any state change that depends on the unresolved claim. A connectivity frontier represents an unwitnessed transition or a missing community between two retained steps and triggers retrieve_bridge. An entry frontier remains when the IC state is below supported and an earlier interval has not yet been inspected; it triggers extend_left. The controller resolves validation frontiers before connectivity frontiers and extends the time scope only when neither can be settled from the current archive slice. An identity-continuity candidate can advance the entry frontier only if it is directionally earlier, is incident to the retained backbone or a typed gap endpoint, carries time-consistent raw-event witnesses, and continues an entity eligible from a controller-verified core claim. Entry-to-backbone connectivity is required for termination after IC becomes supported; it is not a precondition for issuing extend_left while the entry is still unresolved.
+
+The controller returns terminate only if (i) the IC state is supported, (ii) a witnessed path connects that entry evidence to the retained seed-centered backbone, (iii) every retained attack transition on this path is backed by an admitted causal-event FMG edge, and (iv) no unresolved conflict or critical frontier can change the entry-to-seed explanation. An Assistant-returned raw-event path satisfies condition (iii) only after the controller resolves its references and the FMG builder admits it under Eq. 7. Here, termination means that the upstream entry boundary of the current single-host investigation has been resolved; it does not claim that all later campaign behavior has been observed. If earlier evidence is unavailable or the action budget is exhausted, the controller returns suspend and records the unresolved frontiers. For extend_left, the Collector requests the preceding time window, the FMG is progressively updated, and a new snapshot starts the next round. Hence, each round requests earlier evidence only when the current investigation state justifies doing so.
+
+VI Evaluation
+
+To comprehensively assess the performance of CA3, we formulate the following research questions (RQs):
+
+RQ1: How effectively can CA3 detect APT-related entities?
+
+RQ2: How effectively can CA3 reconstruct APTs?
+
+RQ3: Given a fixed campaign-associated seed, how does CA3 control progressive APT investigation when the historical attack boundary is unknown?
+
+RQ4: How does each key component of CA3 contribute to the overall performance?
+
+RQ5: Is CA3 sensitive to its hyperparameters?
+
+RQ6: What is the computational overhead of CA3?
+
+VI-A Experimental Settings
+
+VI-A 1 Datasets
+
+We evaluate CA3 on four DARPA datasets, as shown in Table III. DARPA E3 [22] and DARPA E5 [23] are derived from DARPA’s third and fifth Transparent Computing adversarial engagements, respectively. Following prior work [4, 8, 7], we adopt two commonly used E3 hosts: CADETS and THEIA. DARPA E5 includes an initial benign data generation period, followed by a series of adversarial activities conducted by TA5.1 to emulate new and existing APTs in an enterprise-scale test range. Following KAIROS [5], we adopt two hosts in E5, i.e., CADETS and ClearScope. As noted by KAIROS [5], prior evaluations may use coarse-grained node labels, sometimes even including 2-hop neighbors of ground-truth attack nodes, which may lead to overly favorable recall and precision. To this end, we adopt the fine-grained labels of Orthrus [37] to obtain node-level attack annotations.
+
+TABLE III: Statistics of four datasets used in our evaluation.
+
+Dataset | # Nodes | # Edges | # Attack Nodes | Data Span Duration
+CADETS (E3) | 688.42K | 7,930.77K | 68 | 04-06 ~04-13 (192h)
+THEIA (E3) | 635.18K | 18,275.63K | 118 | 04-10 ~04-12 (72h)
+CADETS (E5) | 10,742.16K | 906,846.86K | 123 | 05-08 ~05-17 (240h)
+ClearScope (E5) | 144.37K | 131,107.43K | 51 | 05-08 ~05-17 (240h)
+
+VI-A 2 Baselines
+
+We adopt five representative baselines. For RQ1, we compare CA3 with FLASH [7], KAIROS [5], MAGIC [38], ORTHRUS [37], and OCR-APT [4]. We locally reproduce all five baselines from their public implementations and evaluate their node-level outputs using a shared evaluation pipeline. Specifically, we evaluate all methods over the same predefined test intervals, canonicalize them using the same host and raw entity identifiers, and score them against the same fine-grained labels provided by ORTHRUS [37]. Each baseline retains its native model, training, calibration, and post-processing procedure. For fairness, OCR-APT and CA3 use the same base LLM. For RQ2, we retain FLASH, KAIROS, and ORTHRUS, which produce explicit attack graphs suitable for reconstruction evaluation. We execute their public implementations and evaluate their native graph outputs under the shared reconstruction protocol. 2 OCR-APT is not included in RQ2, as its final investigation output is mainly an APT story/report rather than an attack summary graph. MAGIC is not included as it does not expose an attack-reconstruction output.
+
+VI-A 3 Metrics
+
+(i) For detection, each method’s final node-level prediction set is canonicalized by host and raw entity identifier and evaluated against the same fine-grained ground truth over the same predefined test intervals. We report precision, recall, and F1-score using the shared evaluation implementation. (ii) For reconstruction, each method output and each label-defined campaign are canonicalized into node and edge sets. A node is identified by its host and raw entity identifier; an edge is a deduplicated directed, typed (source,relation,target) tuple under a shared relation taxonomy. Ground-truth nodes follow the fine-grained labels of ORTHRUS [37], with edges induced from the PG within each fixed campaign interval.
+
+Predicted and ground-truth graphs with nonempty temporal overlap are paired by one-to-one matching that maximizes total node intersection; every unmatched graph receives a score of zero. Following SAURONEYES [8], we define
+
+| Jac_{X}(G,\hat{G})=\frac{|X(G)∩ X(\hat{G})|}{|X(G)∪ X(\hat{G})|},\quad X∈\{V,E\}, |  | (8)
+
+where Node-Jac (X=V) evaluates entity recovery and Edge-Jac (X=E) evaluates directed, typed relation recovery. Both are macro-averaged over matched and unmatched graphs within each run and then averaged across runs.
+
+TABLE IV: Node-level detection results of CA3 and baselines.
+TP/FP/FN are rounded means over repeated runs, while the metrics are averaged from run-level values.
+Best and second-best mean F1-scores are shown in bold and underlined, respectively.
+
+Dataset | Method | TP/FP/FN | Precision | Recall | F1-score
+CADETS (E3) | FLASH | 13/2,381/55 | <0.01 | 0.19 | 0.01
+ | KAIROS | 0/9/68 | 0.00 | 0.00 | 0.00
+ | MAGIC | 63/79,766/5 | <0.01 | 0.93 | <0.01
+ | ORTHRUS | 25/23/43 | 0.52 | 0.37 | 0.43
+ | OCR-APT | 36/559/32 | 0.06 | 0.53 | 0.11
+ | CA3-Det | 51/3,705/17 | 0.01 | 0.75 | 0.03
+ | CA3-Full | 55/102/13 | 0.35 | 0.81 | 0.49
+THEIA (E3) | FLASH | 22/32,082/96 | <0.01 | 0.19 | <0.01
+ | KAIROS | 4/0/114 | 1.00 | 0.03 | 0.07
+ | MAGIC | 115/394,906/3 | <0.01 | 0.97 | <0.01
+ | ORTHRUS | 48/11/70 | 0.81 | 0.41 | 0.54
+ | OCR-APT | 50/1,109/68 | 0.04 | 0.42 | 0.08
+ | CA3-Det | 75/5,145/43 | 0.01 | 0.64 | 0.03
+ | CA3-Full | 82/57/36 | 0.59 | 0.69 | 0.64
+CADETS (E5) | FLASH | 45/33,941/78 | <0.01 | 0.37 | <0.01
+ | KAIROS | 0/6/123 | 0.00 | 0.00 | 0.00
+ | MAGIC | 123/3,110,714/0 | <0.01 | 1.00 | <0.01
+ | ORTHRUS | 2/10/121 | 0.17 | 0.02 | 0.03
+ | OCR-APT | 63/925/60 | 0.06 | 0.51 | 0.11
+ | CA3-Det | 54/6,482/69 | <0.01 | 0.44 | 0.02
+ | CA3-Full | 58/793/65 | 0.07 | 0.47 | 0.12
+ClearScope (E5) | FLASH | 15/4,552/36 | <0.01 | 0.29 | <0.01
+ | KAIROS | 1/3/50 | 0.25 | 0.02 | 0.04
+ | MAGIC | 51/139,385/0 | <0.01 | 1.00 | <0.01
+ | ORTHRUS | 4/8/47 | 0.33 | 0.08 | 0.13
+ | OCR-APT | 25/692/26 | 0.03 | 0.49 | 0.07
+ | CA3-Det | 37/2,415/14 | 0.02 | 0.73 | 0.03
+ | CA3-Full | 38/412/13 | 0.08 | 0.75 | 0.15
+
+VI-A 4 Implementation
+
+Experiments are conducted on a workstation with an Intel Core i7-13700KF processor, two NVIDIA RTX 3090 GPUs, and 256 GB of RAM. CA3 is implemented in Python 3.12 with PyTorch 2.5.1. The Detector uses a one-hidden-layer MLP with 64 hidden units, trained for four epochs using Adam (lr=10^{-3}, batch size 8192) and Smooth-L1 loss; entity-conditioned residual covariance is estimated using Ledoit–Wolf shrinkage. Fitting and calibration use no attack labels, and all parameters are frozen before testing. CA3 uses GPT-5.5 (gpt-5.5-2026-04-23) (reasoning effort: medium; temperature: 0; maximum output tokens: 1024). The Lead and Assistant receive only anonymized evidence without attack labels or ground-truth narratives, and exchange schema-validated JSON outputs, with at most one format-repair attempt, while a deterministic controller validates evidence references and commits state transitions. Detector results are averaged over five random seeds (i.e., 7,19,42,43,45), and LLM-dependent results over five independent runs.
+
+VI-B Performance on Node-level APT Detection (RQ1)
+
+Table IV reports the node-level APT detection results. CA3-Full is the primary output of CA3 and denotes the final attack-related entities retained after investigation-time refinement. CA3-Det is included as an internal reference and denotes the provisional IDS seeds before refinement; we do not count context carriers as positive predictions unless they are independently selected as seeds. We evaluate both CA3 variants against the same ground truth over the same test scope.
+For fairness, in RQ1, we use full-range mode for CA3 and process all windows in the predefined test interval.
+Evidence validation and controller-mediated commits remain active; we evaluate progressive scope control in RQ3.
+
+Fig. 6: Label refinement in selected E3 attack windows (times shown above). Columns show CADETS and THEIA; rows show predictions before and after the delayed labeling implementation at fixed entity coordinates. CADETS covers the selected PG windows; THEIA covers communities C23/C36/C38.
+
+Under the shared local evaluation protocol, CA3-Full achieves the highest F1-score on all four datasets. On E3-CADETS and E3-THEIA, its F1-scores are 0.49 and 0.64, compared with 0.43 and 0.54 for the strongest baseline, ORTHRUS. CA3-Full attains higher recall at lower precision on both datasets. On E5-CADETS and E5-ClearScope, it achieves F1-scores of 0.12 and 0.15, exceeding the strongest baselines, OCR-APT (0.11) and ORTHRUS (0.13). Nevertheless, its low precision on E5 indicates substantial remaining false positives. MAGIC achieves high recall but produces massive false positives, whereas KAIROS’ precision of 1.00 on E3-THEIA corresponds to a low recall score.
+
+Compared with CA3-Det, CA3-Full reduces false positives by 97.2%, 98.9%, 87.8%, and 82.9% on four datasets, respectively. The corresponding true-positive counts increase from 51 to 55, 75 to 82, 54 to 58, and 37 to 38. Thus, refinement improves both precision and recall in all four datasets, with substantial false-positive reductions and smaller net gains in detected attack-related entities. This supports the benefit of the delayed labeling strategy in addressing Challenge 1.
+
+To further illustrate the refinement process within selected attack windows, Fig. 6 tracks two single-run evaluation cases (seed 19) that present entity-level predictions from CA3-Det to CA3-Full in two local E3 cases. In E3-CADETS, refinement removes 152 false positives and recovers two false negatives without introducing new errors. In E3-THEIA, it recovers 25 false negatives and removes one false positive, while introducing one new false positive. Neither case loses previously detected attack-related entities. Corrected predictions therefore outnumber newly introduced errors in both cases, with gains dominated by denoising in the selected CADETS case and recovery in the selected THEIA case.
+
+VI-C Performance on APT Reconstruction (RQ2)
+
+Table V compares the reconstructed attack graphs using Node-Jac and Edge-Jac.
+In RQ2, we execute the public implementations of all reconstruction baselines and evaluate their native graph outputs under the same protocol. Specifically, we map each output to the canonical entity representation, perform one-to-one temporal campaign matching, and assign a score of zero to unmatched predicted or ground-truth graphs.
+
+TABLE V: APT reconstruction results of CA3 and baseline methods.
+
+DARPA E3
+Method | CADETS | THEIA
+Node-Jac | Edge-Jac | Node-Jac | Edge-Jac
+FLASH | 0.16 | 0.11 | 0.18 | 0.15
+KAIROS | <0.01 | <0.01 | 0.03 | 0.03
+ORTHRUS | 0.33 | 0.29 | 0.36 | 0.31
+CA3 | 0.65 | 0.52 | 0.60 | 0.48
+DARPA E5
+Method | CADETS | ClearScope
+Node-Jac | Edge-Jac | Node-Jac | Edge-Jac
+FLASH | 0.13 | 0.10 | 0.11 | 0.06
+KAIROS | <0.01 | <0.01 | 0.04 | <0.01
+ORTHRUS | 0.05 | 0.03 | 0.04 | 0.03
+CA3 | 0.29 | 0.21 | 0.36 | 0.28
+
+CA3 achieves the highest Node-Jac and Edge-Jac on all four datasets. Compared with the strongest baseline on each dataset, CA3 improves Node-Jac by 0.16–0.32 and Edge-Jac by 0.11–0.23. ORTHRUS remains competitive on both E3 datasets but degrades substantially on E5, while FLASH provides the strongest baseline results on E5. This variation is consistent with the differences in detection quality and available provenance evidence observed in Sec. VI-B.
+
+Importantly, CA3’s gains persist under Edge-Jac, which requires the reconstructed attack graph to preserve directed and typed provenance relations rather than merely recover attack-related entities. The results therefore show that CA3 improves both entity coverage and structural fidelity, including on the more challenging E5 datasets.
+
+TABLE VI: Conditional progressive scope-control results on registered campaign trajectories under blind historical access.
+Red subscripts denote relative Jac reductions (%) from the
+full-range results in Table V.
+
+Dataset Policy ASR ESR DSR N-Jac E-Jac CADETS (E3) Fixed- k 0.20 0.47 0.33 0.29_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 55.4%}} 0.18_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 65.4%}} Recompute 0.53 0.27 0.20 0.47_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 27.7%}} 0.36_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 30.8%}} CA3 0.87 0.00 0.13 0.63_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 3.1%}} 0.51_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 1.9%}} THEIA (E3) Fixed- k 0.20 0.50 0.30 0.30_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 50.0%}} 0.21_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 56.3%}} Recompute 0.50 0.30 0.20 0.42_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 30.0%}} 0.32_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 33.3%}} CA3 0.80 0.00 0.20 0.60_{\phantom{\scriptscriptstyle\downarrow 00.0%}} 0.48_{\phantom{\scriptscriptstyle\downarrow 00.0%}} CADETS (E5) Fixed- k 0.10 0.60 0.30 0.09_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 69.0%}} 0.05_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 76.2%}} Recompute 0.40 0.30 0.30 0.18_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 37.9%}} 0.11_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 47.6%}} CA3 0.70 0.10 0.20 0.24_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 17.2%}} 0.18_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 14.3%}} ClearScope (E5) Fixed- k 0.20 0.50 0.30 0.12_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 66.7%}} 0.07_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 75.0%}} Recompute 0.50 0.30 0.20 0.23_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 36.1%}} 0.14_{{\color[rgb]{1,0,0}\scriptscriptstyle\downarrow 50.0%}} CA3 0.80 0.00 0.20 0.36_{\phantom{\scriptscriptstyle\downarrow 00.0%}} 0.28_{\phantom{\scriptscriptstyle\downarrow 00.0%}}
+
+Fig. 7: Progressive investigation on THEIA (E3). CA3 sequentially incorporates 30-minute historical windows; W3–W92 are omitted for readability. Red elements denote true positives, purple elements denote false positives, and cyan elements denote false negatives for both entities and activities.
+
+VI-D Performance on Progressive APT Investigation (RQ3)
+
+Full-range mode assumes that the collected audits cover all APT stages. We instead evaluate a conditional scope-control task under blind historical access using 30-minute windows. Given a fixed provisional seed associated with a registered attack campaign, each trajectory starts from the latest registered window containing that seed and activates exactly one preceding window per Controller-approved extend_left. Each checkpoint allows at most B=8 reasoning rounds; this budget resets after a successful expansion. The historical expansion budget spans the registered preceding-window sequence and satisfies B_{\rm exp}≥\max(k,d^{*}).
+
+Before policy execution, we register trajectories whose label-derived entry evidence lies in an earlier available window and connects to the fixed initial seed through a directed, temporally ordered witnessed path. Labels are used only to define this conditional cohort and its offline oracle; the evaluated policies receive neither labels, entry evidence, nor oracle depth. The oracle depth d^{*} is the earliest expansion at which the activated scope contains the entry evidence and its witnessed path to the seed. We report the accurate-stop rate (ASR), early-stop rate (ESR), and delayed-stop rate (DSR), corresponding to stops at, before, and after d^{*} are exact, early, and delayed, respectively; budget exhaustion is counted as delayed. The cohort contains three CADETS (E3) trajectories and two each from THEIA (E3), CADETS (E5), and ClearScope (E5), with five runs per trajectory.
+
+We compare CA3 with two reference scope-control policies. Fixed- k uses k=48 (24 hours), selected on a disjoint development set by minimizing the mean absolute distance to development oracle depths, and always stops after exactly k expansions. Recompute follows the same window order, evidence gates, Controller conditions, base LLM, prompts, and per-checkpoint budget as CA3, but rebuilds the FMG, backbone, Investigation Ledger, and reduced state from all currently activated evidence at every checkpoint. The full-range results in Table V serve as the reconstruction reference.
+
+Table VI shows that, among the registered eligible trajectories, CA3 achieves higher ASRs (0.70–0.87) than the other two reference policies.
+CA3 incurs early-stop errors only on CADETS (E5); its remaining stopping errors are predominantly delayed stops.
+Within this conditional scope-control setting, CA3 therefore rarely terminates before the label-defined entry boundary, supporting its ability to govern progressive historical expansion after a campaign-associated seed has been fixed (addressing Challenge 3).
+In contrast, Fixed- k terminates early in 0.47–0.60 of the runs, indicating that a fixed historical depth cannot accommodate the different entry boundaries of these registered trajectories.
+
+The terminal reconstruction results show a similar pattern. CA3 matches the full-range Jac scores on THEIA (E3) and ClearScope (E5). On CADETS (E3), the minor reductions may reflect run-to-run variation. In contrast, CADETS (E5) exhibits more substantial reductions of 17.2% and 14.3%, consistent with its observed early stops leaving entry entities and bridging relations inaccessible. Fixed- k and Recompute incur considerably larger reductions of 50.0–76.2% and 27.7–50.0%, respectively. Delayed stops mainly increase investigation cost and have limited impact on graph fidelity when the additional context is subsequently pruned. Overall, on the registered eligible trajectories, CA3 generally retains near-full-range reconstruction quality while identifying the earliest sufficient investigation boundary in most runs.
+
+Illustratively, Fig. 7 traces a run case on THEIA (E3). Starting from the late-stage evidence in W1, CA3 continues backward because the predecessor chain remains incomplete. W2 recovers gtcache and the persistent artifact chain, but the original entry is still unresolved. After evaluating the omitted intermediate checkpoints, W93 remains insufficient for termination. Activating W94 connects the earliest Firefox entry to the downstream attack backbone, allowing the Controller to stop at the oracle boundary. The remaining false positives and false negatives show that accurate stopping concerns boundary identification rather than error-free reconstruction.
+
+Fig. 8: Average performance of CA3 and its variants across four datasets.
+
+VI-E Ablation Study (RQ4)
+
+We conduct the ablation study under the full-range setting to isolate component effects from progressive stopping. All variants use the same data splits, random seeds, base model, and evidence budget and, unless explicitly ablated, retain the same Detector, FMG, evidence retrieval procedure, deterministic Controller, witness-validation gates, and state-commit rules.
+
+We consider four variants. w/o Group Masking replaces each group-specific mask M_{g} with the identity matrix while retaining the same signatures, predictor, and residual calibration. w/o Evidence Attributes preserves the FMG topology, community identifiers, temporal scopes, and evidence references, but removes Detector annotations and behavioral attributes. w/o FMG replaces the structured FMG state with a size-matched rolling memory of previous investigation rounds. w/o Hierarchical Reasoning replaces the role-separated Lead–Assistant protocol with a single unified LLM agent that performs both global backbone reasoning and bounded local verification.
+
+As reported in Fig. 8, the largest degradation occurs without the FMG: F1 decreases from 0.390 to 0.232, while Node-Jac and Edge-Jac decrease by 38.3% and 39.1%, respectively. Removing hierarchical reasoning similarly reduces F1 by 30.3%, Node-Jac by 29.1%, and Edge-Jac by 27.9%. These results show that a rolling agentic memory cannot replace the explicit long-range evidence organization provided by the FMG. Under the controlled evidence and state-management pipeline, separating global backbone reasoning from bounded local verification also outperforms assigning both functions to a single unified agent. Together with CA3’s best reconstruction results across the four datasets in Sec. VI-C, the ablation results support the original design for addressing Challenge 2: reconnecting fragmented long-range evidence while preserving evidence-grounded local verification.
+
+Fig. 9: Average performance of CA3 under various hyperparameters across four datasets. Red dashed lines mark the default settings.
+
+VI-F Parameter Sensitivity Analysis (RQ5)
+
+CA3 maintains relatively stable detection performance near the default settings. For \gamma=0.75 – 1.25, F1 ranges from 0.365 to 0.390; for \eta_{ctx}=0.94 – 0.96, it ranges from 0.359 to 0.390. Reconstruction quality varies more noticeably, reflecting the importance of community granularity and retained context. Coarser or finer partitions reduce graph overlap, while overly strict context selection may remove weaker evidence needed for subsequent verification and refinement.
+
+The budget parameters exhibit clearer performance plateaus. Increasing \rho initially improves evidence coverage, with similar results at 7.5%–10%. Likewise, performance improves substantially as B increases to 8, with little change at 10. Thus, CA3 tolerates moderate parameter changes around the defaults, particularly in evidence and action budgets, although overly restrictive settings cause substantial degradation. The default configuration provides effective detection and reconstruction within the tested ranges.
+
+VI-G Computational Overhead Analysis (RQ6)
+
+Table VII reports CA3’s overhead under full-range access and fixed investigation budgets.
+Processing time includes local processing, investigation, API waiting, and retries, excluding one-time Detector preparation.
+FMG storage excludes archived raw traces, and token counts include both agents and retries with recorded usage.
+Across the four datasets, FMG construction takes 22.56–271.30 s and requires 50.18–602.45 MiB of storage.
+Token consumption varies less substantially, ranging from 48.3–54.9K input tokens and 16.2–19.2K output tokens.
+
+Fig. 10 compares incremental FMG updates with rebuilding the FMG over eight historical windows in a separate E3-CADETS experiment. Both strategies use the same frozen Detector and execution settings, receive identical evidence, and execute one fresh hierarchical investigation round per checkpoint. In this paired execution, incremental updates reduce cumulative processing and investigation time from 337.45 to 142.41 s (57.8%), including initialization. Overall, these results support the potential of CA3 for progressive investigation of long-range APTs, as FMG state reuse reduces the cost of incorporating additional historical evidence.
+
+TABLE VII: Computational overhead of CA3 under full-range access.
+
+Metric | CADETS (E3) | THEIA (E3) | CADETS (E5) | ClearScope (E5)
+FMG construction (s) | 22.56 | 60.12 | 271.30 | 40.67
+FMG nodes/edges (K) | 29.5/25.6 | 50.1/47.3 | 103.5/94.1 | 38.1/33.6
+FMG storage (MiB) | 50.18 | 130.25 | 602.45 | 75.93
+Peak host memory (GiB) | 10.42 | 10.25 | 10.50 | 10.37
+End-to-end time (s) | 802.15 | 1667.43 | 6582.65 | 1058.20
+Input/output tokens (K) | 48.7/16.2 | 50.5/18.7 | 54.9/19.2 | 48.3/16.6
+
+Fig. 10: FMG state-reuse overhead on E3-CADETS: (a) local update time; (b) cumulative processing and investigation time, including initialization. One paired execution over eight historical windows.
+
+VII Discussion
+
+VII-A Limitations
+
+First, although CA3 connects scattered evidence through the FMG, its evaluation remains limited to four public datasets. Real APTs may involve longer dormancy followed by renewed activity [39], which these benchmarks cannot fully represent. Further validation is therefore needed over longer time spans, with incomplete logging and cross-host activity. The current progressive controller resolves the upstream entry boundary of a single-host investigation, not the completion of a cross-host APT campaign. Moreover, the RQ3 stopping results are conditional on registered trajectories initialized from campaign-associated seeds and therefore do not estimate end-to-end investigation workload over an unfiltered alert stream.
+
+Second, CA3 still relies on the selected base LLM for planning and reasoning. Evidence-gated control prevents unsupported proposals from directly modifying the retained backbone, but does not guarantee that agents identify every relevant clue or select the most effective verification task. Missing evidence or unproductive reasoning may consequently delay boundary identification or leave an investigation unresolved. Reliability across different base LLMs and operational conditions requires further evaluation.
+
+VII-B Future Work
+
+We plan to build a controlled long-duration APT testbed with extended dormant periods, irregular log availability, and cross-host dependencies. This would enable more realistic evaluation and refinement of CA3’s evidence retrieval, progressive control, and state-reuse mechanisms.
+
+Another direction is to incorporate evolving CTI into investigation workflows. Prior work highlights the value of external threat knowledge for contextualizing suspicious activities [6, 40]. Beyond the current ATT&CK context, such intelligence could help prioritize unresolved frontiers and formulate targeted verification tasks. However, CTI-derived hypotheses must be checked against raw-event witnesses before affecting the reconstructed backbone. This preserves CA3’s separation between scalable evidence retrieval and LLM reasoning.
+
+VIII Conclusion
+
+This work presents CA3. Delayed labeling treats Detector outputs as provisional seeds and refines entity labels during investigation. The FMG organizes witnessed cross-window dependencies, enabling the Lead to reason over the global attack backbone and the Assistant to verify bounded local evidence. An evidence-gated Controller governs investigation state updates and backward expansion. Empirical results show improved final entity labeling and attack reconstruction, while a conditional progressive evaluation initialized from fixed campaign-associated seeds stops more accurately than the reference policies. The overhead analysis further illustrates the benefit of reusing investigation state, supporting CA3 as a promising framework for investigating APTs.
+
+References
+
+[1] A. Happe and J. Cito (2026) Can llms hack enterprise networks? autonomous assumed breach penetration-testing active directory networks. ACM Transactions on Software Engineering and Methodology 35 (6), pp. 1–54. [2] Y. Chen, M. Cui, D. Wang, Y. Cao, P. Yang, B. Jiang, Z. Lu, and B. Liu (2024) A survey of large language models for cyber threat detection. Computers & Security 145, pp. 104016. [3] B. Zhang, Y. Gao, B. Kuang, C. Yu, A. Fu, and W. Susilo (2025) A survey on advanced persistent threat detection: a unified framework, challenges, and countermeasures. ACM Computing Surveys 57 (3), pp. 62:1–62:36. [4] A. Aly, E. Mansour, and A. M. Youssef (2025) OCR-apt: reconstructing apt stories from audit logs using subgraph anomaly detection and llms. In Proceedings of the 2025 ACM SIGSAC Conference on Computer and Communications Security, pp. 261–275. [5] Z. Cheng, Q. Lv, J. Liang, Y. Wang, D. Sun, T. Pasquier, and X. Han (2024) Kairos: practical intrusion detection and investigation using whole-system provenance. In 2024 IEEE Symposium on Security and Privacy, pp. 3533–3551. [6] A. Sang, Y. Wang, J. Jia, L. Yang, P. Feng, L. Zhou, and J. Ma (2025) Resist dependency explosion in attack investigation with splittable tag propagation and aggregation. IEEE Transactions on Dependable and Secure Computing 22 (6), pp. 7729–7745. [7] M. U. Rehman, H. Ahmadi, and W. U. Hassan (2024) FLASH: a comprehensive approach to intrusion detection via provenance graph representation learning. In 2024 IEEE Symposium on Security and Privacy (SP), pp. 3552–3570. [8] W. Qiao, W. Wu, S. Liu, Y. Feng, Z. Wang, J. Liu, T. Li, B. Jiang, Z. Lu, and B. Liu (2025) SAURONEYES: disentangling voluminous logs to unveil camouflaged attack intentions. IEEE Transactions on Information Forensics and Security 20, pp. 11744–11758. [9] H. Ding, J. Zhai, Y. Nan, and S. Ma (2023) AIRTAG: towards automated attack investigation by unsupervised learning with log texts. In Proceedings of the 32nd USENIX Security Symposium (USENIX Security 23), pp. 373–390.
+
+[10] A. Alsaheel, Y. Nan, S. Ma, L. Yu, G. Walkup, Z. B. Celik, X. Zhang, and D. Xu (2021) ATLAS: a sequence-based learning approach for attack investigation. In 30th USENIX Security Symposium (USENIX Security 21), pp. 3005–3022.
+
+[11] M. Zhong, M. Lin, C. Zhang, and Z. Xu (2024) A survey on graph neural networks for intrusion detection systems: methods, trends and challenges. Computers & Security 141, pp. 103821. [12] B. Mao, J. Liu, Y. Lai, and M. Sun (2021) MIF: a multi-step attack scenario reconstruction and attack chains extraction method based on multi-information fusion. Computer Networks 198, pp. 108340. [13] W. Qiao, Y. Feng, T. Li, Z. Zhang, Z. Xu, Z. Ma, Y. Shen, J. Ma, and Y. Liu (2025) Slot: provenance-driven apt detection through graph reinforcement learning. In Proceedings of the 2025 ACM SIGSAC Conference on Computer and Communications Security (CCS ’25), pp. 963–977. [14] P. Fang, P. Gao, C. Liu, E. Ayday, K. Jee, T. Wang, Y. Ye, Z. Liu, and X. Xiao (2022) Back-propagating system dependency impact for attack investigation. In Proceedings of the 31st USENIX Security Symposium (USENIX Security), pp. 2461–2478.
+
+[15] Z. Xu, P. Fang, C. Liu, X. Luo, Y. Wen, and D. Meng (2022) DEPCOMM: graph summarization on system audit logs for attack investigation. In 2022 IEEE Symposium on Security and Privacy (SP), pp. 540–557. [16] A. Goyal, G. Wang, and A. Bates (2024) R-caid: embedding root cause analysis within provenance-based intrusion detection. In Proceedings of the 45th IEEE Symposium on Security and Privacy (S&P 2024), pp. 3515–3532. [17] F. Yang, J. Xu, C. Xiong, Z. Li, and K. Zhang (2023) ProGrapher: an anomaly detection system based on provenance graph embedding. In 32nd USENIX Security Symposium (USENIX Security 23), pp. 4355–4372.
+
+[18] Y. Ji, S. Lee, E. Downing, W. Wang, M. Fazzini, T. Kim, A. Orso, and W. Lee (2017) Rain: refinable attack investigation with on-demand inter-process information flow tracking. In Proceedings of the 2017 ACM SIGSAC Conference on Computer and Communications Security, pp. 377–390. [19] Y. Ji, S. Lee, M. Fazzini, J. Allen, E. Downing, T. Kim, A. Orso, and W. Lee (2018) Enabling refinable cross-host attack investigation with efficient data flow tagging and tracking. In Proceedings of the 27th USENIX Security Symposium, pp. 1705–1722.
+
+[20] Y. Liu, M. Zhang, D. Li, K. Jee, Z. Li, Z. Wu, J. Rhee, and P. Mittal (2018) Towards a timely causality analysis for enterprise security. In 2018 Network and Distributed Systems Security (NDSS) Symposium, pp. 1–15. [21] E. Spens and N. Burgess (2026) Hippocampo-neocortical interaction as compressive retrieval-augmented generation. Nature Communications 17, pp. 7971. [22] DARPA (2018) Transparent computing engagement 3 data release. Note: https://github.com/darpa-i2o/Transparent-Computing
+
+[23] DARPA (2020) Transparent computing engagement 5 data release. Note: https://github.com/darpa-i2o/Transparent-Computing
+
+[24] S. M. Milajerdi, R. Gjomemo, B. Eshete, R. Sekar, and V. N. Venkatakrishnan (2019) HOLMES: real-time APT detection through correlation of suspicious information flows. In 2019 IEEE Symposium on Security and Privacy (SP), pp. 1137–1152. [25] S. Li, F. Dong, X. Xiao, H. Wang, F. Shao, J. Chen, Y. Guo, X. Chen, and D. Li (2024) NODLINK: an online system for fine-grained apt attack detection and investigation. In Proceedings of the Network and Distributed System Security Symposium (NDSS), [26] S. Wang, Z. Wang, T. Zhou, H. Sun, X. Yin, D. Han, H. Zhang, X. Shi, and J. Yang (2022) THREATRACE: detecting and tracing host-based threats in node level through provenance graph learning. IEEE Transactions on Information Forensics and Security 17, pp. 3972–3987. [27] J. Zeng, X. Wang, J. Liu, Y. Chen, Z. Liang, T. Chua, and Z. L. Chua (2022) SHADEWATCHER: recommendation-guided cyber threat analysis using system audit records. In 2022 IEEE Symposium on Security and Privacy (SP), pp. 489–506. [28] L. Wang, X. Shen, W. Li, Z. Li, R. Sekar, H. Liu, and Y. Chen (2025) Incorporating gradients to rules: towards lightweight, adaptive provenance-based intrusion detection. In Proceedings of the Network and Distributed System Security Symposium (NDSS), [29] M. N. Hossain, S. Sheikhi, and R. Sekar (2020) Combating dependence explosion in forensic analysis using alternative tag propagation semantics. In 2020 IEEE Symposium on Security and Privacy (SP), pp. 1139–1155. [30] J. Tang, Y. Gao, X. Li, J. Li, S. Yu, and B. Fang (2025) FALCON: adaptive cross-domain apt attack investigation with federated causal learning. In Proceedings of the Forty-First Conference on Uncertainty in Artificial Intelligence (UAI 2025), Proceedings of Machine Learning Research, Vol. 286, pp. 4113–4131.
+
+[31] T. Zhu, W. He, T. Chen, J. Zhang, M. Lv, H. Li, A. Zheng, J. Zheng, M. Ma, X. Zheng, Z. Weng, and S. Wu (2025) LinTracer: an efficient tracking system for cyberattack chains fusing entity and event semantics. Computers & Security 154, pp. 104413. [32] W. U. Hassan, M. A. Noureddine, P. Datta, and A. Bates (2020) OmegaLog: high-fidelity attack investigation via transparent multi-layer log analysis. In 2020 Network and Distributed Systems Security (NDSS) Symposium, [33] T. Pasquier, X. Han, M. Goldstein, T. Moyer, D. Eyers, M. Seltzer, and J. Bacon (2017) Practical whole-system provenance capture. In Proceedings of the 2017 Symposium on Cloud Computing (SoCC ’17), pp. 405–418. [34] A. Bates, D. (. Tian, K. R.B. Butler, and T. Moyer (2015) Trustworthy whole-system provenance for the linux kernel. In 24th USENIX Security Symposium (USENIX Security 15), Washington, D.C., pp. 319–334.
+
+[35] R. Paccagnella, P. Datta, W. U. Hassan, A. Bates, C. W. Fletcher, A. Miller, and D. Tian (2020) Custos: practical tamper-evident auditing of operating systems using trusted execution. In NDSS, [36] R. Paccagnella, K. Liao, D. Tian, and A. Bates (2020) Logging to the danger zone: race condition attacks and defenses on system audit frameworks. In Proceedings of the ACM SIGSAC Conference on Computer and Communications Security (CCS), pp. 1551–1574. [37] B. Jiang, T. Bilot, N. El Madhoun, K. Al Agha, A. Zouaoui, S. Iqbal, X. Han, and T. Pasquier (2025) ORTHRUS: achieving high quality of attribution in provenance-based intrusion detection systems. In 34th USENIX Security Symposium (USENIX Security 25), pp. 7173–7192.
+
+[38] Z. Jia, Y. Xiong, Y. Nan, Y. Zhang, J. Zhao, and M. Wen (2024) MAGIC: detecting advanced persistent threats via masked graph representation learning. In 33rd USENIX Security Symposium (USENIX Security 24), pp. 5197–5214.
+
+[39] B. Zhang, Y. Gao, C. Yu, B. Kuang, Z. Zhang, H. Kim, and A. Fu (2025) TAPAS: an efficient online apt detection with task-guided process provenance graph segmentation and analysis. In 34th USENIX Security Symposium (USENIX Security 25), pp. 607–624.
+
+[40] W. Cheng, T. Zhu, T. Chen, Q. Yuan, J. Ying, H. Li, C. Xiong, M. Li, M. Lv, and Y. Chen (2025) CRUcialG: reconstruct integrated attack scenario graphs by cyber threat intelligence reports. IEEE Transactions on Dependable and Secure Computing 22 (6), pp. 6345–6360.

@@ -1,5 +1,113 @@
 [
   {
+    "id": "fbdfb5ca9449",
+    "kind": "curated",
+    "type": "article",
+    "category": "厂商动态",
+    "source": "ElcomSoft Blog",
+    "title": "Elcomsoft Quick Triage gets AI Image Classifier",
+    "link": "https://blog.elcomsoft.com/2026/12/elcomsoft-quick-triage-gets-ai-image-classifier",
+    "date": "2027-01-01",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/fbdfb5ca9449.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/fbdfb5ca9449.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/fbdfb5ca9449.orig.txt"
+      }
+    ],
+    "added_at": "2027-01-01T02:54+08:00",
+    "title_zh": "Elcomsoft Quick Triage 2.04 新增 AI 图像分类器",
+    "author": "Oleg Afonin"
+  },
+  {
+    "id": "c47017b609fd",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "DFRWS",
+    "title": "Introducing Container Hashes for AFF4-L",
+    "link": "https://dfrws.org/introducing-container-hashes-for-aff4-l",
+    "date": "2027-01-01",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/c47017b609fd.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/c47017b609fd.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/c47017b609fd.orig.txt"
+      }
+    ],
+    "added_at": "2027-01-01T02:54+08:00",
+    "title_zh": "为 AFF4-L 引入容器哈希",
+    "author": "Eoghan Casey"
+  },
+  {
+    "id": "34daa9818a79",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "Stark4N6",
+    "title": "Pouring Pints - Untappd for Android Analysis",
+    "link": "https://www.stark4n6.com/2026/08/pouring-pints-untappd-for-android.html",
+    "date": "2027-01-01",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/34daa9818a79.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/34daa9818a79.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/34daa9818a79.orig.txt"
+      }
+    ],
+    "added_at": "2027-01-01T02:54+08:00",
+    "title_zh": "Untappd Android 版本地数据取证分析",
+    "author": "noreply@blogger.com (Kevin Pagano)"
+  },
+  {
+    "id": "fde242a00597",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "arXiv cs.CR Digital Forensics",
+    "title": "CA3: Progressive APT Investigation Using a Forensic Memory Graph",
+    "link": "https://arxiv.org/abs/2612.34696v1",
+    "date": "2026-12-21",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/fde242a00597.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/fde242a00597.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/fde242a00597.orig.txt"
+      }
+    ],
+    "added_at": "2027-01-01T02:54+08:00",
+    "title_zh": "CA3：基于取证内存图的渐进式APT调查框架",
+    "author": "Yiren Chen, Xueying Han, Wentao Li, Wenhao Yan, Wei Qiao"
+  },
+  {
     "id": "d5153e45b397",
     "kind": "curated",
     "type": "article",
@@ -238,7 +346,7 @@
         "url": "txt/020588660e32.orig.txt"
       }
     ],
-    "added_at": "2026-12-16T17:49+08:00",
+    "added_at": "2027-01-01T02:54+08:00",
     "title_zh": "重新思考面向安全溯源的捕获：Recap 的 LSM 捕获设计与评估",
     "author": "Paul Houssel, Omar Anser, Léo Lavaur, Nicolas Dejon, Olivier Levillain"
   },
@@ -776,7 +884,7 @@
         "url": "txt/a001f7539b8e.orig.txt"
       }
     ],
-    "added_at": "2026-12-16T17:49+08:00",
+    "added_at": "2027-01-01T02:54+08:00",
     "title_zh": "取证可答性：AI Agent 记录何时能支撑一项主张",
     "author": "Jinqian Zhang, Haojun Xia, Shujiang Wu, Chen Li, Jingkun Yue"
   },

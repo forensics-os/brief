@@ -1,0 +1,11 @@
+Untappd Android 版在本地留下用户资料、应用事件、设备属性、位置查询、签到记录和推送通知，这些记录分布在 SQLite 数据库、HTTP 缓存和共享首选项文件中，可用于调查中还原应用使用情况和地点信息。作者提取了自己的设备做测试。该应用在飞行模式下无法工作，必须联网才能运行。作者关注的文件包括用户资料库、事件与设备分析库、HTTP 缓存和推送通知文件。
+
+用户资料位于 data/data/com.untappdllc.app/databases/clevertap*，是一个 SQLite 数据库。作者根据第二台测试设备上的分析指出，这个文件可能存在，也可能不存在。值得关注的表是 userProfiles，data 列是 JSON。其中的键包括：Name，用户姓名，可以只是名字，也可以是名字加姓氏；Username，用户设置的用户名；Email，账户邮箱；Gender，M 表示男性，F 表示女性，并提到“Prefer not to say”，但没有给出后者的取值；dob，用户选择的出生日期，是自 1970 年 1 月 1 日起以秒为单位的 Unix 时间；last_checkin_beer，最后一次签到的啤酒名称；last_checkin_category，最后一次签到的啤酒分类。另有一批与推送通知有关的布尔键值，作者暂未展开。
+
+另一个可能存在也可能不存在的 SQLite 数据库是 data/data/com.untappdllc.app/databases/superwall_database*。它原本用于变现分析，同时也保存设备特定信息。值得关注的表是 ManagedEventData，有用的三列是：createdAt，以毫秒为单位的 Unix 纪元时间戳；name，事件类型，包括 app_install、app_launch、app_close、app_open、device_attributes 等；parameters，与这些类型相关的 JSON。多数 name 值分别对应应用安装、启动、关闭和打开。device_attributes 记录根据 IP 得出的设备大致位置，以及操作系统类型和版本、应用版本、当时的网络类型。作者据此看出自己上个夏天曾沿东海岸北上旅行。
+
+作者认为 Untappd 在本地存储的内容不多，但 data/data/com.untappdllc.app/cache/http-cache 中有大量 API 调用类记录。扩展名为 .1 的文件似乎是重点，它们是经 gunzip 压缩的 JSON，内容大多与 Untappd 提供的 API 文档相符。允许位置权限时，应用默认主页是 Discover 页面，向用户展示附近可去地点的地图，以及附近的 Upcoming Events 和 Nearby Places。这些查询会出现在缓存中。discover_items 下有 home_screen_title 和 local_badges 两种条目，后者位于 Nearby Places 下方。作者看到，页面每次加载时纬度和经度坐标都相同。JSON 本身不含这些坐标的加载时间，但同名、扩展名为 .0 的关联元数据文件可以提供时间信息。这些坐标与作者 2025 年在北卡罗来纳州威尔明顿参加 TechnoSec 会议时所在的 Front Street Brewing 相符，作者认为当时很可能是在加载应用以便签到啤酒。
+
+部分 JSON 条目对应已经发生的签到。response 下的 checkin 包含事件时间戳、签到用户的姓名和信息、啤酒信息，以及签到中包含的场所信息；用户上传照片时还有照片的 URL 路径。这些记录既能给出用户位置，也能在有照片时提供周围环境的线索。签到时可以选择地点。此前标记过的地点可能作为选项出现，应用也会用位置信息向 Foursquare 查询附近的商家、餐馆等地点。Foursquare 条目没有时间戳，可以用缓存元数据的时间戳关联这些建议被查询的时间。最近签到地点同时带有缓存元数据时间戳和与签到发生时间相关的时间戳，但有些与缓存记录本身的时间戳相同，依赖这些时间戳之前需要核实。对应路径是 response > recent > items 和 response > foursquare > items。根据 API 文档，还可能有好友、评论等相关条目，作者目前没有足够测试数据生成这些内容。
+
+推送通知可以针对场所菜单更新、某些啤酒到货，以及评论或为签到举杯等常规提醒开启。作者在自己的设备上看到，这些内容位于 data/data/com.untappdllc.app/shared_prefs/io.invertase.firebase.xml。该 XML 文件包含 JSON 格式条目，字段包括 title（通知类别）、body（通知内容）和 pushType（推送类型）。作者不确定部分字段的含义，但看到 messageId 包含 Unix 纪元时间戳，并且 messageId 同时也作为主 key 显示。作者称目前只整理了已发现内容的一部分，相关解析器已经加入 ALEAPP。
