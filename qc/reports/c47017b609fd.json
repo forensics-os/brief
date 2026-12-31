@@ -1,0 +1,19 @@
+{
+  "id": "c47017b609fd",
+  "title": "为 AFF4-L 引入容器哈希",
+  "url": "https://dfrws.org/introducing-container-hashes-for-aff4-l",
+  "checked_at": "2027-01-01T02:52:54+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "summary_path": "curated/c47017b609fd.txt",
+  "source_path": "curated/c47017b609fd.source.txt",
+  "transcript_path": "curated/c47017b609fd.transcript.txt",
+  "qc_original_path": "qc/originals/c47017b609fd.md",
+  "summary_sha256": "1458efad5b3786156e0a45866b8d85a9b71b2a61dd44f2d286adeb7d64e7b09f",
+  "source_sha256": "1871b8eadf33c81d83d6caf1000eab6b4a586bbffee5384c1d177d032ca26d45",
+  "transcript_sha256": "6f2f995c5c379e2db953f9332db3298f66e390a41651febd5cdda2b8e22b78e0",
+  "issues": [],
+  "blocked_excerpts": [],
+  "notes": "验证第三步正文写比较 information.turtle 中的哈希，译文第59行及总结均照原文保留，与原文一致。 该总结没有引用本库其他条目的历史脉络对照。",
+  "source_quotes": []
+}

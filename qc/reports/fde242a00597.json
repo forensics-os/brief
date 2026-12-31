@@ -1,0 +1,20 @@
+{
+  "id": "fde242a00597",
+  "title": "CA3：基于取证内存图的渐进式APT调查框架",
+  "url": "https://arxiv.org/abs/2612.34696v1",
+  "checked_at": "2027-01-01T02:50:40+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "summary_path": "curated/fde242a00597.txt",
+  "source_path": "curated/fde242a00597.source.txt",
+  "transcript_path": "curated/fde242a00597.transcript.txt",
+  "qc_original_path": "qc/originals/fde242a00597.md",
+  "summary_sha256": "84655d84c07e5972e9b9f95a194fa3fd8545a3cb9c9eacd622f9ab0b54280a5f",
+  "source_sha256": "489f40a413474c743cc6f2cbe3ed50fd766d07cf3117407052f9c92da81ccc95",
+  "transcript_sha256": "5777ecc3ef78534bb0753fc1b5708f20062bd8ab65cc394af6654a4dd0d0593c",
+  "issues": [],
+  "blocked_excerpts": [],
+  "notes": "整篇审核后人工复核，原文完整，未发现拦截级错误。",
+  "source_quotes": [],
+  "dismissed_issues": []
+}

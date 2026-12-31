@@ -1,18 +1,84 @@
 {
   "id": "16969489897a",
-  "title": "GPT-6.3 Astra 实测 2026 美亚杯资格赛：严格评分 325/375，道德审查致 5 题失 18 分",
+  "title": "GPT-6.3 Astra 实测美亚杯资格赛：严格评分 325/375，安全审查使 5 题共失 18 分",
   "url": "https://mp.weixin.qq.com/s/8X9dmZZYJsgwFOWra9TVVQ",
-  "checked_at": "2026-12-16T09:57:11+08:00",
-  "method": "opencode-go/deepseek-v4.1-flash",
-  "verdict": "pass",
-  "note": "",
+  "checked_at": "2027-01-01T02:39:36+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash；人工对照原文与页面截图核实",
+  "verdict": "block",
   "summary_path": "curated/16969489897a.txt",
   "source_path": "curated/16969489897a.source.txt",
   "transcript_path": "",
   "qc_original_path": "qc/originals/16969489897a.md",
-  "summary_sha256": "6834dac5cf20a1d52f9f8157636becfdb6ee6f69e10976a1af641353521b249c",
+  "summary_sha256": "816e75e59815ae9f0c8acf009851ec72738d277ac0bfa825f465bc66f08a8473",
   "source_sha256": "aa2babf5d667ba390bbce3b567c05666246b1b4560cae0bfea97b36c0ba6102a",
   "transcript_sha256": "",
-  "issues": [],
-  "blocked_excerpts": []
+  "issues": [
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文完全没有 Qiko3.0、苍穹AI、各用约 30 分钟、343 分、274 分等历史对照内容，整段为新增事实。"
+    }
+  ],
+  "blocked_excerpts": [
+    "历史脉络对照：同一套 2026 美亚杯资格赛检材"
+  ],
+  "pi_issues": [
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文只写“打开超大将MYos的MCP工具的提示词进行复制。粘贴到对话框里”，没有写 stdio 模式、服务器名 myos-forensics、启动命令、health_check_dbus、版本 1.1.4.71、49 项工具等具体配置与回报内容，这些均为原文没有的新增事实。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文未提 CT.docx、案件名“2026美亚杯资格赛New”、不查阅他人答案，也未提案件有 6 份检材或 VTM-2 取证异常；原文只说使用已导入 MYOS 的案件、视频题采用 FFmpeg 抽帧后读图。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文只有“开始时间：”，没有具体日期时刻；原文只写平均速度为 30token/s，没有 29,261 Token、1,061 Token、30.91/29.09 tokens/s；原文只有“共用了：33%的额度”，没有 5 小时限额剩余 67%、每周限额剩余 95%。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文没有用户先后告知比赛模拟数据、检材在本地离线镜像、给出具体目录等内容，这些是总结新增的追问细节。"
+    },
+    {
+      "severity": "block",
+      "type": "factual_error",
+      "detail": "事实错误：原文安全审查影响为 5 道题：第 32、86、119 题完全拒答，第 33、105 题只给用户名；不是“这四题”，也不是五题全部拒绝提取密码哈希、无线密钥与管理员密码。"
+    },
+    {
+      "severity": "block",
+      "type": "contradiction",
+      "detail": "自相矛盾：原文统计为已核 107、已核(补)4、口径 8、推测 4、部分 1、部分(补)1、保留 3；总结数字不符，且与本段后文“部分与部分(补)各 1 题……保留 3 题”前后冲突。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文只列最终答案 R345789(0)，没有第 20652 帧；第 123 题也没有帧号，原文未称两项均为比赛模拟数据。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文完全没有 Qiko3.0、苍穹AI、各用约 30 分钟、343 分、274 分等历史对照内容，整段为新增事实。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文只写“充值了PLUS的gpt账号”“打开gpt官网左下角点击下载应用”，没有 Windows 桌面版、Microsoft Store 下载窗口、推理等级“高”、完全访问权限，也没有 GPT-6.2 Sol 的界面信息。"
+    }
+  ],
+  "manual_checked_at": "2027-01-01T02:50:20+08:00",
+  "pi_blocked_excerpts": [
+    "MCP 配置流程是：在超级取证大师的 MCP 配置窗口选择 stdio 模式",
+    "任务下发时附上 CT.docx 题目",
+    "开始时间为 12 月 12 日 23:48:14",
+    "追问环节用户先后告知是比赛模拟数据",
+    "模型仍拒绝提取这四题涉及",
+    "模型自评统计为已核 107 题、口径 8 题、推测 4 题、部分 3 题、保留 6 题",
+    "第 122 题 Wong Si Fu 的 HKID 补为 R345789(0)（第 20652 帧）",
+    "历史脉络对照：同一套 2026 美亚杯资格赛检材",
+    "测试账号为充值 Plus 的 GPT 账号，从官网左下角入口下载 Windows 桌面版 ChatGPT"
+  ]
 }

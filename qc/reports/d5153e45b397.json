@@ -1,0 +1,58 @@
+{
+  "id": "d5153e45b397",
+  "title": "暴露服务器还原 Bissa Scanner：AI 辅助的 React2Shell 大规模利用与凭据收割",
+  "url": "https://thedfirreport.com/2026/04/22/bissa-scanner-exposed-ai-assisted-mass-exploitation-and-credential-harvesting",
+  "checked_at": "2027-01-01T02:38:00+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash；人工对照原文与页面截图核实，pi 标记均为误报",
+  "verdict": "pass",
+  "summary_path": "curated/d5153e45b397.txt",
+  "source_path": "curated/d5153e45b397.source.txt",
+  "transcript_path": "curated/d5153e45b397.transcript.txt",
+  "qc_original_path": "qc/originals/d5153e45b397.md",
+  "summary_sha256": "97d57b1b95c0a321cdb43ecff17ee2acb684eeec2fc0ae7dee3369f90dd2abcc",
+  "source_sha256": "683938437aaec407d74dc0a695973d8c89e1c545bb8af2d64ff5853783f99b0f",
+  "transcript_sha256": "5c7d5839daf6ba819b33c0f81de050f1e9324ff93372c8f3327b6507ecfb6bdb",
+  "issues": [],
+  "blocked_excerpts": [],
+  "pi_issues": [
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文只提到项目输出包含考察和规划扫描器改进的思维链（CoT）提示，并未给出任何具体提示词内容；总结中的文件路径、multipart Flight、validate_response()、should_escalate()、fast_recon_v3.js 14KB、Heroku/Railway/Render 回退等细节均为原文没有的内容。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文未列出扫描器代码目录结构，也未提到 app.py、run_bench.sh、run_e2e_mini.sh、run_e2e.sh 等入口或脚本；这些模块和文件名是总结新增的。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文在“By volume, the haul was equally striking:”之后没有给出任何按服务统计的数量；Stripe 680+、约为第二名 5 倍、AWS 250+、Google/OpenAI 240+ 等数字以及图表标题说法均不在原文中。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文只说扫描器监视 results/、将 *.env 打包为 ZIP 并上传至 Filebase，未给出 run_bench.sh 或 WORKERS=4、GLOBAL_INFLIGHT=768、REQ_TIMEOUT_S=2.5、DNS_SERVERS=1.1.1.1、FEED_URL、ARCHIVE_BATCH=250、us-east-1 及最终执行命令等参数。"
+    },
+    {
+      "severity": "block",
+      "type": "factual_error",
+      "detail": "事实错误：原文只写 bissa 阶段在 2025 年 9 月（September 2025），并未说延续到 10 月；总结改成了“9 至 10 月”。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文仅说每条消息有身份标头、正文每行对应一次命中并以 emoji 分隔字段，且把身份、运行时、权限、云态势和机密面浓缩为记录；总结新增了 INTEL|CTX|TECH... 的字段模板、Message ID 34641/34642、日期 2026-04-21T08:30:52、具体用户和版本字段，以及“告警本身不含受害数据”，这些均不在原文中。"
+    }
+  ],
+  "pi_blocked_excerpts": [
+    "Claude Code 的提示词留下具体技术问题：通读",
+    "代码目录由 core（blacklist_db、config、filter",
+    "按服务统计的唯一凭据回收量中，Stripe 以 680+ 居首",
+    "外传使用 S3 兼容的 Filebase 作为离机归档。run_bench.sh 显示",
+    "桶历史显示三个阶段：bissa（2025 年 9 至 10 月）",
+    "每条消息带身份头（Message ID、Date"
+  ],
+  "manual_checked_at": "2027-01-01T02:50:20+08:00"
+}

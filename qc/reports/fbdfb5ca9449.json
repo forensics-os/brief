@@ -1,0 +1,19 @@
+{
+  "id": "fbdfb5ca9449",
+  "title": "Elcomsoft Quick Triage 2.04 新增 AI 图像分类器",
+  "url": "https://blog.elcomsoft.com/2026/12/elcomsoft-quick-triage-gets-ai-image-classifier",
+  "checked_at": "2027-01-01T02:52:37+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "summary_path": "curated/fbdfb5ca9449.txt",
+  "source_path": "curated/fbdfb5ca9449.source.txt",
+  "transcript_path": "curated/fbdfb5ca9449.transcript.txt",
+  "qc_original_path": "qc/originals/fbdfb5ca9449.md",
+  "summary_sha256": "ba22c0406313353fb5e8ada334e4ebc32c937b956d9d7f96f012aa318ee2f088",
+  "source_sha256": "a51983563fc138996bf2183ef1623c1190f9966fe575b49d934b8c17a78ff53a",
+  "transcript_sha256": "55030de8e3cdd2d288351aeb55a59193239611f4be87c9528e2f704d8189563e",
+  "issues": [],
+  "blocked_excerpts": [],
+  "notes": "原文 “4 GB of RAM” 句后直接进入下一节，译文第63行照原文保留。文末试用推广段无需翻译，不作为漏译。 该总结没有引用本库其他条目的历史脉络对照。",
+  "source_quotes": []
+}

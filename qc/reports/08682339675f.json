@@ -1,0 +1,34 @@
+{
+  "id": "08682339675f",
+  "title": "GA/T 1071-2021《法庭科学 电子物证 Windows操作系统日志检验技术规范》",
+  "url": "https://mp.weixin.qq.com/s/cw83kCxiLEFdRyosjIEiIg",
+  "checked_at": "2027-01-01T02:39:00+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash；人工对照原文与页面截图核实，pi 标记均为误报",
+  "verdict": "pass",
+  "summary_path": "curated/08682339675f.txt",
+  "source_path": "curated/08682339675f.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/08682339675f.md",
+  "summary_sha256": "0af329c2ac734bbf76035973be8a371f864ed9045567d07dfe252c0fbf224a04",
+  "source_sha256": "2e96da4c93b822962d6f803aef9140a740bcd1d7509c84e3fb00da240b64bccc",
+  "transcript_sha256": "",
+  "issues": [],
+  "blocked_excerpts": [],
+  "pi_issues": [
+    {
+      "severity": "block",
+      "type": "low_quality_source",
+      "detail": "原文低劣：完整原文只是公众号推荐/下载页，正文是“重要技术标准”“确保科学性、准确性和可追溯性”等泛泛介绍，后接网盘链接、免责声明和“关注我”提示，没有标准条款、发布日期、起草单位、技术变化等具体内容，无法作为核对总结的依据。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文没有给出发布日期、实施日期、代替版本、ICS/CCS号、起草单位和起草人，也没有2013版技术变化、日志路径、检验步骤、定价等具体信息；原文仅泛称该规范规定了从日志收集、分析到报告生成的全过程。总结补入大量原文没有的事实、数字和名单。"
+    }
+  ],
+  "pi_blocked_excerpts": [
+    "GA∕T 1071-2021《法庭科学 电子物证 Windows操作系统日志检验技术规范》是一项重要的技术标准",
+    "由中华人民共和国公安部于2021年10月14日发布"
+  ],
+  "manual_checked_at": "2027-01-01T02:50:20+08:00"
+}

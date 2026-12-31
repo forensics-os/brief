@@ -17,5 +17,3 @@ ElcomSoft 在 github.com/Elcomsoft/usbliter8 发布了自己的分支。公开�
 仍无法覆盖的是 Apple Watch Series 6 及后续机型，它们使用 T8301，不受影响；Apple TV 4K 第三代使用 A15，第二代 HomePod 使用 S7，均不在范围内。对这些设备，逻辑提取与 sysdiagnose 仍是可选路径。文章所述内容都位于 ROM，覆盖范围不会随下一次系统更新失效。
 
 文章末尾称，目前可从几乎无人解析的设备类别取得完整文件系统镜像与解密钥匙串，而主流分析套件的发布记录中找不到 tvOS 或 watchOS 制品支持；两个平台都没有公开参考镜像，唯一公开数据集是 Mattia Epifani 为 2023 年 RSAC 实验室发布的数据。文章向 Cellebrite、Magnet Forensics、MSAB、MOBILedit 和 Oxygen Forensics 提出：愿意基于真实数据开发 watchOS 与 tvOS 镜像解析的人，可获赠 iOS Forensic Toolkit 免费许可。
-
-历史脉络对照：本库后续条目显示，同一工具在 2026 年 12 月的 10.14 版把基于 agent 的提取扩展到 iOS/iPadOS 27.0 至 27.2.1、iPhone 18 系列与 M5 芯片 iPad Pro，并以双 agent 拆分适配旧系统；本条记录的是 10.11 在 watchOS 与 tvOS 上的 bootloader 层提取进展，两条路线不同。

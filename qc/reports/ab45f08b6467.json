@@ -1,0 +1,36 @@
+{
+  "id": "ab45f08b6467",
+  "title": "哪个工具写入字节：测量 AI 代理生成 PDF 文档的方式",
+  "url": "https://arxiv.org/abs/2612.10139v3",
+  "checked_at": "2027-01-01T02:43:12+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash；人工对照原文与页面截图核实",
+  "verdict": "block",
+  "summary_path": "curated/ab45f08b6467.txt",
+  "source_path": "curated/ab45f08b6467.source.txt",
+  "transcript_path": "curated/ab45f08b6467.transcript.txt",
+  "qc_original_path": "qc/originals/ab45f08b6467.md",
+  "summary_sha256": "dcb21bf66908959f2fb6f1f667f50cb01bf7537adf029ac7202f567dbba95a51",
+  "source_sha256": "c9d52583a57bc8eb2734b0e9626ed31f81731a708463173b2d97331fba7c7085",
+  "transcript_sha256": "0cb9aa8185e020fafdd35d724105d55c480fc049bba32e5e480742c93ea318a6",
+  "issues": [
+    {
+      "severity": "block",
+      "type": "factual_error",
+      "detail": "事实错误：原文明确只有三个类产品镜像（e-chatgpt24、e-claude、e-gemini）是“类似”该日期产品的沙箱，且绝非产品本身；e-bare 与 e-dev 并非类产品镜像。总结把这一限定扩大到了五个镜像。"
+    }
+  ],
+  "blocked_excerpts": [
+    "研究未运行消费级产品和厂商托管沙箱，五个镜像只是"
+  ],
+  "pi_issues": [
+    {
+      "severity": "block",
+      "type": "factual_error",
+      "detail": "事实错误：原文明确只有三个类产品镜像（e-chatgpt24、e-claude、e-gemini）是“类似”该日期产品的沙箱，且绝非产品本身；e-bare 与 e-dev 并非类产品镜像。总结把这一限定扩大到了五个镜像。"
+    }
+  ],
+  "manual_checked_at": "2027-01-01T02:50:20+08:00",
+  "pi_blocked_excerpts": [
+    "研究未运行消费级产品和厂商托管沙箱，五个镜像只是"
+  ]
+}

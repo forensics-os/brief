@@ -1,24 +1,108 @@
 {
   "id": "bb483e718c75",
-  "title": "Qiko3.0关联分析与比武检材研判：AI取证智能体的两例实操",
+  "title": "Qiko3.0取证智能体实战：2026美亚杯资格赛多检材关联与某市市赛计算机检材研判",
   "url": "https://mp.weixin.qq.com/s/Nf-CtFCSK9yi1DOV4U3WOQ",
-  "checked_at": "2026-12-16T09:54:24+08:00",
-  "method": "opencode-go/deepseek-v4.1-flash",
-  "verdict": "pass",
-  "note": "",
+  "checked_at": "2027-01-01T02:41:02+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash；人工对照原文与页面截图核实",
+  "verdict": "block",
   "summary_path": "curated/bb483e718c75.txt",
   "source_path": "curated/bb483e718c75.source.txt",
   "transcript_path": "",
   "qc_original_path": "qc/originals/bb483e718c75.md",
-  "summary_sha256": "06ca7c531cf2f2316daaa170e4c108086ddb056f8b93a9d7704b34484ddc1da7",
+  "summary_sha256": "975be40050700cedf9953df8eb801753b20e61bf926de1833452b62042c987e4",
   "source_sha256": "71a510c70a1388f2ccf27294f3236ff8ec7c8997ac39a79bc81295473e8c5b2c",
   "transcript_sha256": "",
   "issues": [
     {
-      "severity": "warn",
+      "severity": "block",
       "type": "factual_error",
-      "detail": "总结在第一例（美亚杯）的“技术动作包括”中写有“保存 SSH root 会话”，但原文第一例的 SSH 证据仅为 WKH-02 /var/log/auth.log 中的“Accepted password for kali”以及“SSH 被外部主机远程控制”，并未出现保存 root 的 SSH 会话；“保存并运行 Xshell 的 SSH root 会话（理财平台.xsh，Host=39.102.232.161 Port=7536 User=root）”属于第二例（市赛计算机检材），且总结后文也已正确归到第二例。建议将该短语改为“记录 SSH 远程登录日志”，或从第一例动作列表中删去。其余日期、金额（13 笔合计 6,607,888 HKD、Poon 4,000,000、钓鱼 2 笔 30,000/20,000、受害人短信 500,000 卡尾 5555）、统计数字（179/36/32/6/5/3、9 项与 8 项待核查线索）与原文一致。"
+      "detail": "事实错误：原文第一份报告附录B确有该声明；第二份报告文本未出现这句话，不能概括为“两份报告均写明”。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文没有历史脉络对照，也没有同库2026-12-16条目、128题、375分、343分、91.5%或评分口径的记载，整段属于总结添加。"
     }
   ],
-  "blocked_excerpts": []
+  "blocked_excerpts": [
+    "两份报告均写明为 AI 辅助研判，量化结论需鉴定人复核",
+    "历史脉络对照：同库 2026-12-16 条目记录 Qiko3.0"
+  ],
+  "pi_issues": [
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文“实操环境”只列操作系统和软件，硬件栏为空，未出现RTX 4000 Ada、12 GB显存或63.7 GB内存；总结添加具体硬件参数属于编造。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文只说界面可见默认提示词与skill、直接发送默认提示词，未写出提示词的具体要求；该句所列任务是总结添加。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文第一个案例只展示HTML报告内容，未提到18分9秒、175个工具调用或Markdown报告。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文检材名写FC-01.bin，未写FC-01.bin(1)；原文只看到启用了5个子Agent，未说明分别处理COM-01、WKH-02、WKH-03、FC-01与VTM-1/VTM-2加题干。"
+    },
+    {
+      "severity": "block",
+      "type": "factual_error",
+      "detail": "事实错误：原文把tcpdump抓包列在WKH-02 Kali无线攻击机项下；WKH-03是钓鱼站与侧录节点，原文只写其部署TronicData并抓包，未说它用tcpdump侧录。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文只提到“关系图（据群成员表、私聊与指令链绘制）”，未说2张SVG，也未列“跨检材数据流”图。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文仅称某市市赛的计算机检材案例，报告关系图中出现lihh_PC、路径中有Administrator，但未给lihh_PC.E01、VMware、Windows 10 Pro 21H2或约64GB。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文第二个案例只展示HTML报告，未提到15分33秒、193个工具调用、25.3 KB或Markdown报告。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文只写冒充Alice／创意奢侈品公司，以及网络交友、情感经营、人设维持话术；未写35岁女性、自营奢侈品公司或“灵魂伴侣”话术。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文只写HiSuite导出文件、导出通讯录179条，未说明导出格式为VCF。"
+    },
+    {
+      "severity": "block",
+      "type": "factual_error",
+      "detail": "事实错误：原文第一份报告附录B确有该声明；第二份报告文本未出现这句话，不能概括为“两份报告均写明”。"
+    },
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文没有历史脉络对照，也没有同库2026-12-16条目、128题、375分、343分、91.5%或评分口径的记载，整段属于总结添加。"
+    }
+  ],
+  "manual_checked_at": "2027-01-01T02:50:20+08:00",
+  "pi_blocked_excerpts": [
+    "测试环境为 Windows 11 Pro、超级取证大师 Qiko3.0；原图显示主机使用 NVIDIA RTX 4000",
+    "默认提示词要求梳理案件事实、人物关系、资金与交易链条",
+    "运行 18 分 9 秒、调用 175 个工具后生成 HTML 与结构化 Markdown",
+    "2026 年美亚杯资格赛的检材中心显示 6 个检材：COM-01.e01",
+    "通信与攻击链方面，WKH-03 用 nmcli 建立 tronic888 热点",
+    "报告附 2 张 SVG（人物关系、跨检材数据流）",
+    "第二个案例为某市市赛的一台 Windows 10 计算机镜像 lihh_PC.E01",
+    "运行 15 分 33 秒、调用 193 个工具，生成 HTML 25.3 KB 与 Markdown",
+    "报告归纳四条链：引流链的 D 盘引流到WhatsApp.doc 及 6 份话术脚本",
+    "报告给出的代表性路径包括",
+    "两份报告均写明为 AI 辅助研判，量化结论需鉴定人复核",
+    "历史脉络对照：同库 2026-12-16 条目记录 Qiko3.0"
+  ]
 }

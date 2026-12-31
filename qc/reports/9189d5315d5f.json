@@ -1,0 +1,71 @@
+{
+  "id": "9189d5315d5f",
+  "title": "五类取证真值下的近似匹配工具评测：排序倒置与低误报表现",
+  "url": "https://arxiv.org/abs/2612.18282v1",
+  "checked_at": "2027-01-01T02:52:25+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash（结合人工复核）",
+  "verdict": "block",
+  "summary_path": "curated/9189d5315d5f.txt",
+  "source_path": "curated/9189d5315d5f.source.txt",
+  "transcript_path": "curated/9189d5315d5f.transcript.txt",
+  "qc_original_path": "qc/originals/9189d5315d5f.md",
+  "summary_sha256": "ea002b0b05d2e264195a8276cb85b5d8acde8b4a5b7bac006ddf545861e09e61",
+  "source_sha256": "d20edd4587e067886dab451948d1f275fde2698bdfe04dd19bf78be70937d63b",
+  "transcript_sha256": "8d578bd308d3795d419d8c33a115d93e732bf4fbb03dbf5bfb59a564ee6856df",
+  "issues": [
+    {
+      "severity": "block",
+      "type": "translation_omission",
+      "detail": "漏译：译文表7只保留 ssdeep 2.14.1、ssdeeper 4b、TLSH 5.0.0 三列，sdhash 4.0、mrsh-v2、LZJD、FbHash-E 四列在四个家族行中全部空缺，只在表后孤立保留四个 0.00。原文表7四行完整数值分别为：对照各为 1.00（sdhash 为 0.00）；合成行后四列为 0.00、0.91、0.56、0.76；真实行后四列为 0.00、0.51、0.48、0.47；兄弟版本行后四列为 0.00、0.69、0.29、0.47。"
+    },
+    {
+      "severity": "block",
+      "type": "factual_error",
+      "detail": "事实错误：原文表8中 TLSH 在图像重新压缩 75 级为 0.00、90 级为 0.03；译文把 0.03 放到 75 级，并把 90 级写成 0.00。"
+    },
+    {
+      "severity": "block",
+      "type": "factual_error",
+      "detail": "事实错误：原文表8该行为 ssdeep 1.00、ssdeeper 4b 1.00、TLSH 0.93；译文将 0.93 填到 ssdeeper 4b 列、TLSH 列填成 1.00，两个工具的值被对调。"
+    },
+    {
+      "severity": "block",
+      "type": "factual_error",
+      "detail": "事实错误：原文表8中 ZIP 重新压缩 1 级一行才是 ssdeep 0.49、ssdeeper 4b 0.53、TLSH 0.46 等，9 级一行为 0.59、0.62、0.50 等；译文把 1 级与 9 级的行标签对调。"
+    },
+    {
+      "severity": "block",
+      "type": "factual_error",
+      "detail": "事实错误：后句译文“它与 4.0 在 99.8% 的对上评分相同”误解了原文“it scores the same 99.8% of the pairs as 4.0”。原文是说 sdhash 3.4 给出分数的配对比例与 4.0 相同，同为约 99.8%，不是说两者在 99.8% 的配对上分数相同。"
+    },
+    {
+      "severity": "block",
+      "type": "factual_error",
+      "detail": "事实错误：原文表 S10 第1229行的十一项工具值依次为 0.49、0.49、0.52、0.53、0.46、0.46、0.46、0.00、0.67、0.50、0.39。译文第994行漏掉第二个 0.49，只剩十项，导致后续数值与表头工具错位。"
+    },
+    {
+      "severity": "block",
+      "type": "factual_error",
+      "detail": "事实错误：原文表 S11 第1300行 PDF incremental update 有11个工具值；译文第1064行多写了一个 1.00，共12个工具值，后续数值与工具列错位。"
+    }
+  ],
+  "blocked_excerpts": [
+    "| 对照 | 4,680 | 1.00 | 1.00 | 1.00 |  |  |  |  |",
+    "| 图像重新压缩 | 75 | 0.00 | 0.00 | 0.03 |",
+    "| JPEG 注释 | 4096 | 1.00 | 0.93 | 1.00 |",
+    "| ZIP 重新压缩 | 9 | 0.49 | 0.53 | 0.46 |",
+    "其比较器返回其自身命令在开发集的 780 对上的分数",
+    "ZIP 重压缩 | 1 | 1,080 | 0.49 | 0.52 | 0.53 | 0.46 | 0.46 | 0.46 | 0.00 | 0.67 | 0.50 | 0.39",
+    "| PDF 增量更新 1 | 103 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 | 1.00 | 1.00 | 1.00 |"
+  ],
+  "notes": "附录 S1–S6、表 S1–S12 均有对应译文；表 S10、S11 各有一行数值数量错误。另核实正文表 7、表 8 和 sdhash 段落存在错误。",
+  "source_quotes": [
+    "Table 7: Control Synthetic Realistic Siblings; 4,680 173,037 27,748 14,040; 1.00 0.57 0.40 0.28; 1.00 0.69 0.45 0.38; 1.00 0.41 0.42 0.18; 0.00 0.00 0.00 0.00; 1.00 0.91 0.51 0.69; 1.00 0.56 0.48 0.29; 1.00 0.76 0.47 0.47",
+    "Table 8, Image recompression 75 = 0.00; 90 = 0.03（TLSH 5.0.0，第471行）",
+    "Table 8, JPEG comment 4096: ssdeep 2.14.1 = 1.00; ssdeeper 4b = 1.00; TLSH 5.0.0 = 0.93",
+    "Table 8: ZIP recompression | 1 | 0.49 | 0.53 | 0.46 | 0.00 | 0.67 | 0.50 | 0.39；ZIP recompression | 9 | 0.59 | 0.62 | 0.50 | 0.00 | 0.67 | 0.61 | 0.46",
+    "it scores the same 99.8% of the pairs as 4.0.",
+    "ZIP recompression | 1 | 1,080 | 0.49 | 0.49 | 0.52 | 0.53 | 0.46 | 0.46 | 0.46 | 0.00 | 0.67 | 0.50 | 0.39",
+    "PDF incremental update 1 | 103 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.99 | 1.00 | 1.00 | 1.00"
+  ]
+}

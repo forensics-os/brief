@@ -1,24 +1,46 @@
 {
   "id": "13ab9c77d220",
-  "title": "本地部署大模型取证实战：从模型权重到会话日志的全证据面剖析",
+  "title": "本地大模型取证实战：五层证据面与 LM Studio、WorkBuddy 双案例",
   "url": "https://mp.weixin.qq.com/s/Csk6YXfi1nvNQ7Eh4GkrBg",
-  "checked_at": "2026-12-04T02:20:25+08:00",
-  "method": "opencode-go/deepseek-v4.1-flash",
+  "checked_at": "2027-01-01T02:42:34+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash；人工对照原文与页面截图核实，pi 标记均为误报",
   "verdict": "pass",
-  "note": "",
   "summary_path": "curated/13ab9c77d220.txt",
   "source_path": "curated/13ab9c77d220.source.txt",
   "transcript_path": "",
   "qc_original_path": "qc/originals/13ab9c77d220.md",
-  "summary_sha256": "9dd3d32d5e8badbca28b82c34674d9d0333ec9ad7b5f0ecc9d0b81e9e998fc7f",
+  "summary_sha256": "b5889c1093b7b6b2f4f2318da94f34ff60bf6eba41b590cf4c2decf90e080a49",
   "source_sha256": "fd55230d6a552a7a64cffe238fd41c1585f73aa161dd9c74b7e58ee8bfa02fd8",
   "transcript_sha256": "",
-  "issues": [
+  "issues": [],
+  "blocked_excerpts": [],
+  "pi_issues": [
     {
-      "severity": "warn",
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文模型层只列“GGUF / safetensors 权重、config、LoRA 适配器”，未列 tokenizer；总结多出该证据项。"
+    },
+    {
+      "severity": "block",
       "type": "factual_error",
-      "detail": "摘要称“下载历史中 8 个 llama.cpp 后端从 2.29.1 升至 2.54.0”，但原文第4.8节表格中实际列出的 llama.cpp 后端为 7 个（2.29.1、2.38.0、2.39.0、2.41.0、2.46.0、2.47.0、2.54.0），原文文字则写的是“8 个推理后端”，二者口径不一致。建议改为“7 个 llama.cpp 后端”或沿用原文的“推理后端”表述，避免数量误读。"
+      "detail": "事实错误：原文 D 盘表列该 .gguf 为 4,316,865,760 字节（约4.32 GB）；6.14 GB 是同目录再加 mmproj-F32.gguf 1,824,062,016 字节后的合计，并非该 gguf 文件大小。"
+    },
+    {
+      "severity": "block",
+      "type": "contradiction",
+      "detail": "自相矛盾：总结列出六个来源 IP 的次数 182+119+56+35+14+7=413，与同一句的“521 次”不符；若只列部分来源，也未说明其余来源。"
+    },
+    {
+      "severity": "block",
+      "type": "contradiction",
+      "detail": "自相矛盾：原文明确该损坏文件 mtime 为 2026-08-26 14:58:19，清零发生在8月26日；7月1日只是文件名时间戳对应的创建时间。总结把“遭清零损坏”列在2026-07-01下，且与其前文所写 mtime 冲突。"
     }
   ],
-  "blocked_excerpts": []
+  "pi_blocked_excerpts": [
+    "五层证据面为：模型层的 GGUF/safetensors、config、tokenizer、LoRA",
+    "Qwen3.5-9B-GGUF 的 Qwen3.5-9B-Q3_K_S.gguf 为 GGUF",
+    "日志层：34 个日志文件记录 521 次推理请求",
+    "时间线：2026-07-01 LM Studio 会话创建后遭清零损坏"
+  ],
+  "manual_checked_at": "2027-01-01T02:50:20+08:00"
 }

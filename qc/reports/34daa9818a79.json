@@ -1,0 +1,19 @@
+{
+  "id": "34daa9818a79",
+  "title": "Untappd Android 版本地数据取证分析",
+  "url": "https://www.stark4n6.com/2026/08/pouring-pints-untappd-for-android.html",
+  "checked_at": "2027-01-01T02:52:44+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "summary_path": "curated/34daa9818a79.txt",
+  "source_path": "curated/34daa9818a79.source.txt",
+  "transcript_path": "curated/34daa9818a79.transcript.txt",
+  "qc_original_path": "qc/originals/34daa9818a79.md",
+  "summary_sha256": "2be916cde0fe8ccb65805fda822b6e896684ea1050c97887f53a0922fe865747",
+  "source_sha256": "c92ab7a6c5caf1ad20e30b6506026a88109a73ac755c197a7f26e816ec98a34d",
+  "transcript_sha256": "74ec2a533ac24dc04f9878cfaa788f08ab68698606bc86a51da842ecaf2c5878",
+  "issues": [],
+  "blocked_excerpts": [],
+  "notes": "原文 Gender 字段未给出 “Prefer not to say” 的取值，译文第21行照原文保留，总结也准确写出原文未给出取值。 该总结没有引用本库其他条目的历史脉络对照。",
+  "source_quotes": []
+}

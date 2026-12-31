@@ -1,0 +1,443 @@
+CA3：基于取证内存图的渐进式 APT 调查
+
+作者：Yiren Chen, Xueying Han, Wentao Li, Wenhao Yan, Wei Qiao, Xinke Deng, Qiyuan Liu, Weiwei Ye, Bo Jiang, Zhigang Lu, Baoxu Liu
+
+摘要
+
+高级持续性威胁（APT）对信息基础设施构成日益增大的隐患。APT 调查系统通常遵循从攻击检测到重构的流程。然而，其中大多数系统对检测错误仍然敏感，难以关联时间上分散的证据，并且在攻击边界未知时对调查提供的控制有限。在此背景下，我们提出 CA3，一个用于渐进式 APT 调查的框架。采集器构建复杂度受控的溯源图（PG），检测器提供暂定的异常标签与上下文证据。CA3 将拓扑推导出的社区组织为取证内存图，保留已观测到的跨时间窗口关系以及对归档痕迹的引用。通过延迟标注与分层推理，主智能体细化全局攻击主干，辅助智能体执行有界的局部验证。证据门控的控制器验证提出的更新，并管理向后扩展与停止，在较早时间窗口被激活时复用调查状态。在四个 DARPA E3 与 E5 数据集上的评估展示了调查阶段标签细化的收益。与基线相比，CA3 取得最高的节点级与边级 Jaccard 分数；在从固定战役关联种子初始化的条件范围控制评估中，盲历史访问下的准确停止率为 70%–87%。在 E3-CADETS 上的开销分析进一步表明，与在每个检查点重建 FMG 相比，增量式 FMG 更新将累计处理与调查时间减少 57.8%。这些结果支持 CA3 作为渐进式 APT 调查的一个有前景的框架。
+
+索引词：
+
+I 引言
+
+随着网络攻击战术不断演变，高级持续性威胁（APT）带来日益增大的网络安全隐患。研究 [1, 2] 指出，黑客正在使用智能体式 AI 改进攻击（例如生成对抗性攻击向量、规划规避战术）。因此，APT 持续且隐蔽的行为能够轻易规避传统防御 [3]。
+
+在此背景下，近期研究 [4, 5, 6, 7, 8] 将入侵检测系统（IDS）扩展为 APT 调查系统，后者对安全取证至关重要。APT 调查旨在从跨组件（例如操作系统、网络设备）的海量日志中重构攻击图（或社区）[9]。为实现这一目标，多数现有方法遵循检测到重构的流程 [10]。具体而言，它们首先构建溯源图（PG），用于建模系统实体、交互及其属性之间的因果依赖。然后，它们使用基于溯源的 IDS 提取 PG 中的可疑节点、边或子图 [11]。最后，利用算法（例如图遍历 [12]、标签传播 [13]）从可疑证据中重构攻击社区。
+
+图 1：APT 边界未知时的渐进式 APT 调查。当分析人员无法确定 APT 何时开始时，他们需要持续纳入新日志并复用先前收集的证据。
+
+尽管取得了可观的进展，现有工作仍面临三个挑战：C1：APT 重构对检测错误敏感。先前系统主要依据 IDS 提供的可疑证据重构 APT [10, 14, 15]。然而，APT 常模仿良性行为以隐藏其活动，或触发大量与攻击无关的告警 [16]，由此产生的 IDS 错误可能严重误导 APT 重构。C2：从时间上分散的证据重构长时间跨度的 APT 效率低下。由于多数 APT 以“低慢”模式运作 [4]，可疑证据往往分散在较长时期内。覆盖全部证据的一种策略是在长时间跨度上构建 PG，但这可能导致依赖爆炸 [17] 与高开销。相反，在窄时间窗口内构建 PG 可能遗漏跨时间窗口依赖，因为某些活动在局部看似良性，在全局却具有恶意。C3：多数现有系统不支持渐进式 APT 调查。在真实取证场景中，分析人员很少能预先知道 APT 的边界与持续时间。由于从过早的入口开始会引入大量无关事件，分析人员可能逐步收集日志以覆盖所有 APT 阶段。图 1 给出一个示例：当攻击在 5 月 22 日被识别时，分析人员起初检查最近的日志（从 5 月 14 日至今），但未能识别早期 APT 阶段。因此，他们逐步纳入更早的日志，直到识别出初始入侵（IC）。然而，多数现有系统 [18, 19, 20] 在固定时间窗口内执行一次性 APT 调查。仅靠固定窗口重构并未说明如何复用调查状态，也未说明如何判定何时已收集到足够的历史证据。
+
+为应对这些挑战，我们提出 CA3 1 该名称源自人类海马体中的 CA3 亚区，该区域负责长期记忆定位与重构。[21]，它由采集器、检测器以及调查团队（包括主智能体、辅助智能体和控制器智能体）组成。为应对 C1，CA3 采用延迟标注策略。检测器提供暂定的证据种子；主智能体利用保留的异常上下文丢弃缺乏支持的支路、弥合因果缺口，并在重构过程中细化异常标签。为应对 C2，CA3 引入取证内存图（FMG），其中每个节点代表一个检测到的社区，每条边编码社区间的依赖，节点属性保留每个社区内的检测证据。主智能体与辅助智能体在 FMG 上执行分层推理，使 CA3 能够高效捕获长距离 APT 依赖。为应对 C3，主智能体定期评估攻击图状态并提出调查动作，控制器智能体管理范围扩展与停止。随着新日志到达，FMG 以新证据增量更新，从而支持渐进式调查。
+
+我们在来自 DARPA E3 [22] 与 E5 [23] 的四个数据集上评估 CA3。结果显示了延迟标注的收益，且 CA3 在全部四个数据集上取得所评估重构方法中最高的 Node-Jac 与 Edge-Jac 分数。在从固定战役关联种子初始化的条件范围控制评估中，CA3 在盲历史访问下达到 70%–87% 的准确停止率，优于测试的参考策略。消融与开销研究进一步支持结构化取证内存、分层推理与增量状态复用的收益。
+
+本文的主要贡献如下：
+
+- • 我们采用延迟标注以减轻检测错误对 APT 重构的影响。它保留暂定种子与异常上下文以细化告警标签。
+
+- • 我们引入 FMG，在保留异常检测结果的同时建模长距离 APT 依赖，改进基于分散证据的 APT 重构。
+
+- • 通过复用与更新 FMG，分析人员可以在 APT 边界与持续时间未知时渐进式地执行取证并调查 APT。
+
+- • 我们对 CA3 进行综合评估，显示其在 APT 调查中的应用前景。
+
+II 背景
+
+II-A 动机示例
+
+图 2：来自 TRACE（DARPA E3）数据集的抽象示意图，显示真实攻击链（红色）与良性事件（蓝色）交错。
+
+如图 2 所示，这一真实攻击场景来自 DARPA 透明计算项目 [22]，呈现了针对 TRACE 的多阶段入侵。攻击始于通过 www.allstate.com 提供的恶意广告对 Firefox 54.0.1 的反复漏洞利用尝试。经过数次重试，当 Firefox 建立与攻击基础设施相关的连接时，漏洞利用成功，攻击者获得操作控制台访问权限。初始入侵后，攻击者通过将 Drakon 植入体可执行文件写入本地文件系统的 /home/admin/cache 建立立足点。随后，攻击者提升该载荷的权限以启动一个新的 root 级进程，该进程连接到一个额外的外部地址，并提供一个具有 root 权限的第二个 shell。原有的非 root shell 随后被关闭。攻击随后进入后期准备阶段。攻击者将另一个载荷 libdrakon.linux.x64.so 写入 /var/log/xtmp 以备后用，同时保持 root 级连接开启。不久之后，随着操作控制台崩溃，这一剩余连接意外丢失。
+
+II-B 问题分析与动机
+
+Firefox 示例揭示了三个关键问题。第一，APT 检测错误难以消除，并可能误导 APT 重构。我们发现，一些 APT 通过刻意构造的操作或反射式攻击触发良性事件（例如重复的 DNS 解析、读写以及常规工作流）来隐藏其意图。由此产生的误报与漏报引发两类常见重构错误：碎片化重构指将攻击图聚类为多个子图；纠缠化重构指打乱不同图的边界。
+
+第二，APT 证据通常在时间上分散，且面临极端的数据稀疏 [8]。尽管这一攻击摘要图可以与 DARPA 真实报告对齐，但在实践中它必须从数百万条日志中重构，其中恶意活动只占极小部分。在攻击者的不活跃期或失败尝试期间，良性日志持续累积，不断扩大初始 PG 并加剧依赖复杂性。
+
+第三，一些 APT 在攻陷某个组件后策略性地保持休眠 [24]。在 TRACE 上，不同 APT 阶段之间存在数小时或更长的间隔。这一现象在真实世界的 APT 事件中可能更严重 [3]，其攻击阶段可能跨越数周或数月。在未预先了解 APT 时间边界的情况下，分析人员可能需要多次尝试才能覆盖全部 APT 阶段。
+
+表 I 从这些角度总结具有代表性的 APT 调查系统。尽管现有方法表现出显著性能，它们难以同时应对全部三个问题，这促使我们设计 CA3。
+
+表 I：代表性 APT 调查系统。✓ 表示对该能力的明确支持，○ 表示部分支持。
+
+方法 | 检测错误容忍度 1 | 数据稀疏 | 渐进式调查 | 检测粒度
+NODLINK [25] |  | ○ |  | 节点
+SLOT [13] | ✓ |  |  | 节点
+FLASH [7] | ○ |  |  | 节点
+KAIROS [5] | ○ | ○ |  | 节点
+SAURONEYES [8] | ○ | ✓ |  | 边 2
+OCR-APT [4] | ✓ | ○ |  | 图
+CA3 | ✓ | ✓ | ✓ | 节点
+
+注释：1 ✓ 表示在重构过程中减少检测错误；○ 表示提供有限的容忍，例如通过告警排序、图摘要。2 SAURONEYES 在边级检测，并在每个时间窗口内重构紧凑的摘要图。
+
+III 相关工作
+
+由于检测到的可疑证据的粒度影响 APT 重构的执行方式，APT 调查系统大体可分为三类。
+
+节点驱动方法识别异常系统实体，并将其拼接成图。NODLINK [25] 利用斯坦纳树问题（Steiner Tree Problem，STP）对溯源图（PG）建模，实现实时调查。AIRTAG [9] 使用 BERT 训练日志嵌入，并通过单类 SVM 过滤恶意日志来生成攻击图。FLASH [7] 结合 Word2Vec 与 GNN 生成语义嵌入，并借助攻击演化图（Attack Evolution Graph，AEG）重建攻击。KAIROS [5] 使用 GNN 量化每个事件的异常程度并重建 APT。此外，基于溯源的 IDS（如 THREATRACE [26]）可扩展为 APT 调查系统。
+
+边驱动方法追踪可疑的系统活动，再将其聚合为攻击行为的因果流。SAURONEYES [8] 构建双视图 PG，并利用图耦合算法结合自监督对比学习检测 APT。它使用 BigCLAM 和 NMF 算法重建攻击。SHADEWATCHER [27] 将系统交互映射为推荐任务，使用多跳路径和 TransR 技术推断潜在攻击路径。此外，CAPTAIN [28]、Holmes [24] 和 Morse [29] 提供高精度 IDS 告警。
+
+图驱动方法从 PG 中检测异常子图，捕获更广泛的 APT 场景。OCR-APT [4] 使用 LLM 对检测到的异常子图迭代验证 APT 故事。DEPCOMM [15] 在 PG 上通过层次随机游走进行模糊聚类，然后压缩异常子图以提取跨社区的信息路径（InfoPaths）。FALCON [30] 通过跨主机事件对齐与信息流分析实现 PG 划分，再使用 Bi-Transformer 重建 APT。ProTaging [6] 使用 TTP 为系统实体分配并更新威胁标签，通过权重聚合和优先级反向分析为 APT 调查提供高质量 PG。此外，ATLAS [10]、LinTracer [31]、DEPIMPACT [14] 和 OmegaLog [32] 也对异常子图执行因果推断。
+
+图 3：CA3 的架构。采集器构建复杂度受控的 PG，检测器给出带有有界溯源上下文的暂定种子。调查团队维护 FMG，由主智能体提出主干、缺口和任务选择，并调用辅助智能体进行有界原始证据核验。确定性控制器解析引用并提交已见证的主干。仅当上游入口边界仍未解决时，它才请求前一个区间，并在证据门满足后停止向后扩展。
+
+IV 威胁模型
+
+本研究考察“低速缓慢”型 APT。我们假设攻击者通过网络渗透主机并部署通信后门来维持持久威胁，这些后门窃取数据、操纵设备并留下可观测的审计痕迹。与先前工作 [7, 5, 8] 一致，我们的可信计算基（TCB）包括操作系统内核、审计框架以及 CA3 的分析代码。日志完整性由安全溯源系统 [33, 34] 和防篡改日志 [35, 36] 保障。隐蔽信道、硬件层面、侧信道以及针对 LLM 的攻击不在本研究范围内。
+
+V 设计
+
+如图 3 所示，CA3 由三个核心模块组成：采集器、检测器和调查团队。首先，采集器初始化复杂度受控的 PG。其次，检测器在每个 PG 中给出暂定的可疑种子和有界溯源上下文。再次，调查团队将带有检测器证据标注的、由拓扑定义的溯源社区组织成可更新的取证内存图（FMG）。主智能体提出主干细化方案，辅助智能体核验有界原始证据，确定性控制器提交经验证的决策，逐步构建已见证的 APT 攻击主干。若其上游入口边界仍未解决，控制器为下一轮调查请求一个有限的前置区间。
+
+V-A 采集器
+
+采集器将每个长度为 \Delta 的非空区间解析为一个 PG G=(V,E)，其中每个审计事件表示为 e=(u,r,v,\tau)。具有相同源、目的和关系类型的重复事件会被压缩，同时保留其计数、时间范围和原始事件引用。若压缩后的 PG 超过 N_{\max} 个节点，则对其区间递归二分，直至满足预算或达到 \Delta_{\min}。最终仍超出预算的 PG 保留为“已达上限”（limit-reached）；否则标记为“有界”（bounded）。对于每次拆分，采集器记录父区间、拆分时间戳和子区间侧别，以便下游调查恢复跨 PG 边界分散的证据。对每个 PG，采集器仅用于社区划分构建一个无向加权投影。令 n_{uv} 表示从实体 u 到实体 v 的压缩交互数量。该投影及其 PG 局部成员函数定义为
+
+| \displaystyle\overline{G} | \displaystyle=(V,\overline{E},w),\qquad\overline{E}=\bigl\{\{u,v\}:n_{uv}+n_{vu}>0\bigr\}, |  | (1)
+ | \displaystyle w_{uv} | \displaystyle=\log\!\left(1+n_{uv}+n_{vu}\right), |
+ | \displaystyle\pi_{G} | \displaystyle=Leiden_{RB}\!\left(\overline{G},w;\gamma,\xi\right), |
+
+其中 \gamma 和 \xi 为固定的分辨率和随机种子。
+
+该投影仅用于分配 PG 局部社区成员关系；它既不替换 PG，也不创建因果关系。每个 C_{k}=\{v∈ V:\pi_{G}(v)=k\} 是一个证据容器，其稳定 ID 由 PG 标识符和局部成员编号组合而成。新纳入的 PG 独立划分。社区记录保留主机/时间范围、拆分边界、稳定的实体连接标识符（根据主机和启动批次划分命名空间的审计对象 ID）、带类型的方向性统计，以及用于构造 c_{v} 和 b_{v} 的可解析原始事件引用。
+
+V-B 检测器
+
+检测器识别偏离良性溯源模式的实体。它不分配最终异常标签，而是为下游调查提供一组紧凑的可疑种子及其异常上下文。行为预测器和残差正态性模型仅使用良性数据拟合。攻击标签不作为模型输入，也不作为拟合目标，从而避免对部署期间可能不完整或不可用的 APT 类别作出假设。
+
+溯源条件下的行为预测。给定区间 t 新采集的 PG G_{t}=(V_{t},E_{t})，我们为每个活跃实体 v 构造两个紧凑签名：
+
+| \displaystyle c_{v}={} | \displaystyle[x^{type}_{v};p^{rel}_{v};p^{nbr}_{v};u^{deg}_{v}], |  | (2)
+| \displaystyle b_{v}={} | \displaystyle[p^{evt}_{v};p^{role}_{v};u^{time}_{v};u^{str}_{v}]. |
+
+其中 c_{v} 记录实体类型、关联关系分布、邻居实体类型以及对数缩放的入度和出度。行为签名 b_{v} 概括其事件分布、发起方/目标端点角色、时间活动和局部结构行为。在有方向信息时，入向和出向统计分开保留。这些摘要无需人工指定攻击模式。
+
+仅使用由 G_{t} 计算的结构化聚合量作为输入。每个 PG 只评分一次；当某实体在后续 PG 中重新出现时，检测器发出链接到同一实体的新证据记录，不对先前 PG 重新评分。实体标识符、路径和原始文本不参与预测，仅保留为证据引用。记录的边方向遵循溯源语义，不被解释为从观测数据中发现的因果关系。
+
+令 G=\{evt,role,time,str\} 表示行为组。带有组特定头的浅层 MLP 预测
+
+| \widehat{b}^{(g)}_{v}=f_{\theta}^{(g)}(M_{g}c_{v}),\qquad g∈G, |  | (3)
+
+其中 M_{g} 掩蔽直接编码相应目标的上下文坐标，例如预测事件行为时的关系频率。因此，局部溯源结构由结构化上下文签名提供，而非通过图消息传递或近似重复的目标特征获得。
+
+为防止高维行为组主导训练，模型在良性实体上以维度归一化目标拟合：
+
+| L_{pred}=\frac{1}{|V_{tr}||G|}\sum_{v∈ V_{tr}}\sum_{g∈G}\frac{1}{d_{g}}\sum_{j=1}^{d_{g}}SmoothL1\!\left(b_{v,j}^{(g)},\widehat{b}_{v,j}^{(g)}\right), |  | (4)
+
+残差正态性评分。针对每种实体类型 e，从良性拟合数据流的留出部分估计残差中心 \boldsymbol{\mu}_{e} 和收缩协方差矩阵 \widehat{\boldsymbol{\Sigma}}_{e}。在随后时间上不相交的良性校准数据流上，我们使用这些冻结的统计量计算残差分数，并构造类型特定的经验分数分布 F_{e}。Ledoit–Wolf 收缩在残差维度相关时稳定协方差估计。对于样本数少于 n_{\min} 的实体类型，检测器使用相应的池化良性残差统计量和池化校准分布。
+
+具体地，预测残差、联合异常分数和逐坐标边际归因计算如下：
+
+| \displaystyle r_{v} | \displaystyle=b_{v}-concat_{g∈G}f_{\theta^{*}}^{(g)}(M_{g}c_{v}), |  | (5)
+| \displaystyle\widetilde{r}_{v} | \displaystyle=r_{v}-\boldsymbol{\mu}_{e(v)}, |
+| \displaystyle a_{v} | \displaystyle=\widetilde{r}_{v}\odot\left(\widehat{\boldsymbol{\Sigma}}_{e(v)}^{-1}\widetilde{r}_{v}\right),\qquad s(v)=1^{T}a_{v}. |
+
+联合分数考虑了残差坐标之间的相关性。检测器根据 |a_{j}(v)| 对坐标排序，以识别对分数影响最大的行为；这些贡献是证据归因，不是攻击语义标签。
+
+证据选择。我们将类型校准的异常百分位定义为 q(v)=F_{e(v)}(s(v))。阈值判定先于确定性的 PG 级预算：
+
+| \displaystyle E_{t} | \displaystyle=\{v∈ V_{t}:q(v)≥\eta_{ctx}\}, |  | (6)
+ | \displaystyle B_{t} | \displaystyle=\min\!\left(B_{\max},\lceil\rho|V_{t}|\rceil\right), |
+ | \displaystyle S_{t} | \displaystyle=Top_{\min(B_{t},|E_{t}|)}(E_{t};q). |
+
+百分位相同时依据稳定实体连接标识符打破平局。因此，良性 PG 可能产生空种子集，而不会被迫贡献异常实体。被选实体若满足 q(v)≥\eta_{anc}>\eta_{ctx}，则标记为锚点并激活调查团队；否则作为上下文载体输出。上下文载体保留较弱证据，但不能独立激活调查。
+
+面向证据的输出。对每个 v∈S_{t}，检测器输出其分数、校准百分位、种子角色以及 m 个最大的边际归因。关联边根据归因匹配的关系、对端百分位、最早原始时间戳和稳定边 ID 确定性排序。入向和出向的一跳边交错排列，之后剩余 B_{edge} 预算用于两跳扩展。重复的 PG 边连同其原始引用只存储一次，所有检索到的边都保持在 G_{t} 内；在未解析底层时间戳之前，绝不推断时序或因果顺序。
+
+V-C 调查团队
+
+调查团队利用检测器给出的临时 IDS 种子和有界溯源上下文，将这些局部信号提升为社区级证据，保存在 FMG 中，并逐步构建有证据支持的 APT 攻击主干。该团队由主智能体、辅助智能体和确定性控制器组成。控制器持有持久状态并提交调查决策。
+
+V-C 1 取证内存图构建
+
+为了将因 PG 边界或长时间间隔而分离的证据重新连接起来，CA3 维护一张 FMG G^{C}=(V^{C},E^{C})。由控制器维护的构建器将每个由拓扑定义的社区实体化为一个 FMG 节点，并且只接纳经证据门控的边。FMG 节点是观测到的证据容器，不是推断出的攻击步骤；其记录保留范围元数据、检测器标注、边界证据和存档引用，具体规定见表 II。检测器分数用于确定检查优先级，但不被解释为攻击概率。
+
+表 II：可复现的运行期 FMG 与调查记录。
+
+记录 | 必需字段 | 构建/接纳门控
+社区 | ID；PG/时间/主机范围；种子 ID、分数与角色；带类型的关系；边界实体；子链/存档引用 | 构建器实体化观测到的日志；检测器只标注证据
+因果边 | 有向端点；谱系事件或有界溯源路径；时间戳；原始引用 | FMG 构建器解析出一个非空且时间一致的因果见证
+身份边 | 端点；持久实体；端点事件；时间戳；原始引用 | 构建器验证两个端点上的活动；仅用于检索
+证据卡 | 卡片类型；证据/社区 ID；未提交状态 | 控制器分组已解析的证据；绝不修改 FMG
+台账条目 | 主张/缺口/任务/裁决/动作；执行者；轮次；输入状态哈希 | 控制器在追加前校验模式和引用
+
+设 W_{\rho}(C_{i},C_{j}) 为针对关系类型 \rho 解析出的原始见证。CA3 仅在下列条件成立时接纳一条 FMG 边：
+
+| e_{ij}^{\rho}\!\in\!E^{C}\iff W_{\rho}(C_{i},C_{j})\!\neq\!\emptyset \land TimeValid(W_{\rho})=1. |  | (7)
+
+对于因果边，W_{\rho} 是一个观测到的谱系事件或有界有向溯源路径。对于身份边，W_{\rho} 是同一持久实体在分裂社区或相邻社区之间依时间顺序排列的活动。这里的已验证核心身份，是已被控制器支持的保留主张引用过的持久实体 ID；对于 IC 恢复，合格身份是已解析的入口主张和首个本地效应主张所引用的持久流 ID 或主体 ID。身份边是面向检索的时间缝合，不是攻击转移：其首次使用必须与已验证核心相交，后续连续缝合必须延续一个合格的、有见证的身份。实体匹配只产生候选；文本相似度、LLM 置信度、ATT&CK 相似度或共现关系都不能满足式 7。每条被接纳的边都保留一份带版本的见证证书。
+
+图 4：THEIA（E3）中见证门控的跨社区检索示意。匹配到的实体 Proc_xdev 先提议将 C09 作为 C06 的延续候选。只有在把共享实体解析为两个端点上时间一致的原始事件之后，CA3 才接纳一条身份连续性 FMG 边。
+
+增量记忆。当新日志到达时，构建器将其中涉及的社区实体化，并在复用现有记录和见证的同时重新评估关联依赖。LLM 生成的主张、缺口、桥接候选和裁决都存放在只追加的调查台账中；回滚只选择较早的台账状态，不改写取证事实。
+
+V-C 2 基于 FMG 的分层调查
+
+图 5 展示了一个分层推理流程的运行实例。FMG 提供全局结构，而原始踪迹留在证据档案中，只在有界验证时被激活。CA3 在三个层次上推理：(i) 战役层维护初始失陷覆盖、阶段约束和开放的左侧时间前沿；(ii) 主干层维护保留的社区转移、备选方案和连通性缺口；(iii) 证据层解析实体动作、时间戳和原始事件引用。这一分层保留了全局视图，同时不把完整 FMG、溯源图或日志流放入 LLM 上下文。
+
+感兴趣社区（COI）调度。CA3 不遍历完整 FMG，而是依据固定的字典序证据优先级来调度感兴趣社区（COI）。在初始化时，具有锚点、更强的信任边界证据和更高的校准检测器证据的社区被优先处理；时间戳更早和稳定社区 ID 用于打破平局。对于活动前沿，CA3 只搜索有见证的相邻社区，优先考虑因果事件关系而非身份连续关系，其次偏好时间缝合更少、跳数更少的路径。违反已验证核心身份门的路径保持未解析状态，而不会仅凭图连通性被提升。不使用学习得到的权重函数。
+
+主智能体–辅助智能体分层推理协议。对于每个 COI，台账归约器构造一个战役快照，其中包含保留的主干、已支持和未解析的主张、开放前沿、可用范围和证据引用。对于 IC 分析，控制器还将已解析的证据编组为未提交的入口卡、回连卡和本地效应卡。轮次内局部引用（例如 C01 和 E04）避免智能体输出中出现畸形的长标识符，并在任何台账追加之前确定性地解析为持久 ID。
+
+主智能体接收快照、选定社区、有见证的 FMG 关系、证据卡和检索到的上下文。随后它提出主干变更、缺口或范围请求，但不提交这些内容。每一轮都从 FMG 和台账重新加载。当需要验证时，控制器公开一张带类型任务卡，其中限定允许的问题和证据范围；主智能体最多选择一张卡。辅助智能体依据所引用的档案切片返回 supported、refuted 或 unknown，并且不能扩大任务范围。
+
+证据门控的主干精化。
+
+遗漏恢复在观测到的社区和有界档案切片中搜索一个带类型缺口，该缺口的端点、时间范围、方向和所需见证均已指定。桥接保持待定，直到其引用满足 FMG 接纳门；CA3 绝不创建一个假想社区来补全预期的 ATT&CK 序列。
+
+主干去噪从保留的主干中撤下缺乏支持的支线，而不从 FMG 中撤下。撤下需要可经证据核查的矛盾或冲突；检测器分数和 ATT&CK 相似度不足以支持撤下，裁决为 unknown 时该支线保持未解析。
+
+主干验证要求时间顺序与连通性、每条时间缝合都具备已验证核心连续性，以及每次攻击转移都有一条被接纳的因果见证。控制器在应用保留、撤下或暂缓之前解析辅助智能体的引用；语义连贯性和 ATT&CK 覆盖可以指导缺口，但不能替代取证证据。
+
+图 5：证据门控的分层调查示意。主智能体基于由 FMG 导出的战役快照进行推理，并发出一个有界验证任务，该任务只为辅助智能体解锁所引用的原始证据切片。确定性控制器校验双方输出，将有见证的桥接和投影变更提交到调查台账，并选择下一个前沿，或输出攻击摘要图。
+
+V-C 3 渐进式调查控制
+
+该模块解析当前单主机调查的上游入口边界，并在证据门满足时停止进一步向后扩展。
+
+算法 1 概述了该过程。
+
+预算 B 限制每个检查点的推理轮数，而不是历史时间窗口的数量，并在时间窗口成功激活后重置。
+
+这里，Y=(H,\Gamma,U) 包含提议的更新、带类型缺口和一个可选任务；Z 包含当前轮由控制器解析出的见证；\textsc{AssessIC}(S,Z) 将这些见证与 S 中汇总的先前已提交证据联合评估；A_{T}=\{\texttt{terminate},\texttt{suspend}\}。ValidateAgent 校验模式、解析轮次内局部引用并强制范围；一次失败的修复会变成一条记录在案的 unknown 空操作。只有在任务 U 通过校验时才调用辅助智能体。CommitRound 记录智能体提议和裁决及其状态，但状态变更只来自控制器解析出的见证、前沿和动作。
+
+算法 1 证据门控的分层调查
+
+入口边界识别。对于本文实例化的面向公共服务 IC 配置，控制器赋予五种确定性状态之一：未解析出入口证据时为 absent；有信任边界入口但没有已验证本地效应时为 attempted；入口具有时间一致的回连或本地效应时为 probable；已解析的入口卡、回连卡和本地效应卡形成实体关联序列时为 supported；已验证的身份证据或时间证据与某个必需关系矛盾时为 conflicted。对于面向公共服务的场景，本地效应可以是有界范围内一条因果关联的写—执行序列。ATT&CK 检索可以解释或提示缺失的证据，但不能改变 IC 状态，也不能充当取证见证。
+
+带类型的前沿与动作。控制器维护三类关键前沿。验证前沿表示无效或冲突的证据，或一种竞争性解释，并公开一张带类型的 verify_claim 任务卡 U。如果主智能体选择该卡，辅助智能体在进入控制前解析它；否则该前沿保持开放，并阻塞任何依赖该未解析主张的状态变更。连通性前沿表示两个保留步骤之间没有见证的转移或缺失的社区，并触发 retrieve_bridge。当 IC 状态低于 supported 且更早的时间区间尚未被检查时，入口前沿保持存在；它触发 extend_left。控制器先解决验证前沿，后解决连通性前沿，并且只在两者都无法从当前档案切片解决时才扩展时间范围。一个身份连续性候选只有在满足以下条件时才能推进入口前沿：方向更早、与保留的主干或带类型缺口端点相接、携带时间一致的原始事件见证，并延续一个依据控制器已验证核心主张而合格的实体。在 IC 变为 supported 之后，入口到主干的连通性是终止的必要条件；在入口仍未解析时，它不是发出 extend_left 的前提条件。
+
+控制器仅在以下条件全部满足时返回 terminate：（i）IC 状态受支持；（ii）存在一条有见证的路径，将该入口证据连接到保留的以种子为中心的攻击主干；（iii）该路径上每个保留的攻击转移都由一条已接纳的因果事件 FMG 边支持；（iv）不存在能够改变从入口到种子解释的未解决冲突或关键前沿。只有控制器解析其引用且 FMG 构建器按式 7 接纳后，辅助智能体返回的原始事件路径才满足条件（iii）。这里的终止表示当前单主机调查的上游入口边界已经解析，并不表示已经观察到后续所有攻击活动行为。如果更早的证据不可获得或动作预算耗尽，控制器返回 suspend 并记录未解决的前沿。对于 extend_left，采集器请求前一个时间窗口，FMG 逐步更新，新的快照启动下一轮。因此，每一轮仅在当前调查状态支持时才请求更早的证据。
+
+VI 评估
+
+为全面评估 CA3 的性能，我们提出以下研究问题（RQ）：
+
+RQ1：CA3 检测 APT 相关实体的有效性如何？
+
+RQ2：CA3 重建 APT 的有效性如何？
+
+RQ3：给定固定的攻击活动关联种子，在历史攻击边界未知时，CA3 如何控制渐进式 APT 调查？
+
+RQ4：CA3 的每个关键组件如何贡献整体性能？
+
+RQ5：CA3 对其超参数是否敏感？
+
+RQ6：CA3 的计算开销是多少？
+
+VI-A 实验设置
+
+VI-A 1 数据集
+
+我们在四个 DARPA 数据集上评估 CA3，如表 III 所示。DARPA E3 [22] 和 DARPA E5 [23] 分别来自 DARPA 第三次和第五次透明计算对抗演练。参照先前工作 [4, 8, 7]，我们采用两个常用的 E3 主机：CADETS 和 THEIA。DARPA E5 包含初始的良性数据生成阶段，随后是 TA5.1 在企业级测试环境中模拟新型和既有 APT 开展的一系列对抗活动。参照 KAIROS [5]，我们采用 E5 中的两个主机，即 CADETS 和 ClearScope。正如 KAIROS [5] 所指出的，先前评估可能使用粗粒度节点标签，有时甚至包含真实攻击节点的 2 跳邻居，这可能导致召回率和精确率显得过于有利。为此，我们采用 ORTHRUS [37] 的细粒度标签来获得节点级攻击标注。
+
+表 III：评估所用四个数据集的统计信息。
+
+数据集 | 节点数 | 边数 | 攻击节点数 | 数据时间跨度
+CADETS (E3) | 688.42K | 7,930.77K | 68 | 04-06 ~04-13 (192h)
+THEIA (E3) | 635.18K | 18,275.63K | 118 | 04-10 ~04-12 (72h)
+CADETS (E5) | 10,742.16K | 906,846.86K | 123 | 05-08 ~05-17 (240h)
+ClearScope (E5) | 144.37K | 131,107.43K | 51 | 05-08 ~05-17 (240h)
+
+VI-A 2 基线方法
+
+我们采用五个代表性基线方法。针对 RQ1，我们将 CA3 与 FLASH [7]、KAIROS [5]、MAGIC [38]、ORTHRUS [37] 和 OCR-APT [4] 进行比较。我们在本地依据其公开实现复现全部五个基线方法，并使用共享评估流程评估其节点级输出。具体而言，我们在相同的预定义测试区间内评估所有方法，使用相同的主机和原始实体标识符对其进行规范化，并对照 ORTHRUS [37] 提供的相同细粒度标签评分。每个基线方法保留其原生模型、训练、校准和后处理流程。为保证公平，OCR-APT 与 CA3 使用相同的基础 LLM。针对 RQ2，我们保留 FLASH、KAIROS 和 ORTHRUS，这些方法会生成适合重建评估的显式攻击图。我们执行其公开实现，并在共享重建协议下评估其原生图输出。2 OCR-APT 未纳入 RQ2，因为其最终调查输出主要是 APT 叙述或报告，而非攻击摘要图。MAGIC 未纳入，因为它不提供攻击重建输出。
+
+VI-A 3 指标
+
+（i）对于检测，每种方法的最终节点级预测集合按主机和原始实体标识符进行规范化，并在相同的预定义测试区间内对照相同的细粒度真实标签进行评估。我们使用共享评估实现报告精确率、召回率和 F1 分数。（ii）对于重建，每种方法的输出和每个由标签定义的攻击活动均被规范化为节点集合与边集合。节点由所在主机和原始实体标识符确定；边是在共享关系分类体系下去重后的有向、带类型三元组（source,relation,target）。真实标签节点遵循 ORTHRUS [37] 的细粒度标签，边在每个固定攻击活动区间内由 PG 导出。
+
+预测图与真实图在时间上存在非空重叠时，通过最大化节点交集总数的一对一匹配进行配对；每个未匹配的图均得分为零。参照 SAURONEYES [8]，我们定义
+
+| Jac_{X}(G,\hat{G})=\frac{|X(G)∩ X(\hat{G})|}{|X(G)∪ X(\hat{G})|},\quad X∈\{V,E\}, |  | (8)
+
+其中，Node-Jac（X=V）评估实体恢复，Edge-Jac（X=E）评估有向、带类型关系恢复。二者在每次运行内先对匹配和未匹配的图进行宏平均，然后在多次运行间取平均。
+
+表 IV：CA3 与基线方法的节点级检测结果。
+TP/FP/FN 为多次重复运行的四舍五入均值，指标由各次运行的值平均得到。
+最佳和次佳平均 F1 分数分别以粗体和下划线标出。
+
+数据集 | 方法 | TP/FP/FN | 精确率 | 召回率 | F1 分数
+CADETS (E3) | FLASH | 13/2,381/55 | <0.01 | 0.19 | 0.01
+ | KAIROS | 0/9/68 | 0.00 | 0.00 | 0.00
+ | MAGIC | 63/79,766/5 | <0.01 | 0.93 | <0.01
+ | ORTHRUS | 25/23/43 | 0.52 | 0.37 | 0.43
+ | OCR-APT | 36/559/32 | 0.06 | 0.53 | 0.11
+ | CA3-Det | 51/3,705/17 | 0.01 | 0.75 | 0.03
+ | CA3-Full | 55/102/13 | 0.35 | 0.81 | 0.49
+THEIA (E3) | FLASH | 22/32,082/96 | <0.01 | 0.19 | <0.01
+ | KAIROS | 4/0/114 | 1.00 | 0.03 | 0.07
+ | MAGIC | 115/394,906/3 | <0.01 | 0.97 | <0.01
+ | ORTHRUS | 48/11/70 | 0.81 | 0.41 | 0.54
+ | OCR-APT | 50/1,109/68 | 0.04 | 0.42 | 0.08
+ | CA3-Det | 75/5,145/43 | 0.01 | 0.64 | 0.03
+ | CA3-Full | 82/57/36 | 0.59 | 0.69 | 0.64
+CADETS (E5) | FLASH | 45/33,941/78 | <0.01 | 0.37 | <0.01
+ | KAIROS | 0/6/123 | 0.00 | 0.00 | 0.00
+ | MAGIC | 123/3,110,714/0 | <0.01 | 1.00 | <0.01
+ | ORTHRUS | 2/10/121 | 0.17 | 0.02 | 0.03
+ | OCR-APT | 63/925/60 | 0.06 | 0.51 | 0.11
+ | CA3-Det | 54/6,482/69 | <0.01 | 0.44 | 0.02
+ | CA3-Full | 58/793/65 | 0.07 | 0.47 | 0.12
+ClearScope (E5) | FLASH | 15/4,552/36 | <0.01 | 0.29 | <0.01
+ | KAIROS | 1/3/50 | 0.25 | 0.02 | 0.04
+ | MAGIC | 51/139,385/0 | <0.01 | 1.00 | <0.01
+ | ORTHRUS | 4/8/47 | 0.33 | 0.08 | 0.13
+ | OCR-APT | 25/692/26 | 0.03 | 0.49 | 0.07
+ | CA3-Det | 37/2,415/14 | 0.02 | 0.73 | 0.03
+ | CA3-Full | 38/412/13 | 0.08 | 0.75 | 0.15
+
+VI-A 4 实现
+
+实验在一台配备 Intel Core i7-13700KF 处理器、两块 NVIDIA RTX 3090 GPU 和 256 GB 内存的工作站上进行。CA3 使用 Python 3.12 和 PyTorch 2.5.1 实现。检测器使用具有 64 个隐藏单元的单隐藏层 MLP，以 Adam（lr=10^{-3}，批大小 8192）和 Smooth-L1 损失训练四个轮次；实体条件残差协方差使用 Ledoit–Wolf 收缩估计。拟合与校准不使用攻击标签，所有参数在测试前冻结。CA3 使用 GPT-5.5（gpt-5.5-2026-04-23）（推理强度：中；温度：0；最大输出 token 数：1024）。主智能体和辅助智能体仅接收匿名化证据，不接收攻击标签或真实攻击叙述，并交换通过模式校验的 JSON 输出，最多进行一次格式修复尝试，同时由确定性控制器验证证据引用并提交状态转移。检测器结果在五个随机种子（即 7、19、42、43、45）上取平均，依赖 LLM 的结果在五次独立运行上取平均。
+
+VI-B 节点级 APT 检测性能（RQ1）
+
+表 IV 报告了节点级 APT 检测结果。CA3-Full 是 CA3 的主要输出，表示经过调查时细化后保留的最终攻击相关实体。CA3-Det 作为内部参考给出，表示细化前的临时 IDS 种子；除非上下文载体被独立选为种子，否则我们不会将其计为正预测。我们在相同测试范围内对照相同的真实标签评估两种 CA3 变体。
+为保证公平，在 RQ1 中，我们对 CA3 使用全范围模式，并处理预定义测试区间内的所有时间窗口。
+证据验证和控制器中介的提交保持启用；我们在 RQ3 中评估渐进式范围控制。
+
+图 6：选定 E3 攻击窗口中的标签细化（时间显示在上方）。各列分别为 CADETS 和 THEIA；各行分别显示延迟标注实现前后在固定实体坐标上的预测。CADETS 覆盖选定的 PG 窗口；THEIA 覆盖社区 C23/C36/C38。
+
+在共享本地评估协议下，CA3-Full 在全部四个数据集上取得最高 F1 分数。在 E3-CADETS 和 E3-THEIA 上，其 F1 分数分别为 0.49 和 0.64，而最强的基线方法 ORTHRUS 分别为 0.43 和 0.54。CA3-Full 在两个数据集上均以较低的精确率获得较高的召回率。在 E5-CADETS 和 E5-ClearScope 上，其 F1 分数分别为 0.12 和 0.15，超过最强基线方法 OCR-APT（0.11）和 ORTHRUS（0.13）。尽管如此，其在 E5 上的低精确率表明仍存在大量假阳性。MAGIC 获得高召回率，但产生大量假阳性，而 KAIROS 在 E3-THEIA 上 1.00 的精确率对应较低的召回率分数。
+
+与 CA3-Det 相比，CA3-Full 在四个数据集上分别将假阳性减少 97.2%、98.9%、87.8% 和 82.9%。相应的真阳性数量分别从 51 增加到 55、从 75 增加到 82、从 54 增加到 58、从 37 增加到 38。因此，细化在全部四个数据集上同时提高了精确率和召回率，假阳性大幅减少，检测到的攻击相关实体净增长较小。这支持延迟标注策略在应对挑战 1 方面的作用。
+
+为进一步说明选定攻击窗口内的细化过程，图 6 跟踪两个单次运行评估案例（种子 19），展示两个局部 E3 案例中从 CA3-Det 到 CA3-Full 的实体级预测。在 E3-CADETS 中，细化移除了 152 个假阳性并找回了两个假阴性，且未引入新错误。在 E3-THEIA 中，细化找回了 25 个假阴性并移除了一个假阳性，同时引入了一个新假阳性。两个案例均未丢失先前检测到的攻击相关实体。因此，两个案例中纠正后的预测数量都超过新引入的错误数量，其中选定 CADETS 案例的收益主要来自去噪，选定 THEIA 案例的收益主要来自找回。
+
+VI-C APT 重建性能（RQ2）
+
+表 V 使用 Node-Jac 和 Edge-Jac 比较重建的攻击图。
+在 RQ2 中，我们执行所有重建基线方法的公开实现，并在相同协议下评估其原生图输出。具体而言，我们将每个输出映射到规范实体表示，执行一对一的时间攻击活动匹配，并为未匹配的预测图或真实图赋予零分。
+
+表 V：CA3 与基线方法的 APT 重建结果。
+
+DARPA E3
+
+方法 | CADETS | THEIA
+节点-Jac | 边-Jac | 节点-Jac | 边-Jac
+FLASH | 0.16 | 0.11 | 0.18 | 0.15
+KAIROS | <0.01 | <0.01 | 0.03 | 0.03
+ORTHRUS | 0.33 | 0.29 | 0.36 | 0.31
+CA3 | 0.65 | 0.52 | 0.60 | 0.48
+
+DARPA E5
+
+方法 | CADETS | ClearScope
+节点-Jac | 边-Jac | 节点-Jac | 边-Jac
+FLASH | 0.13 | 0.10 | 0.11 | 0.06
+KAIROS | <0.01 | <0.01 | 0.04 | <0.01
+ORTHRUS | 0.05 | 0.03 | 0.04 | 0.03
+CA3 | 0.29 | 0.21 | 0.36 | 0.28
+
+CA3 在全部四个数据集上均取得最高的节点-Jac 和边-Jac。与各数据集上的最强基线相比，CA3 将节点-Jac 提高 0.16–0.32，将边-Jac 提高 0.11–0.23。ORTHRUS 在两个 E3 数据集上仍具竞争力，但在 E5 上明显退化，而 FLASH 在 E5 上给出最强的基线结果。这一变化与第 VI-B 节中观察到的检测质量和可用溯源证据差异一致。
+
+关键在于，CA3 的增益在边-Jac 下依然保持，而边-Jac 要求重建的攻击图保留有向、带类型的溯源关系，而非仅恢复与攻击相关的实体。因此结果表明，CA3 同时提升了实体覆盖率和结构保真度，在难度更高的 E5 数据集上也是如此。
+
+表 VI：盲历史访问下已登记攻击活动轨迹的条件式渐进范围控制结果。红色下标表示相对于表 V 全范围结果的 Jac 相对下降（%）。
+
+数据集 | 策略 | ASR | ESR | DSR | 节点-Jac | 边-Jac
+CADETS (E3) | Fixed-k | 0.20 | 0.47 | 0.33 | 0.29_{↓55.4%} | 0.18_{↓65.4%}
+ | Recompute | 0.53 | 0.27 | 0.20 | 0.47_{↓27.7%} | 0.36_{↓30.8%}
+ | CA3 | 0.87 | 0.00 | 0.13 | 0.63_{↓3.1%} | 0.51_{↓1.9%}
+THEIA (E3) | Fixed-k | 0.20 | 0.50 | 0.30 | 0.30_{↓50.0%} | 0.21_{↓56.3%}
+ | Recompute | 0.50 | 0.30 | 0.20 | 0.42_{↓30.0%} | 0.32_{↓33.3%}
+ | CA3 | 0.80 | 0.00 | 0.20 | 0.60 | 0.48
+CADETS (E5) | Fixed-k | 0.10 | 0.60 | 0.30 | 0.09_{↓69.0%} | 0.05_{↓76.2%}
+ | Recompute | 0.40 | 0.30 | 0.30 | 0.18_{↓37.9%} | 0.11_{↓47.6%}
+ | CA3 | 0.70 | 0.10 | 0.20 | 0.24_{↓17.2%} | 0.18_{↓14.3%}
+ClearScope (E5) | Fixed-k | 0.20 | 0.50 | 0.30 | 0.12_{↓66.7%} | 0.07_{↓75.0%}
+ | Recompute | 0.50 | 0.30 | 0.20 | 0.23_{↓36.1%} | 0.14_{↓50.0%}
+ | CA3 | 0.80 | 0.00 | 0.20 | 0.36 | 0.28
+
+图 7：THEIA（E3）上的渐进调查。CA3 依次纳入 30 分钟历史窗口；为便于阅读省略 W3–W92。红色元素表示真正例，紫色元素表示假正例，青色元素表示假负例，同时覆盖实体与活动。
+
+VI-D 渐进式 APT 调查中的性能（RQ3）
+
+全范围模式假设已采集的审计记录覆盖所有 APT 阶段。我们改为在盲历史访问下，以 30 分钟为窗口评估条件式范围控制任务。给定与某个已登记攻击活动关联的固定临时种子，每条轨迹从包含该种子的最新已登记窗口开始，并按控制器批准的每次 extend_left 恰好激活一个先前窗口。每个检查点最多允许 B=8 轮推理；该预算在成功扩展后重置。历史扩展预算覆盖已登记的先前窗口序列，并满足 B_exp≥max(k,d*)。
+
+在执行策略之前，我们登记这样一批轨迹：其由标签导出的入口证据位于某个更早的可用窗口中，并通过有向、按时间排序的见证路径连接到固定初始种子。标签仅用于定义该条件队列及其离线 oracle；被评估的策略既得不到标签，也得不到入口证据和 oracle 深度。oracle 深度 d* 是已激活范围包含入口证据及其通向种子的见证路径的最早扩展位置。我们报告准确停止率（ASR）、提前停止率（ESR）和延迟停止率（DSR），分别对应在 d* 处、d* 之前和 d* 之后停止，即准确、提前和延迟；预算耗尽计入延迟。该队列包含三条 CADETS（E3）轨迹，以及 THEIA（E3）、CADETS（E5）和 ClearScope（E5）各两条轨迹，每条轨迹运行五次。
+
+我们将 CA3 与两种参考范围控制策略比较。Fixed-k 使用 k=48（24 小时），该值在不相交的开发集上通过最小化到开发集 oracle 深度的平均绝对距离选定，并总是在恰好 k 次扩展后停止。Recompute 遵循与 CA3 相同的窗口顺序、证据门、控制器条件、基础 LLM、提示以及每检查点预算，但在每个检查点根据当前所有已激活证据重建取证内存图（FMG）、攻击主干、调查账本和约简状态。表 V 中的全范围结果作为重建参照。
+
+表 VI 显示，在已登记的合格轨迹中，CA3 的 ASR（0.70–0.87）高于另外两种参考策略。CA3 仅在 CADETS（E5）上出现提前停止错误，其余的停止错误主要是延迟停止。在这种条件式范围控制设定下，CA3 很少在标签定义的入口边界之前终止，这支持了它在攻击活动相关种子确定之后管理渐进历史扩展的能力（对应挑战 3）。相比之下，Fixed-k 在 0.47–0.60 的运行中提前终止，说明固定的历史深度无法适应这些已登记轨迹的不同入口边界。
+
+最终重建结果呈现相似规律。CA3 在 THEIA（E3）和 ClearScope（E5）上的 Jac 与全范围结果一致。在 CADETS（E3）上，较小的下降可能源于运行间波动。相比之下，CADETS（E5）的下降更为明显，分别为 17.2% 和 14.3%，这与其观察到的提前停止相符：提前停止使入口实体和桥接关系无法访问。Fixed-k 和 Recompute 的下降幅度更大，分别为 50.0–76.2% 和 27.7–50.0%。延迟停止主要增加调查开销，当额外上下文随后被剪除时，对图保真度的影响有限。总体而言，在已登记的合格轨迹上，CA3 在多数运行中识别出最早充分调查边界，同时基本保持接近全范围的重建质量。
+
+图 7 展示了一条 THEIA（E3）运行实例的追踪过程。从 W1 中的后期阶段证据出发，由于前驱链仍不完整，CA3 继续向前回溯。W2 恢复了 gtcache 和持久化产物链，但原始入口仍未确定。在评估被省略的中间检查点后，W93 仍不足以终止。激活 W94 将最早的 Firefox 入口连接到下游攻击主干，使控制器能够在 oracle 边界处停止。剩余的假正例和假负例表明，准确停止关注的是边界识别，而非无错误重建。
+
+图 8：CA3 及其变体在四个数据集上的平均性能。
+
+VI-E 消融研究（RQ4）
+
+我们在全范围设定下开展消融研究，以将组件效应与渐进停止的影响分离。所有变体使用相同的数据划分、随机种子、基础模型和证据预算，且除非被明确消融，均保留相同的检测器、FMG、证据检索流程、确定性控制器、见证验证门和状态提交规则。
+
+我们考察四个变体。w/o Group Masking 将每个组专属掩码 M_g 替换为单位矩阵，同时保留相同的签名、预测器和残差校准。w/o Evidence Attributes 保留 FMG 拓扑、社区标识、时间范围和证据引用，但移除检测器标注和行为属性。w/o FMG 用规模匹配的先前调查轮次滚动记忆替换结构化的 FMG 状态。w/o Hierarchical Reasoning 用单一统一的 LLM 智能体替换按角色分工的主智能体—辅助智能体协议，由该智能体同时执行全局主干推理和有界局部验证。
+
+如图 8 所示，最大退化出现在去除 FMG 时：F1 从 0.390 降至 0.232，节点-Jac 和边-Jac 分别下降 38.3% 和 39.1%。去除分层推理同样使 F1 下降 30.3%、节点-Jac 下降 29.1%、边-Jac 下降 27.9%。这些结果表明，滚动式智能体记忆无法替代 FMG 提供的显式长程证据组织。在受控的证据与状态管理流程下，将全局主干推理与有界局部验证分离，也优于把两种功能交给单一统一智能体。结合第 VI-C 节中 CA3 在四个数据集上的最佳重建结果，消融结果为应对挑战 2 的原始设计提供了支持：在保持基于证据的局部验证的同时，重新连接碎片化的长程证据。
+
+图 9：CA3 在四个数据集上不同超参数下的平均性能。红色虚线标出默认设置。
+
+VI-F 参数敏感性分析（RQ5）
+
+CA3 在默认设置附近保持相对稳定的检测性能。当 γ=0.75–1.25 时，F1 在 0.365 到 0.390 之间变化；当 η_ctx=0.94–0.96 时，F1 在 0.359 到 0.390 之间变化。重建质量的波动更为明显，反映出社区粒度和保留上下文的重要性。更粗或更细的划分会降低图重叠度，而过严的上下文选择可能移除后续验证和细化所需的较弱证据。
+
+预算参数呈现更清晰的性能平台。增大 ρ 初期会提升证据覆盖率，在 7.5%–10% 时结果相近。类似地，当 B 增至 8 时性能显著提升，到 10 时变化很小。因此，CA3 能容忍默认值附近的中等参数变化，尤其在证据预算和动作预算方面；不过过于严格的设置会导致明显退化。默认配置在测试范围内提供了有效的检测与重建。
+
+VI-G 计算开销分析（RQ6）
+
+表VII报告了CA3在全范围访问和固定调查预算下的开销。处理时间包括本地处理、调查、API等待和重试，不包含一次性的检测器准备。FMG存储不包含归档的原始踪迹，token计数包括两个智能体以及有记录用量的重试。在四个数据集上，FMG构建耗时22.56–271.30 s，需要50.18–602.45 MiB存储。token消耗变化较小，输入token为48.3–54.9K，输出token为16.2–19.2K。
+
+图10在单独的E3-CADETS实验中，比较了增量FMG更新与在八个历史窗口上重建FMG。两种策略使用相同的冻结检测器和执行设置，接收相同的证据，并在每个检查点执行一轮新的分层调查。在这次配对执行中，增量更新将累计处理与调查时间从337.45 s降至142.41 s（57.8%），包括初始化。总体而言，这些结果支持CA3用于长程APT渐进调查的潜力，因为FMG状态复用降低了纳入额外历史证据的成本。
+
+表VII：CA3在全范围访问下的计算开销。
+
+指标 | CADETS（E3） | THEIA（E3） | CADETS（E5） | ClearScope（E5）
+FMG构建（s） | 22.56 | 60.12 | 271.30 | 40.67
+FMG节点/边（K） | 29.5/25.6 | 50.1/47.3 | 103.5/94.1 | 38.1/33.6
+FMG存储（MiB） | 50.18 | 130.25 | 602.45 | 75.93
+主机峰值内存（GiB） | 10.42 | 10.25 | 10.50 | 10.37
+端到端时间（s） | 802.15 | 1667.43 | 6582.65 | 1058.20
+输入/输出token（K） | 48.7/16.2 | 50.5/18.7 | 54.9/19.2 | 48.3/16.6
+
+图10：E3-CADETS上的FMG状态复用开销：（a）本地更新时间；（b）累计处理与调查时间，包括初始化。在八个历史窗口上进行的一次配对执行。
+
+VII 讨论
+
+VII-A 局限性
+
+首先，尽管CA3通过FMG连接分散的证据，其评估仍限于四个公开数据集。真实APT可能涉及更长的休眠期后重新活动[39]，这些基准测试无法完全表示。因此需要在更长的时间跨度、不完整日志和跨主机活动上进一步验证。当前的渐进控制器解决单主机调查的上游入口边界，而非跨主机APT活动的完成。此外，RQ3停止结果以从活动相关种子初始化的注册轨迹为条件，因此不估计未过滤告警流上的端到端调查工作量。
+
+其次，CA3仍依赖所选基础LLM进行规划和推理。证据门控控制防止无支持的提议直接修改保留的主干，但并不确保智能体识别每个相关线索或选择最有效的验证任务。缺失证据或无效推理可能因此延迟边界识别或使调查未解决。不同基础LLM和运行条件下的可靠性需要进一步评估。
+
+VII-B 未来工作
+
+我们计划构建一个受控的长时APT测试平台，具有延长的休眠期、不规则的日志可用性和跨主机依赖。这将支持对CA3的证据检索、渐进控制和状态复用机制进行更真实的评估和改进。
+
+另一个方向是将演化的CTI纳入调查工作流。先前工作强调了外部威胁知识在将可疑活动置于上下文中的价值[6, 40]。除了当前的ATT&CK上下文，此类情报有助于确定未解决前沿的优先级并制定针对性验证任务。然而，来自CTI的假设在影响重建主干之前必须对照原始事件见证进行检查。这保持了CA3在可扩展证据检索与LLM推理之间的分离。
+
+VIII 结论
+
+本文提出CA3。延迟标注将检测器输出视为临时种子，并在调查过程中细化实体标签。FMG组织有见证的跨时间窗口依赖，使主智能体能够对全局攻击主干进行推理，辅助智能体能够验证有界的本地证据。证据门控控制器管理调查状态更新和向后扩展。实证结果显示最终实体标注和攻击重建得到改进，而从固定活动相关种子初始化的条件渐进评估比参考策略停止得更准确。开销分析进一步说明复用调查状态的收益，支持CA3作为调查APT的有前景框架。
+
+参考文献
+
+[1] A. Happe and R. Cito (2026) Can llms hack enterprise networks? autonomous assumed breach penetration-testing active directory networks. ACM Transactions on Software Engineering and Methodology 35 (6), pp. 1–54. [2] Y. Chen, M. Cui, D. Wang, Y. Cao, P. Yang, B. Jiang, Z. Lu, and B. Liu (2024) A survey of large language models for cyber threat detection. Computers & Security 145, pp. 104016. [3] B. Zhang, Y. Gao, B. Kuang, C. Yu, A. Fu, and W. Susilo (2025) A survey on advanced persistent threat detection: a unified framework, challenges, and countermeasures. ACM Computing Surveys 57 (3), pp. 62:1–62:36. [4] A. Aly, E. Mansour, and A. M. Youssef (2025) OCR-apt: reconstructing apt stories from audit logs using subgraph anomaly detection and llms. In Proceedings of the 2025 ACM SIGSAC Conference on Computer and Communications Security, pp. 261–275. [5] Z. Cheng, Q. Lv, J. Liang, Y. Wang, D. Sun, T. Pasquier, and X. Han (2024) Kairos: practical intrusion detection and investigation using whole-system provenance. In 2024 IEEE Symposium on Security and Privacy, pp. 3533–3551. [6] A. Sang, Y. Wang, J. Jia, L. Yang, P. Feng, L. Zhou, and J. Ma (2025) Resist dependency explosion in attack investigation with splittable tag propagation and aggregation. IEEE Transactions on Dependable and Secure Computing 22 (6), pp. 7729–7745. [7] M. U. Rehman, H. Ahmadi, and W. U. Hassan (2024) FLASH: a comprehensive approach to intrusion detection via provenance graph representation learning. In 2024 IEEE Symposium on Security and Privacy (SP), pp. 3552–3570. [8] W. Qiao, W. Wu, S. Liu, Y. Feng, Z. Wang, J. Liu, T. Li, B. Jiang, Z. Lu, and B. Liu (2025) SAURONEYES: disentangling voluminous logs to unveil camouflaged attack intentions. IEEE Transactions on Information Forensics and Security 20, pp. 11744–11758. [9] H. Ding, J. Zhai, Y. Nan, and S. Ma (2023) AIRTAG: towards automated attack investigation by unsupervised learning with log texts. In Proceedings of the 32nd USENIX Security Symposium (USENIX Security 23), pp. 373–390.
+
+[10] A. Alsaheel, Y. Nan, S. Ma, L. Yu, G. Walkup, Z. B. Celik, X. Zhang, and D. Xu (2021) ATLAS: a sequence-based learning approach for attack investigation. In 30th USENIX Security Symposium (USENIX Security 21), pp. 3005–3022.
+
+[11] M. Zhong, M. Lin, C. Zhang, and Z. Xu (2024) A survey on graph neural networks for intrusion detection systems: methods, trends and challenges. Computers & Security 141, pp. 103821. [12] B. Mao, J. Liu, Y. Lai, and M. Sun (2021) MIF: a multi-step attack scenario reconstruction and attack chains extraction method based on multi-information fusion. Computer Networks 198, pp. 108340. [13] W. Qiao, Y. Feng, T. Li, Z. Zhang, Z. Xu, Z. Ma, Y. Shen, J. Ma, and Y. Liu (2025) Slot: provenance-driven apt detection through graph reinforcement learning. In Proceedings of the 2025 ACM SIGSAC Conference on Computer and Communications Security (CCS ’25), pp. 963–977. [14] P. Fang, P. Gao, C. Liu, E. Ayday, K. Jee, T. Wang, Y. Ye, Z. Liu, and X. Xiao (2022) Back-propagating system dependency impact for attack investigation. In Proceedings of the 31st USENIX Security Symposium (USENIX Security), pp. 2461–2478.
+
+[15] Z. Xu, P. Fang, C. Liu, X. Luo, Y. Wen, and D. Meng (2022) DEPCOMM: graph summarization on system audit logs for attack investigation. In 2022 IEEE Symposium on Security and Privacy (SP), pp. 540–557. [16] A. Goyal, G. Wang, and A. Bates (2024) R-caid: embedding root cause analysis within provenance-based intrusion detection. In Proceedings of the 45th IEEE Symposium on Security and Privacy (S&P 2024), pp. 3515–3532. [17] F. Yang, J. Xu, C. Xiong, Z. Li, and K. Zhang (2023) ProGrapher: an anomaly detection system based on provenance graph embedding. In 32nd USENIX Security Symposium (USENIX Security 23), pp. 4355–4372.
+
+[18] Y. Ji, S. Lee, E. Downing, W. Wang, M. Fazzini, T. Kim, A. Orso, and W. Lee (2017) Rain: refinable attack investigation with on-demand inter-process information flow tracking. In Proceedings of the 2017 ACM SIGSAC Conference on Computer and Communications Security, pp. 377–390. [19] Y. Ji, S. Lee, M. Fazzini, J. Allen, E. Downing, T. Kim, A. Orso, and W. Lee (2018) Enabling refinable cross-host attack investigation with efficient data flow tagging and tracking. In Proceedings of the 27th USENIX Security Symposium, pp. 1705–1722.
+
+[20] Y. Liu, M. Zhang, D. Li, K. Jee, Z. Li, Z. Wu, J. Rhee, and P. Mittal (2018) Towards a timely causality analysis for enterprise security. In 2018 Network and Distributed Systems Security (NDSS) Symposium, pp. 1–15. [21] E. Spens and N. Burgess (2026) Hippocampo-neocortical interaction as compressive retrieval-augmented generation. Nature Communications 17, pp. 7971. [22] DARPA (2018) Transparent computing engagement 3 data release. Note: https://github.com/darpa-i2o/Transparent-Computing
+
+[23] DARPA (2020) Transparent computing engagement 5 data release. Note: https://github.com/darpa-i2o/Transparent-Computing
+
+[24] S. M. Milajerdi, R. Gjomemo, B. Eshete, R. Sekar, and V. N. Venkatakrishnan (2019) HOLMES: real-time APT detection through correlation of suspicious information flows. In 2019 IEEE Symposium on Security and Privacy (SP), pp. 1137–1152. [25] S. Li, F. Dong, X. Xiao, H. Wang, F. Shao, J. Chen, Y. Guo, X. Chen, and D. Li (2024) NODLINK: an online system for fine-grained apt attack detection and investigation. In Proceedings of the Network and Distributed System Security Symposium (NDSS), [26] S. Wang, Z. Wang, T. Zhou, H. Sun, X. Yin, D. Han, H. Zhang, X. Shi, and J. Yang (2022) THREATRACE: detecting and tracing host-based threats in node level through provenance graph learning. IEEE Transactions on Information Forensics and Security 17, pp. 3972–3987. [27] J. Zeng, X. Wang, J. Liu, Y. Chen, Z. Liang, T. Chua, and Z. L. Chua (2022) SHADEWATCHER: recommendation-guided cyber threat analysis using system audit records. In 2022 IEEE Symposium on Security and Privacy (SP), pp. 489–506. [28] L. Wang, X. Shen, W. Li, Z. Li, R. Sekar, H. Liu, and Y. Chen (2025) Incorporating gradients to rules: towards lightweight, adaptive provenance-based intrusion detection. In Proceedings of the Network and Distributed System Security Symposium (NDSS), [29] M. N. Hossain, S. Sheikhi, and R. Sekar (2020) Combating dependence explosion in forensic analysis using alternative tag propagation semantics. In 2020 IEEE Symposium on Security and Privacy (SP), pp. 1139–1155. [30] J. Tang, Y. Gao, X. Li, J. Li, S. Yu, and B. Fang (2025) FALCON: adaptive cross-domain apt attack investigation with federated causal learning. In Proceedings of the Forty-First Conference on Uncertainty in Artificial Intelligence (UAI 2025), Proceedings of Machine Learning Research, Vol. 286, pp. 4113–4131.
+
+[31] T. Zhu, W. He, T. Chen, J. Zhang, M. Lv, H. Li, A. Zheng, J. Zheng, M. Ma, X. Zheng, Z. Weng, and S. Wu (2025) LinTracer: an efficient tracking system for cyberattack chains fusing entity and event semantics. Computers & Security 154, pp. 104413. [32] W. U. Hassan, M. A. Noureddine, P. Datta, and A. Bates (2020) OmegaLog: high-fidelity attack investigation via transparent multi-layer log analysis. In 2020 Network and Distributed Systems Security (NDSS) Symposium, [33] T. Pasquier, X. Han, M. Goldstein, T. Moyer, D. Eyers, M. Seltzer, and J. Bacon (2017) Practical whole-system provenance capture. In Proceedings of the 2017 Symposium on Cloud Computing (SoCC ’17), pp. 405–418. [34] A. Bates, D. (. Tian, K. R.B. Butler, and T. Moyer (2015) Trustworthy whole-system provenance for the linux kernel. In 24th USENIX Security Symposium (USENIX Security 15), Washington, D.C., pp. 319–334.
+
+[35] R. Paccagnella, P. Datta, W. U. Hassan, A. Bates, C. W. Fletcher, A. Miller, and D. Tian (2020) Custos: practical tamper-evident auditing of operating systems using trusted execution. In NDSS, [36] R. Paccagnella, K. Liao, D. Tian, and A. Bates (2020) Logging to the danger zone: race condition attacks and defenses on system audit frameworks. In Proceedings of the ACM SIGSAC Conference on Computer and Communications Security (CCS), pp. 1551–1574. [37] B. Jiang, T. Bilot, N. El Madhoun, K. Al Agha, A. Zouaoui, S. Iqbal, X. Han, and T. Pasquier (2025) ORTHRUS: achieving high quality of attribution in provenance-based intrusion detection systems. In 34th USENIX Security Symposium (USENIX Security 25), pp. 7173–7192.
+
+[38] Z. Jia, Y. Xiong, Y. Nan, Y. Zhang, J. Zhao, and M. Wen (2024) MAGIC: detecting advanced persistent threats via masked graph representation learning. In 33rd USENIX Security Symposium (USENIX Security 24), pp. 5197–5214.
+
+[39] B. Zhang, Y. Gao, C. Yu, B. Kuang, Z. Zhang, H. Kim, and A. Fu (2025) TAPAS: an efficient online apt detection with task-guided process provenance graph segmentation and analysis. In 34th USENIX Security Symposium (USENIX Security 25), pp. 607–624.
+
+[40] W. Cheng, T. Zhu, T. Chen, Q. Yuan, J. Ying, H. Li, C. Xiong, M. Li, M. Lv, and Y. Chen (2025) CRUcialG: reconstruct integrated attack scenario graphs by cyber threat intelligence reports. IEEE Transactions on Dependable and Secure Computing 22 (6), pp. 6345–6360.

@@ -1,0 +1,26 @@
+{
+  "id": "020588660e32",
+  "title": "重新思考面向安全溯源的捕获：Recap 的 LSM 捕获设计与评估",
+  "url": "https://arxiv.org/abs/2612.23988v1",
+  "checked_at": "2027-01-01T02:51:18+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "summary_path": "curated/020588660e32.txt",
+  "source_path": "curated/020588660e32.source.txt",
+  "transcript_path": "curated/020588660e32.transcript.txt",
+  "qc_original_path": "qc/originals/020588660e32.md",
+  "summary_sha256": "215a38a55f630869469dab0248bf41ccf350e5870a5b66fb437047bf83c7cc21",
+  "source_sha256": "49c2ff67bb38bc8ae81d42bfe007344f2f81d590ac1767071936d4eeeb8faa80",
+  "transcript_sha256": "094c10021d9335a441373cedef155fb96f3203a3348429871b8b9936f0de7ef9",
+  "issues": [],
+  "blocked_excerpts": [],
+  "notes": "译文第2035行的“8→4→38→4→3”沿用了本地原文第2839行的重复公式提取文本；原文及译文正文均写明三阶段为8、4、3。属于原有提取格式残留，不作为拦截依据。",
+  "source_quotes": [],
+  "dismissed_issues": [
+    {
+      "severity": "block",
+      "type": "factual_error",
+      "detail": "事实错误：原文 HPO 调度方案为 8→4→3，译文误写成“8→4→38→4→3”，多出并打乱了阶段数字。"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "id": "6c9cf81113fe",
+  "title": "iOS Forensic Toolkit 10.11 借 usbliter8 新增 Apple Watch S4/S5 与第二代 Apple TV 4K 提取",
+  "url": "https://blog.elcomsoft.com/2026/09/iot-forensics-on-the-rise-extracting-more-apple-watch-apple-tv-and-homepod-models",
+  "checked_at": "2027-01-01T02:38:45+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash；人工对照原文与页面截图核实",
+  "verdict": "block",
+  "summary_path": "curated/6c9cf81113fe.txt",
+  "source_path": "curated/6c9cf81113fe.source.txt",
+  "transcript_path": "curated/6c9cf81113fe.transcript.txt",
+  "qc_original_path": "qc/originals/6c9cf81113fe.md",
+  "summary_sha256": "886bc869304e038e3edbb25e55615d5984dc9c8dfa6c8f54d9cf23399bc217d3",
+  "source_sha256": "e6d927110999e8d260e3589da41e06ef93bb5c4736500e032ac334d741678ec6",
+  "transcript_sha256": "f1a069e0e87e7e7bf1472f8df31b93cad713da47ee0d40f1d151538d80804c87",
+  "issues": [
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文仅列出“iOS Forensic Toolkit 10.14: app data extraction for iOS 27 and the iPhone 18 range”，以及2026年11月27日的“iOS Forensic Toolkit 10.14 adds agent-based file system extraction for current-generation iOS 27”；并未说该版本是2026年12月、支持iOS/iPadOS 27.0至27.2.1、M5芯片iPad Pro或以双agent拆分适配旧系统，这些均为原文没有的内容，日期也与原文的11月27日不符。"
+    }
+  ],
+  "blocked_excerpts": [
+    "历史脉络对照：本库后续条目显示"
+  ],
+  "pi_issues": [
+    {
+      "severity": "block",
+      "type": "fabrication",
+      "detail": "编造：原文仅列出“iOS Forensic Toolkit 10.14: app data extraction for iOS 27 and the iPhone 18 range”，以及2026年11月27日的“iOS Forensic Toolkit 10.14 adds agent-based file system extraction for current-generation iOS 27”；并未说该版本是2026年12月、支持iOS/iPadOS 27.0至27.2.1、M5芯片iPad Pro或以双agent拆分适配旧系统，这些均为原文没有的内容，日期也与原文的11月27日不符。"
+    }
+  ],
+  "manual_checked_at": "2027-01-01T02:50:20+08:00",
+  "pi_blocked_excerpts": [
+    "历史脉络对照：本库后续条目显示"
+  ]
+}

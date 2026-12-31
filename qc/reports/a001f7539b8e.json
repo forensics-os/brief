@@ -1,0 +1,20 @@
+{
+  "id": "a001f7539b8e",
+  "title": "取证可答性：AI Agent 记录何时能支撑一项主张",
+  "url": "https://arxiv.org/abs/2612.02531v1",
+  "checked_at": "2027-01-01T02:50:32+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "summary_path": "curated/a001f7539b8e.txt",
+  "source_path": "curated/a001f7539b8e.source.txt",
+  "transcript_path": "curated/a001f7539b8e.transcript.txt",
+  "qc_original_path": "qc/originals/a001f7539b8e.md",
+  "summary_sha256": "81704fa6f8795f182ab322a68dfedc5e7c7c71b95aa93ffd3788d98e840c82c8",
+  "source_sha256": "bb64c308925c05ca45833a5ad01bfdb491d099a99db74ed3be4554accddb3add",
+  "transcript_sha256": "96dd69f3aabd4a4601e9435ff121aa902b385c0b27eaf12bda21e4f96a02e9d4",
+  "issues": [],
+  "blocked_excerpts": [],
+  "notes": "整篇审核后人工复核，原文完整，未发现拦截级错误。",
+  "source_quotes": [],
+  "dismissed_issues": []
+}
