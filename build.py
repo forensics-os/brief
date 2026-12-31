@@ -4,12 +4,13 @@
 - 严格校验 qc/status.json 中过审（pass / approved_by_human）且正文 SHA-256 未改动的条目
 - 完整保留审稿原文（优先读取 qc/originals/<id>.md，回退 curated/<id>.source.txt），不取消原文标签
 - 生成静态阅读站 site/（参照 EvilIrving/mediabrief-daily 模板：.nojekyll、index.html、items.json、sw.js、txt/）
-- 更新本地 SQLite FTS5 历史脉络库 data/history.db 与 curated_meta.json
+- 更新 curated_meta.json 中的发布状态
 - 加 --deploy 将 site/ 提交推送至 GitHub Pages 分支（默认 gh-pages），不改动或重写 main 分支 git 历史
 - 部分条目未通过时，照常发布其余合格条目并明确报告具体阻塞
 """
 
 from __future__ import annotations
+
 
 import argparse
 import json
@@ -27,7 +28,6 @@ if str(ROOT) not in sys.path:
 from lib.config import (
     DEFAULT_SITE_URL,
     SITE_DIR,
-    TRACES_DIR,
     curated_source_path,
     curated_summary_path,
     curated_transcript_path,
@@ -37,16 +37,8 @@ from lib.config import (
     qc_original_path,
     sha256_file,
 )
-from lib.feishu import format_published_brief, send_markdown
-from lib.harness import GrantKey, RunStatus, ToolAccess, TraceRecorder
 from lib.site_template import SW_JS, render_index_html
-from lib.state import (
-    delete_history_item,
-    load_meta,
-    load_qc_status,
-    save_meta,
-    upsert_history_item,
-)
+from lib.state import load_meta, load_qc_status, save_meta
 
 
 def _verify_ready_for_publish(entry: dict, qc_status: dict) -> tuple[bool, str]:
@@ -273,12 +265,6 @@ def main() -> int:
     p.add_argument("--deploy", action="store_true", help="将 site/ 推送到 GitHub Pages 分支（默认 gh-pages）")
     p.add_argument("--branch", default=os.environ.get("DEPLOY_BRANCH", "gh-pages"), help="部署分支名（默认 gh-pages）")
     p.add_argument("--remote", default=os.environ.get("DEPLOY_REMOTE", "origin"), help="Git 远端名（默认 origin）")
-    p.add_argument("--push", action="store_true", help="将本次新发布条目推送飞书")
-    p.add_argument("--repush", action="store_true", help="配合指定 ID 重新推送已发布条目到飞书")
-    p.add_argument("--dry-run", action="store_true", help="飞书仅演练不真实发送")
-    p.add_argument("--chat-id", help="指定飞书群 chat_id")
-    p.add_argument("--user-id", help="指定飞书私聊 open_id")
-    p.add_argument("--as", dest="identity", choices=["bot", "user"], help="飞书身份")
     args = p.parse_args()
 
     meta = load_meta()
@@ -295,7 +281,6 @@ def main() -> int:
         qc_verdict = (qc_status["items"].get(item_id) or {}).get("verdict")
         if status == "unpublished" or qc_verdict == "unpublished":
             entry["status"] = "unpublished"
-            delete_history_item(item_id)
             continue
         if status == "rejected" or qc_verdict == "rejected":
             entry["status"] = "rejected"
@@ -312,8 +297,6 @@ def main() -> int:
             ok, reason = _verify_ready_for_publish(entry, qc_status)
             if ok:
                 all_published.append(entry)
-                if args.repush and item_id in target_ids:
-                    newly_published.append(entry)
             else:
                 blocked.append((item_id, reason))
             continue
@@ -328,22 +311,8 @@ def main() -> int:
                 all_published.append(entry)
             else:
                 blocked.append((item_id, reason))
-        elif status in ("ready", "drafted", "qc_blocked", "fetch_failed"):
+        elif status in ("ready", "awaiting_check", "drafted", "qc_blocked", "fetch_failed"):
             blocked.append((item_id, f"未达发布条件（当前状态: {status}）"))
-
-    for entry in all_published:
-        sum_path = curated_summary_path(entry["id"])
-        if sum_path.exists():
-            upsert_history_item(
-                item_id=entry["id"],
-                title=entry.get("title_zh") or entry.get("title", ""),
-                source=entry.get("feed_name") or "",
-                category=entry.get("category") or "",
-                entities=entry.get("entities") or [],
-                url=entry.get("url") or "",
-                published_at=entry.get("published_at") or "",
-                summary=sum_path.read_text(encoding="utf-8"),
-            )
 
     index_path = build_site(all_published)
     meta_after = json.dumps(meta.get("items", {}), ensure_ascii=False, sort_keys=True)
@@ -353,47 +322,12 @@ def main() -> int:
     site_url = os.environ.get("SITE_BASE_URL", DEFAULT_SITE_URL)
     print(f"[选刊] 静态站已构建：{index_path}（累计 {len(all_published)} 条，本次新增 {len(newly_published)} 条）")
 
-    granted: list[str] = []
     if args.deploy:
-        granted.append(GrantKey("deploy_gh_pages").key())
-    if args.push:
-        granted.append(GrantKey("feishu_push").key())
-    recorder = TraceRecorder(agent_name="build", prompt_version="v2", granted_keys=granted)
-
-    if args.deploy:
-        changed, sha = recorder.run_tool(
-            "deploy_gh_pages",
-            ToolAccess.WRITE,
-            lambda: deploy_site_branch(SITE_DIR, remote=args.remote, branch=args.branch),
-            arguments={"remote": args.remote, "branch": args.branch},
-        )
+        changed, sha = deploy_site_branch(SITE_DIR, remote=args.remote, branch=args.branch)
         if changed:
             print(f"[选刊] 已部署至 {args.remote}/{args.branch}（commit {sha}）| 网站：{site_url}")
         else:
             print(f"[选刊] 站点内容无变化（{args.remote}/{args.branch} 已在 {sha}）| 网站：{site_url}")
-
-    if args.push and newly_published:
-        for entry in newly_published:
-            sum_text = curated_summary_path(entry["id"]).read_text(encoding="utf-8")
-            md = format_published_brief(entry, sum_text)
-            qc_hash = (qc_status["items"].get(entry["id"]) or entry.get("qc") or {}).get("summary_sha256", "")[:12]
-            res = recorder.run_tool(
-                "feishu_push",
-                ToolAccess.WRITE,
-                lambda text=md, eid=entry["id"], qh=qc_hash: send_markdown(
-                    text,
-                    chat_id=args.chat_id,
-                    user_id=args.user_id,
-                    identity=args.identity,
-                    idempotency_seed=f"publish:{eid}:{qh}",
-                    dry_run=args.dry_run,
-                ),
-                arguments={"id": entry["id"], "dry_run": args.dry_run},
-            )
-            mode = "演练(dry-run)" if args.dry_run else "已推送飞书"
-            print(f"  - {entry['id']} {mode}: {json.dumps(res, ensure_ascii=False)[:180]}")
-
-    recorder.finalize(RunStatus.COMPLETED, save_dir=TRACES_DIR)
 
     if blocked:
         print(f"\n[选刊] 以下 {len(blocked)} 条因未通过质量门禁未发布（其余合格条目已照常发布）：")

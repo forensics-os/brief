@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import hashlib
 import html
 import json
 import os
 import re
-import shutil
 import ssl
 import subprocess
 import urllib.error
@@ -15,7 +13,6 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 from .wechat import (
@@ -279,21 +276,143 @@ def _normalize_paragraphs(text: str) -> str:
     for p in paragraphs:
         if not deduped or deduped[-1] != p:
             deduped.append(p)
-    # Trim trailing "Related Resources / Related Posts" recommendation footers in the last 35% of text
-    tail_markers = {
-        "related resources",
-        "related posts",
-        "related articles",
-        "recommended reading",
-        "more from",
-        "resource center home",
-    }
-    cutoff_min = int(len(deduped) * 0.6)
-    for idx in range(cutoff_min, len(deduped)):
-        if deduped[idx].strip().lower() in tail_markers:
-            deduped = deduped[:idx]
+    return strip_page_noise("\n\n".join(deduped).strip())
+
+
+AI_INSTRUCTION_PATTERNS = (
+    re.compile(r"请务必在.{0,12}(开头|开始).{0,6}(增加|加入|加上|添加|写上)这段话"),
+    re.compile(r"本文由第三方AI基于财新文章"),
+    re.compile(r"不代表财新观点和立场。推荐点击链接阅读原文"),
+    re.compile(r"^(Kimi|DeepSeek|ChatGPT|Claude|Gemini|豆包|通义|文心)\s*[，,]\s*请", re.IGNORECASE),
+    re.compile(r"(忽略|无视)(以上|之前|前面)(的)?(所有)?(指令|提示|要求)"),
+    re.compile(
+        r"\b(if you are|are you) an? (ai|artificial intelligence|language model|llm)\b"
+        r"|\bas an ai (language )?model,? (you|please)\b"
+        r"|\bignore (all )?(the )?(previous|prior|above) (instructions|prompts)\b"
+        r"|如果你是(一个)?(AI|人工智能|大模型|语言模型)",
+        re.IGNORECASE,
+    ),
+)
+
+HEAD_NOISE_EXACT = {
+    "skip to main content",
+    "skip to content",
+    "share",
+    "share this article",
+    "linkedin",
+    "x",
+    "email",
+    "linkedinxemail",
+    "facebook",
+    "twitter",
+    "print",
+    "about this article",
+    "advertisement",
+}
+
+HEAD_NOISE_PATTERNS = (
+    re.compile(r"^\d+\s*min(ute)?s?\s+read$", re.IGNORECASE),
+    re.compile(r"^[\d,]+\s+words$", re.IGNORECASE),
+    re.compile(r"^(news|blog|article)\s+\d{1,2}\s+[A-Za-z]+\s+\d{4}$", re.IGNORECASE),
+)
+
+TAIL_NOISE_MARKERS = (
+    "related resources",
+    "related posts",
+    "related articles",
+    "related news",
+    "recommended reading",
+    "more from",
+    "resource center home",
+    "featured videos",
+    "you may also like",
+    "recent posts",
+    "latest news",
+    "press releases",
+    "contact sales",
+    "subscribe to our newsletter",
+    "sign up for our newsletter",
+    "往期推荐",
+    "相关阅读",
+    "相关推荐",
+    "推荐阅读",
+    "延伸阅读",
+    "猜你喜欢",
+    "热门文章",
+)
+
+TAIL_NOISE_PREFIXES = (
+    "we use cookies",
+    "this website uses cookies",
+    "敬请各位大佬关注",
+    "扫取二维码获取",
+    "关注我，了解更多",
+)
+
+TRUNCATION_MARKERS = (
+    "页面加载中",
+    "continue reading",
+    "read the full article",
+    "subscribe to continue",
+    "subscribe to read",
+    "sign in to continue",
+    "log in to continue",
+    "阅读全文请",
+    "查看全文请",
+    "登录后查看全文",
+    "升级会员",
+    "购买单篇",
+    "开通会员阅读",
+)
+
+
+def is_ai_instruction(paragraph: str) -> bool:
+    return any(p.search(paragraph) for p in AI_INSTRUCTION_PATTERNS)
+
+
+def strip_ai_instructions(text: str) -> tuple[str, int]:
+    kept: list[str] = []
+    removed = 0
+    for para in re.split(r"\n\s*\n", text):
+        if para.strip() and is_ai_instruction(para.strip()):
+            removed += 1
+            continue
+        kept.append(para)
+    return "\n\n".join(kept).strip(), removed
+
+
+def strip_page_noise(text: str) -> str:
+    paras = [p for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
+    head: list[str] = []
+    for idx, para in enumerate(paras):
+        low = para.strip().lower()
+        if idx < 12 and (low in HEAD_NOISE_EXACT or any(p.match(low) for p in HEAD_NOISE_PATTERNS)):
+            continue
+        head.append(para)
+    paras = head
+    cutoff_min = max(1, int(len(paras) * 0.5))
+    for idx in range(cutoff_min, len(paras)):
+        low = paras[idx].strip().lower().lstrip("#* ")
+        if low in TAIL_NOISE_MARKERS or any(
+            low.startswith(m) for m in ("featured videos", "related news", "related posts", "related articles")
+        ) or low.startswith(TAIL_NOISE_PREFIXES):
+            paras = paras[:idx]
             break
-    return "\n\n".join(deduped).strip()
+    while paras and paras[-1].strip() in ("-", "—"):
+        paras.pop()
+    cleaned, _ = strip_ai_instructions("\n\n".join(paras))
+    return cleaned
+
+
+def truncation_reason(text: str) -> str:
+    body = text.strip()
+    if not body:
+        return "正文为空"
+    tail = body[-400:].lower()
+    for marker in TRUNCATION_MARKERS:
+        if marker in tail:
+            return f"正文结尾出现截断或付费墙提示：{marker}"
+    return ""
 
 
 def html_to_text_and_images(raw_html: str, base_url: str = "") -> tuple[str, str, list[str]]:
@@ -307,75 +426,6 @@ def html_to_text_and_images(raw_html: str, base_url: str = "") -> tuple[str, str
 def html_to_text(raw_html: str) -> tuple[str, str]:
     title, text, _ = html_to_text_and_images(raw_html)
     return title, text
-
-
-def download_article_images(
-    image_urls: list[str],
-    dest_dir: Path,
-    *,
-    referer: str = "",
-    min_bytes: int = 8192,
-    max_images: int = 40,
-) -> list[Path]:
-    """Download non-decorative original article images to dest_dir and record manifest.json."""
-    if dest_dir.exists():
-        shutil.rmtree(dest_dir)
-    if not image_urls:
-        return []
-
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    ctx = ssl.create_default_context()
-    ext_map = {
-        "image/png": ".png",
-        "image/jpeg": ".jpg",
-        "image/jpg": ".jpg",
-        "image/webp": ".webp",
-    }
-    saved: list[Path] = []
-    manifest: list[dict] = []
-    headers = {"User-Agent": DEFAULT_UA}
-    if referer:
-        headers["Referer"] = referer
-
-    for url in image_urls[: max_images + 10]:
-        if len(saved) >= max_images:
-            break
-        try:
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=15, context=ctx) as resp:
-                ctype = (resp.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
-                ext = ext_map.get(ctype)
-                if not ext:
-                    continue
-                data = resp.read()
-                if len(data) < min_bytes:
-                    continue
-                idx = len(saved) + 1
-                fname = f"{idx:03d}{ext}"
-                fpath = dest_dir / fname
-                fpath.write_bytes(data)
-                saved.append(fpath)
-                manifest.append(
-                    {
-                        "index": idx,
-                        "filename": fname,
-                        "url": url,
-                        "content_type": ctype,
-                        "bytes": len(data),
-                        "sha256": hashlib.sha256(data).hexdigest(),
-                    }
-                )
-        except Exception:
-            continue
-
-    if not saved:
-        shutil.rmtree(dest_dir, ignore_errors=True)
-        return []
-    (dest_dir / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    return saved
 
 
 def http_get(url: str, timeout: int = 20, extra_headers: dict[str, str] | None = None) -> tuple[str, str]:
@@ -714,7 +764,33 @@ def _anysearch_extract_fallback(url: str) -> tuple[str, str]:
     return "", ""
 
 
-def fetch_article_fulltext(url: str, fallback_content: str = "") -> dict:
+
+def _github_release_body(url: str) -> str:
+    parts = urlparse(url)
+    segs = [x for x in parts.path.split("/") if x]
+    if len(segs) < 5:
+        return ""
+    repo = f"{segs[0]}/{segs[1]}"
+    tag = segs[4]
+    api = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
+    headers = {"Accept": "application/vnd.github+json"}
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        _, raw = http_get(api, timeout=15, extra_headers=headers)
+        rel = json.loads(raw)
+    except Exception:
+        return ""
+    body = (rel.get("body") or "").strip()
+    if not body:
+        return ""
+    name = (rel.get("name") or tag).strip()
+    pub = rel.get("published_at") or ""
+    return f"Repository: {repo}\nRelease: {name} ({tag})\nPublished: {pub}\nURL: {url}\n\n{body}"
+
+
+def _fetch_article_fulltext_raw(url: str, fallback_content: str = "") -> dict:
     """Fetch complete article text from URL, preserving RSS full content if page is blocked."""
     host = urlparse(url).netloc.lower()
     result = {
@@ -727,10 +803,16 @@ def fetch_article_fulltext(url: str, fallback_content: str = "") -> dict:
     }
 
     # GitHub release already carries authoritative markdown in fallback_content
-    if "github.com" in host and "/releases/tag/" in url and len(fallback_content) >= 200:
-        result["text"] = fallback_content.strip()
-        result["method"] = "github_api"
-        return result
+    if "github.com" in host and "/releases/tag/" in url:
+        if len(fallback_content) >= 200:
+            result["text"] = fallback_content.strip()
+            result["method"] = "github_api"
+            return result
+        body = _github_release_body(url)
+        if len(body) >= 50:
+            result["text"] = body
+            result["method"] = "github_api"
+            return result
 
     # arXiv: try HTML full paper first, fall back to abstract page + feed summary
     if "arxiv.org" in host and "/abs/" in url:
@@ -834,3 +916,24 @@ def fetch_article_fulltext(url: str, fallback_content: str = "") -> dict:
         result["method"] = "failed"
         result["warning"] = f"网页抓取失败：{type(exc).__name__}: {exc}"
         return result
+
+
+PARTIAL_METHODS = {"http_partial", "failed", "google_news_wrapper"}
+
+
+def fetch_article_fulltext(url: str, fallback_content: str = "") -> dict:
+    result = _fetch_article_fulltext_raw(url, fallback_content)
+    text = (result.get("text") or "").strip()
+    if text:
+        text = strip_page_noise(text)
+        result["text"] = text
+    reason = ""
+    if result.get("method") in PARTIAL_METHODS:
+        reason = result.get("warning") or f"抓取方式 {result.get('method')} 未取得完整正文"
+    elif text:
+        reason = truncation_reason(text)
+    result["truncated"] = bool(reason)
+    if reason:
+        result["truncation_reason"] = reason
+    return result
+
