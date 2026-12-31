@@ -81,6 +81,52 @@
     "author": "noreply@blogger.com (Kevin Pagano)"
   },
   {
+    "id": "8925497ab1e7",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "公众号：小谢取证",
+    "title": "2026 数证杯决赛团体赛｜AI鉴伪方向 WP（结尾附赛题）",
+    "link": "https://mp.weixin.qq.com/s/VxUoVgjzsXpuZ8fSLP_GMg",
+    "date": "2026-12-30",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/8925497ab1e7.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/8925497ab1e7.orig.txt"
+      }
+    ],
+    "added_at": "2027-01-01T03:01+08:00",
+    "title_zh": "2026 数证杯 AI 鉴伪决赛 33 题解析",
+    "author": "与秋学习之路"
+  },
+  {
+    "id": "803a4b168d17",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "公众号：小谢取证",
+    "title": "AI取证实战第43期| 实测Skydive能看得懂检材吗？",
+    "link": "https://mp.weixin.qq.com/s/wbj9VKcV1a4kAWeleRVRJA",
+    "date": "2026-12-21",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/803a4b168d17.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/803a4b168d17.orig.txt"
+      }
+    ],
+    "added_at": "2027-01-01T03:01+08:00",
+    "title_zh": "Skydive 语音操作超级取证大师实测",
+    "author": "小谢"
+  },
+  {
     "id": "fde242a00597",
     "kind": "curated",
     "type": "article",
