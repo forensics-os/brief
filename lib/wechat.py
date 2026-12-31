@@ -45,6 +45,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
+from .cdp import cdp_open_page_and_eval, discover_cdp_ws_url, get_cdp_base_url
 from .config import load_dotenv
 
 DEFAULT_WX_UA = (
@@ -552,13 +553,50 @@ def _normalize_doonsec_rows(
     return results
 
 
+def _fetch_doonsec_wechat_via_cdp(
+    targets: list[dict],
+    *,
+    per_account: int = 5,
+    timeout: int = 60,
+    cdp_url: str | None = None,
+) -> list[dict]:
+    """Query public Doonsec WeChat index through Chrome CDP inside an isolated BrowserContext."""
+    targets_json = json.dumps(targets, ensure_ascii=False)
+    eval_js = f"""
+(async (list) => {{
+  const out = {{}};
+  for (const acc of list) {{
+    try {{
+      const url = "/new/articles/?page=1&id=" + encodeURIComponent(acc.biz) + window.get_token();
+      const resp = await fetch(url);
+      out[acc.biz] = await resp.json();
+    }} catch (err) {{
+      out[acc.biz] = {{ code: -1, message: String(err), data: [] }};
+    }}
+  }}
+  return out;
+}})({targets_json})
+""".strip()
+    _, payload = cdp_open_page_and_eval(
+        "https://wechat.doonsec.com/account/",
+        eval_js,
+        wait_for_js="typeof window.get_token === 'function'",
+        wait_timeout=15.0,
+        cdp_url=cdp_url,
+        timeout=float(timeout),
+    )
+    if not isinstance(payload, dict):
+        raise RuntimeError(f"Chrome CDP 未返回有效 Doonsec JSON: {str(payload)[:200]}")
+    return _normalize_doonsec_rows(payload, targets, per_account)
+
+
 def fetch_doonsec_wechat_via_ego(
     accounts: list[dict],
     *,
     per_account: int = 5,
     timeout: int = 60,
 ) -> list[dict]:
-    """Query public Doonsec WeChat index through Ego Lite without any login or cookie."""
+    """Query public Doonsec WeChat index via Ego Lite or Chrome CDP without any login or cookie."""
     targets = [
         {"name": (a.get("name") or "").strip(), "biz": (a.get("biz") or "").strip(), "topic": a.get("topic", "")}
         for a in accounts
@@ -566,7 +604,20 @@ def fetch_doonsec_wechat_via_ego(
     ]
     if not targets:
         return []
+
+    load_dotenv()
+    backend = (os.environ.get("DOONSEC_BROWSER") or "auto").strip().lower()
     ego_bin = shutil.which("ego-browser")
+
+    if backend == "cdp" or (backend == "auto" and not ego_bin):
+        if discover_cdp_ws_url():
+            return _fetch_doonsec_wechat_via_cdp(targets, per_account=per_account, timeout=timeout)
+        if backend == "cdp":
+            raise RuntimeError(f"DOONSEC_BROWSER=cdp 但未检测到可用 Chrome CDP 端口 ({get_cdp_base_url()})")
+        raise RuntimeError(
+            f"未找到 ego-browser CLI，且未检测到可用 Chrome CDP 端口 ({get_cdp_base_url()})，无法拉取 Doonsec 公众号索引"
+        )
+
     if not ego_bin:
         raise RuntimeError("未找到 ego-browser CLI，无法拉取免登录 Doonsec 公众号索引")
 

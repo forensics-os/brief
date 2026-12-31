@@ -15,15 +15,15 @@
     },
     {
       "id": "nuix-official",
-      "title": "Nuix Official",
+      "title": "Nuix 动态聚合",
       "region": "overseas",
       "topic": "厂商动态",
-      "url": "https://www.nuix.com/rss.xml",
-      "type": "rss",
+      "url": "https://news.google.com/rss/search?q=Nuix+(forensics+OR+Neo+OR+Workstation+OR+AI)&hl=en-US&gl=US&ceid=US:en",
+      "type": "google_news_rss",
       "entities": ["Nuix", "Nuix Neo"],
       "lang": "en",
       "enabled": true,
-      "max_items": 10
+      "max_items": 8
     },
     {
       "id": "forensic-focus",

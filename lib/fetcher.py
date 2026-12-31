@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlparse
 
+from .cdp import cdp_fetch_rendered_html, discover_cdp_ws_url
 from .wechat import (
     extract_wechat_article_from_html,
     fetch_doonsec_wechat_via_ego,
@@ -553,6 +554,23 @@ def _parse_rss_or_atom(xml_text: str, feed: dict) -> list[FeedEntry]:
     return entries
 
 
+def _fetch_github_releases_atom(feed: dict) -> list[FeedEntry]:
+    repo = feed["repo"]
+    atom_url = f"https://github.com/{repo}/releases.atom"
+    _, xml_body = http_get(atom_url, timeout=15)
+    entries = _parse_rss_or_atom(xml_body, feed)
+    repo_short = repo.split("/")[-1].lower()
+    for entry in entries:
+        if repo_short not in entry.title.lower():
+            entry.title = f"{repo} {entry.title}"
+        if entry.full_content and not entry.full_content.startswith("Repository:"):
+            entry.full_content = (
+                f"Repository: {repo}\nRelease: {entry.title}\n"
+                f"Published: {entry.published}\nURL: {entry.url}\n\n{entry.full_content}"
+            ).strip()
+    return entries
+
+
 def _fetch_github_releases(feed: dict) -> list[FeedEntry]:
     repo = feed["repo"]
     max_items = int(feed.get("max_items", 3))
@@ -561,7 +579,12 @@ def _fetch_github_releases(feed: dict) -> list[FeedEntry]:
     token = os.environ.get("GITHUB_TOKEN", "").strip()
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    _, raw = http_get(url, timeout=15, extra_headers=headers)
+    try:
+        _, raw = http_get(url, timeout=15, extra_headers=headers)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (403, 429):
+            return _fetch_github_releases_atom(feed)
+        raise
     releases = json.loads(raw)
     entries: list[FeedEntry] = []
     for rel in releases[:max_items]:
@@ -721,6 +744,33 @@ def fetch_feed(feed: dict) -> tuple[list[FeedEntry], str | None]:
         return [], f"{type(exc).__name__}: {exc}"
 
 
+def _cdp_extract_fallback(url: str) -> tuple[str, str, str, list[str]]:
+    """Optional fallback for 403/JS-challenge/redirect pages via local Chrome CDP if available."""
+    if not discover_cdp_ws_url():
+        return "", "", "", []
+    try:
+        final_u, raw_html = cdp_fetch_rendered_html(url, wait_sec=2.0, timeout=30.0)
+        if not raw_html:
+            return "", "", "", []
+        title, text, imgs = html_to_text_and_images(raw_html, base_url=final_u)
+        lower_sample = text[:600].lower()
+        blocked = any(
+            marker in lower_sample
+            for marker in (
+                "access denied",
+                "just a moment",
+                "enable javascript and cookies",
+                "verify you are human",
+                "环境异常",
+            )
+        )
+        if not blocked and len(text) >= 400:
+            return final_u, title, text, imgs
+    except Exception:
+        pass
+    return "", "", "", []
+
+
 def _anysearch_extract_fallback(url: str) -> tuple[str, str]:
     """Optional fallback for 403/WAF-protected sites using local anysearch CLI if installed."""
     cli = os.environ.get(
@@ -827,8 +877,18 @@ def _fetch_article_fulltext_raw(url: str, fallback_content: str = "") -> dict:
         except Exception:
             pass
 
-    # Google News wrapper links do not carry direct article bodies
+    # Google News wrapper links do not carry direct article bodies; try CDP redirect resolution first
     if "news.google.com" in host:
+        cdp_u, cdp_title, cdp_text, cdp_imgs = _cdp_extract_fallback(url)
+        if len(cdp_text) >= 400:
+            result.update(
+                final_url=cdp_u or url,
+                title=cdp_title,
+                text=cdp_text,
+                image_urls=cdp_imgs,
+                method="cdp_redirect",
+            )
+            return result
         if len(fallback_content) >= 600:
             result.update(text=fallback_content.strip(), method="feed_fallback")
             return result
@@ -890,6 +950,15 @@ def _fetch_article_fulltext_raw(url: str, fallback_content: str = "") -> dict:
             result["image_urls"] = imgs
             result["method"] = "http_html"
             return result
+        if looks_blocked or len(extracted) < 300:
+            cdp_u, cdp_title, cdp_text, cdp_imgs = _cdp_extract_fallback(url)
+            if len(cdp_text) >= max(400, len(extracted)):
+                result["final_url"] = cdp_u or result["final_url"]
+                result["title"] = result["title"] or cdp_title
+                result["text"] = cdp_text
+                result["image_urls"] = cdp_imgs
+                result["method"] = "cdp_rendered"
+                return result
         if len(fallback_content) >= 400:
             result["text"] = fallback_content.strip()
             result["method"] = "feed_content"
@@ -901,6 +970,14 @@ def _fetch_article_fulltext_raw(url: str, fallback_content: str = "") -> dict:
         result["warning"] = "抓取到的正文偏短或受反爬限制，请核对 orig.txt 是否完整"
         return result
     except Exception as exc:
+        cdp_u, cdp_title, cdp_text, cdp_imgs = _cdp_extract_fallback(url)
+        if len(cdp_text) >= 400:
+            result["final_url"] = cdp_u or result["final_url"]
+            result["title"] = result["title"] or cdp_title
+            result["text"] = cdp_text
+            result["image_urls"] = cdp_imgs
+            result["method"] = "cdp_rendered"
+            return result
         as_title, as_text = _anysearch_extract_fallback(url)
         if len(as_text) >= 400:
             result["title"] = result["title"] or as_title
