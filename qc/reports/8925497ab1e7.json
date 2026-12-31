@@ -1,0 +1,19 @@
+{
+  "id": "8925497ab1e7",
+  "title": "2026 数证杯 AI 鉴伪决赛 33 题解析",
+  "url": "https://mp.weixin.qq.com/s/VxUoVgjzsXpuZ8fSLP_GMg",
+  "checked_at": "2027-01-01T03:01:19+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "summary_path": "curated/8925497ab1e7.txt",
+  "source_path": "curated/8925497ab1e7.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/8925497ab1e7.md",
+  "summary_sha256": "9ceaf16a9a8dc7c17a0005c9790e5e8f369e8fd1cde1ef0b8325303dc3b8e258",
+  "source_sha256": "958a3864af094bc4b8ffb49a23c336e3ed62a0195feacfa7cf094c19910761de",
+  "transcript_sha256": "",
+  "issues": [],
+  "blocked_excerpts": [],
+  "notes": "原文包含第1–33题的题干、答案和解析，并以小结结束，正文完整。第2题原文第307–313行本身不一致：答案BDEF对应6、3、8、4.wav，解析文字为6/3/4/9；总结采用答案BDEF对应的文件，未新增文件编号或另行给出确定结论。未引用本库其他条目。",
+  "source_quotes": []
+}

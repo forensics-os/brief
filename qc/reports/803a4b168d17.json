@@ -1,0 +1,19 @@
+{
+  "id": "803a4b168d17",
+  "title": "Skydive 语音操作超级取证大师实测",
+  "url": "https://mp.weixin.qq.com/s/wbj9VKcV1a4kAWeleRVRJA",
+  "checked_at": "2027-01-01T03:01:21+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "summary_path": "curated/803a4b168d17.txt",
+  "source_path": "curated/803a4b168d17.source.txt",
+  "transcript_path": "",
+  "qc_original_path": "qc/originals/803a4b168d17.md",
+  "summary_sha256": "70f19721def50f2c5e13a3abe61f4f4e7a20132b90fbe7c40c1f9881683719b7",
+  "source_sha256": "89e8dffceaa7b6a1254447934e7f20c2a221c051d2802019ce52926ca8ba4cb5",
+  "transcript_sha256": "",
+  "issues": [],
+  "blocked_excerpts": [],
+  "notes": "总结忠实于原文，工具、操作步骤、文件名、数字和时间一致。未引用本库其他条目。",
+  "source_quotes": []
+}

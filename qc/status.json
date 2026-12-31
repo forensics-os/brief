@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01T03:00:21+08:00",
+  "updated_at": "2027-01-01T03:01:36+08:00",
   "items": {
     "77540d3373c7": {
       "id": "77540d3373c7",
@@ -670,6 +670,40 @@
       "notes": "附录 S1–S6、表 S1–S12 均有对应译文；表 S10、S11 各有一行数值数量错误。另核实正文表 7、表 8 和 sdhash 段落存在错误。",
       "approved_at": "2027-01-01T03:00:21+08:00",
       "decision_note": "cain「一致了都发」：复审通过。上次 7 处错误均已改正；原文修改仅为格式调整，与 arXiv 2612.18282v1 PDF 一致；译文表 1–13、S1–S12 的行数、单元格数和数值与原文逐项一致；总结未改，引用数字与原文一致。"
+    },
+    "8925497ab1e7": {
+      "id": "8925497ab1e7",
+      "title": "2026 数证杯 AI 鉴伪决赛 33 题解析",
+      "verdict": "pass",
+      "method": "pi opencode-go/deepseek-v4.1-flash",
+      "checked_at": "2027-01-01T03:01:19+08:00",
+      "summary_sha256": "9ceaf16a9a8dc7c17a0005c9790e5e8f369e8fd1cde1ef0b8325303dc3b8e258",
+      "source_sha256": "958a3864af094bc4b8ffb49a23c336e3ed62a0195feacfa7cf094c19910761de",
+      "transcript_sha256": "",
+      "summary_path": "curated/8925497ab1e7.txt",
+      "source_path": "curated/8925497ab1e7.source.txt",
+      "transcript_path": "",
+      "qc_original_path": "qc/originals/8925497ab1e7.md",
+      "report_path": "qc/reports/8925497ab1e7.json",
+      "issue_count": 0,
+      "notes": "原文包含第1–33题的题干、答案和解析，并以小结结束，正文完整。第2题原文第307–313行本身不一致：答案BDEF对应6、3、8、4.wav，解析文字为6/3/4/9；总结采用答案BDEF对应的文件，未新增文件编号或另行给出确定结论。未引用本库其他条目。"
+    },
+    "803a4b168d17": {
+      "id": "803a4b168d17",
+      "title": "Skydive 语音操作超级取证大师实测",
+      "verdict": "pass",
+      "method": "pi opencode-go/deepseek-v4.1-flash",
+      "checked_at": "2027-01-01T03:01:21+08:00",
+      "summary_sha256": "70f19721def50f2c5e13a3abe61f4f4e7a20132b90fbe7c40c1f9881683719b7",
+      "source_sha256": "89e8dffceaa7b6a1254447934e7f20c2a221c051d2802019ce52926ca8ba4cb5",
+      "transcript_sha256": "",
+      "summary_path": "curated/803a4b168d17.txt",
+      "source_path": "curated/803a4b168d17.source.txt",
+      "transcript_path": "",
+      "qc_original_path": "qc/originals/803a4b168d17.md",
+      "report_path": "qc/reports/803a4b168d17.json",
+      "issue_count": 0,
+      "notes": "总结忠实于原文，工具、操作步骤、文件名、数字和时间一致。未引用本库其他条目。"
     }
   }
 }
