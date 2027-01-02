@@ -1,0 +1,17 @@
+{
+  "id": "db5834033e28",
+  "title": "Velociraptor 发布 0.77.5：抢先体验 MCP 服务器，收紧 API 证书认证",
+  "url": "https://github.com/Velocidex/velociraptor/releases/tag/v0.77.5",
+  "checked_at": "2027-01-02T09:40:40+08:00",
+  "method": "pi opencode-go/deepseek-v4.1-flash",
+  "verdict": "pass",
+  "summary_path": "curated/db5834033e28.txt",
+  "source_path": "curated/db5834033e28.source.txt",
+  "transcript_path": "curated/db5834033e28.transcript.txt",
+  "qc_original_path": "qc/originals/db5834033e28.md",
+  "summary_sha256": "cc6ed0be19ae0347a95a1c2456a7b1ad3daa18540cda8332f70162a1aedbea08",
+  "source_sha256": "7d6a739a9118a1ed4dbe745e4d45ce4f350f76f8504af4f7bbc5ae1f50a4915d",
+  "transcript_sha256": "b3c553d23eb4593ce495a28bd87654b1ec9fc3d2a4f22ff6bd0bb6532613fe2b",
+  "issues": [],
+  "blocked_excerpts": []
+}
