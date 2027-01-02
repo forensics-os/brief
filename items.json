@@ -181,6 +181,33 @@
     "author": "Yiren Chen, Xueying Han, Wentao Li, Wenhao Yan, Wei Qiao"
   },
   {
+    "id": "db5834033e28",
+    "kind": "curated",
+    "type": "article",
+    "category": "技术研究",
+    "source": "GitHub Releases: Velociraptor",
+    "title": "Velocidex/velociraptor Release 0.77.5",
+    "link": "https://github.com/Velocidex/velociraptor/releases/tag/v0.77.5",
+    "date": "2026-12-17",
+    "txt": [
+      {
+        "label": "总结",
+        "url": "txt/db5834033e28.txt"
+      },
+      {
+        "label": "译文",
+        "url": "txt/db5834033e28.zh.txt"
+      },
+      {
+        "label": "原文",
+        "url": "txt/db5834033e28.orig.txt"
+      }
+    ],
+    "added_at": "2027-01-02T09:41+08:00",
+    "title_zh": "Velociraptor 发布 0.77.5：抢先体验 MCP 服务器，收紧 API 证书认证",
+    "author": "scudette"
+  },
+  {
     "id": "d5153e45b397",
     "kind": "curated",
     "type": "article",

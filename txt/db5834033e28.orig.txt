@@ -1,0 +1,94 @@
+Repository: Velocidex/velociraptor
+Release: Velocidex/velociraptor Release 0.77.5
+Published: 2026-12-17T15:21:16Z
+URL: https://github.com/Velocidex/velociraptor/releases/tag/v0.77.5
+
+Known bugs
+
+- Download from the GUI is not working. See #5258
+
+- Offline collector deadlock
+
+Bug fixes
+
+- Remote datastore and minion file reads no longer fail on files larger than the gRPC transfer limit. Large reads are split and reassembled. (#5166, 2026-11-26)
+
+- New notebook cells are no longer limited to 50 rows. Flow notebooks show the full collected table instead of a truncated first page. (#5171, 2026-11-27)
+
+- On Windows, console log output goes to stderr, so config show and other verbose commands keep stdout clean for redirection and piping. (#5173, 2026-11-27)
+
+- notebook_create(), notebook_update() and notebook_update_cell() check NOTEBOOK_EDITOR instead of COLLECT_SERVER, so analyst and investigator roles can manage notebooks. notebook_delete() still requires SERVER_ADMIN. (#5177, 2026-12-07)
+
+- Several collector containers mounted in one query decrypt with their own passwords, and an unencrypted container is no longer mistaken for data.zip. (#5178, 2026-12-03)
+
+- Newly created hunts appear in the hunt list immediately, and a missing hunt index, clients.json or uploads.json no longer produces an error in the hunt table, the hunt clients view or flow downloads. (#5182, 2026-12-02)
+
+- Sigma string values honour * and ? wildcards and backslash escapes, and compare case-insensitively, so wildcard rules fire and wildcard filters filter. (#5183, 2026-12-07)
+
+- The Sigma re modifier accepts the i, m and s flags. (#5213, 2026-12-11)
+
+- The Sigma windash modifier applies to the comparison and expands to the full dash set, matching pySigma. (#5214, 2026-12-12)
+
+- Comparing a boolean with a string in VQL (IsDir = 'true', = 'yes') gives the expected result instead of always false. (#5187, 2026-12-02)
+
+- upload_s3() reports a path for minio and S3-compatible endpoints that return no location, so a successful collector upload no longer logs "Failed to upload to cloud bucket!". (#5204, 2026-12-09)
+
+- The Users page no longer shows an active user as stale after the user cache is rebuilt from disk. (#5207, 2026-12-09)
+
+- The VQL editor shows the current syntax error after an unparsable edit instead of the previous one. (#5210, 2026-12-11)
+
+- A query whose SELECT statements run in parallel no longer crashes the process with a concurrent map write when they compile lambdas or call DeduplicatedLog(). (#5219, 2026-12-13)
+
+- Unset process timestamps render blank in the GUI instead of a year-one time shifted by the viewer's timezone. (#5226, 2026-12-14)
+
+- On a master with minions, a client that upgrades shows its new version in the client overview without waiting for the next interrogation. (#5227, 2026-12-14)
+
+- copy(append=TRUE) and write_jsonl(append=TRUE) append instead of truncating the destination. Files the server writes are created 0600 instead of group-readable. leveldb() now needs FILESYSTEM_WRITE when it copies a database out of a container accessor. (#5235, 2026-12-15)
+
+- hunt() applies OS, include labels and exclude labels together. Setting os used to replace the condition outright, dropping both label lists, and the only warning was about the include labels. (#5199, 2026-12-07)
+
+- Copy Hunt keeps the excluded labels instead of dropping them. (#5199, 2026-12-07)
+
+Security
+
+- API keys are pinned to the certificate they were issued with. Reissuing an API key revokes the earlier certificate for that user. Security.disable_api_certificate_pinning turns the check off. (#5186, 2026-12-02)
+
+- Writing to and deleting from the filestore API requires DATASTORE_ACCESS; READ_RESULTS alone no longer suffices. The VFS APIs reject datastore paths. (#5164, 2026-11-25)
+
+- Certificate authentication and the gRPC API consider only the first certificate a client presents, so a certificate appended to the chain can no longer be used to authenticate as another user. A leaf certificate issued through an intermediate CA no longer authenticates and must be reissued by the CA. (#5229, 2026-12-15)
+
+- query() checks permissions against the original principal, so switching orgs under an impersonated user, chaining impersonation, or impersonating a user without READ_RESULTS fails. starlark() no longer loads external modules. Client-reported labels are filtered by client_self_label_regex, and denied file prefixes match case-insensitively. (#5206, 2026-12-09)
+
+- Server listeners offer hybrid post-quantum key exchange (X25519MLKEM768 and the ML-KEM NIST variants), with the existing curves as fallback. No configuration is needed. (#5222, 2026-12-13)
+
+- Server-side trace() requires ORG_ADMIN, hunt_reindex() requires SERVER_ADMIN, and vad() on macOS requires MACHINE_STATE. (#5195, 2026-12-04) (#5197, 2026-12-04)
+
+Artifact changes
+
+- Added Kafka.Events.Upload, Kafka.Flows.Upload and Kafka.Events.Consume for forwarding client events and flow results to Kafka and reading events back. Only available in the sumo builds. (#5163, 2026-11-25) (#5168, 2026-11-26)
+
+- Linux.Sys.LastUserLogin reads wtmpdb databases on distributions that have moved away from wtmp, such as openSUSE MicroOS and Tumbleweed. This is on by default through the new wtmpdbGlobs parameter, and every row now carries a login_Service column. Set wtmpdbGlobs="" to scan wtmp only; the column is present either way. (#5230, 2026-12-15)
+
+- Windows.Analysis.EvidenceOfDownload now honours ZoneIdRegex, which it previously declared but never applied. It returns only files whose Zone.Identifier matches ZoneId=[34] by default, so a collection that relied on every downloaded file being listed will return fewer rows; pass ZoneIdRegex="." for the old set. (#5234, 2026-12-15)
+
+- Windows.EventLogs.ScheduledTasks applies TaskActionWhitelist to the task action instead of re-filtering the task name. Collections that set the parameter return different rows; unset, output is unchanged. (#5179, 2026-12-09)
+
+New features (early access)
+
+These are landed and usable now, but they are early access: their behaviour and interfaces may still change, and they are not yet supported. They will be officially supported in the next full release.
+
+- MCP server. velociraptor mcp runs Velociraptor as a Model Context Protocol tool provider on stdin/stdout, so an AI client such as Claude Code or Claude Desktop can query clients, artifacts, collections, hunts and VQL through the existing API. Read tools are always available; the collect, hunt and query tiers are enabled per launch. Hunts created this way start paused and are tagged mcp. The AI client launches the command and authenticates with an API configuration file. (#5209, 2026-12-10) (#5211, 2026-12-11) (#5215, 2026-12-12) (#5232, 2026-12-15)
+
+- Kafka output and input. kafka_upload() sends query rows to a Kafka topic and kafka_consume() reads them back, with consumer-group resume. Both use a new Kafka Creds secret type and support TLS, mTLS and SASL. Only available in the sumo builds. (#5163, 2026-11-25) (#5168, 2026-11-26)
+
+- Compound client search. The Clients search box accepts AND, OR and NOT over label:, host:, os:, version:, first_seen: and last_seen:, for example os:windows AND last_seen:>30d. (#5198, 2026-12-07)
+
+- Combined hunt conditions. The New Hunt dialog gains a "Match all conditions" mode that combines OS, include labels, a hostname regex and metadata key/regex. The same options are on hunt() as hostname_regex and metadata. In VQL, hunt().Request.condition now reports labels and os directly rather than through UnionField. (#5199, 2026-12-07)
+
+- http_client() timeouts and redirects. New timeout argument in seconds, and disable_redirects to return the first 3xx response instead of following it. (#5192, 2026-12-03) (#5205, 2026-12-09)
+
+- Server-wide collection limits. Frontend.resources.default_max_upload_bytes and Frontend.resources.default_collection_timeout set defaults for collects, server collections and hunts. Request or artifact values still win. (#5194, 2026-12-09)
+
+New Sigma modifiers. utf16le, utf16be and utf16 encode rule values, and fieldref compares one event field against another. (#5220, 2026-12-13) (#5223, 2026-12-14)
+
+- Suppressing log messages. LET LOG_SUPPRESSION <= "regex" drops matching log lines for the rest of a query, and those lines no longer mark the flow as errored. (#5212, 2026-12-11)
