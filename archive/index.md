@@ -19,3 +19,7 @@
 - 2027-01-01 涉虚拟币刑事案件的五点前瞻信息（4674bb8aa89c；公众号：取证者联盟；https://mp.weixin.qq.com/s/eQDTa_4xmGRCc8RvO6ehFA；58 分；政策合规；内容实质讨论了涉虚拟币刑事案件的价值认定、鉴定机构与司法采信实践，与证据审查相关，但未涉及取证技术或具体规范条文。）
 - 2027-01-01 联盟创始人受邀为江苏省律协职务犯罪案件办理事务培训班授课（d9a7d4eb6532；公众号：取证者联盟；https://mp.weixin.qq.com/s/GaF9b7nSOtQ7ZiPVQikGBQ；30 分；低价值剔除；仅是律师培训授课的活动简讯，没有展开电子数据鉴定审查的具体方法或案例细节。）
 - 2027-01-01 联盟创始人受邀参加2026年刑事证据论坛暨西北政法大学刑事证据研究院年会（2db7a816b097；公众号：取证者联盟；https://mp.weixin.qq.com/s/K7XOs77P-hD7wfK5DNyaFQ；36 分；低价值剔除；以论坛参会与致辞为主体的会议通稿，仅一小段转述发言观点，缺乏去重口径、鉴定方法等技术细节与可核查参数，属低价值会议资讯。）
+- 2027-01-02 Another site impersonating a legitimate software company to distribute malware, (Fri, Jan 1st)（24307db3be0a；SANS ISC；https://isc.sans.edu/diary/rss/33666；43 分；低价值剔除；内容为仿冒软件站投放恶意软件的感染流量与IOC记录，属常规恶意软件分析，与电子数据取证方法及证据核查关联较弱。）
+- 2027-01-02 Velocidex/velociraptor Release 0.77.6（cf8744d2120d；GitHub Releases: Velociraptor；https://github.com/Velocidex/velociraptor/releases/tag/v0.77.6；56 分；技术研究；Velociraptor 0.77.6仅含离线采集器死锁、临时目录和下载参数三项修复，属常规补丁更新。）
+- 2027-01-02 跨年必读！马斯克、李飞飞转发的硅谷爆文！（ff9ac25778eb；公众号：Hunter取证；https://mp.weixin.qq.com/s/59Er2sGtqQ1b6IZrNohhZA；22 分；低价值剔除；内容为泛AI行业趋势与观点长文转述，虽提及网络安全、Agent和数据造假核查，但无电子数据取证技术、工具或证据审查规范内容。）
+- 2027-01-02 元旦 |2027，“羊”眉吐气开新局（259daecb2cd3；公众号：效率源；https://mp.weixin.qq.com/s/z21ZIfPaALkKGxGlw5LKlg；18 分；低价值剔除；元旦祝福软文，正文仅为公司简介与专利数量罗列，无任何取证技术内容或产品更新信息。）

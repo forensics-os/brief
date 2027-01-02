@@ -1,0 +1,94 @@
+仓库：Velocidex/velociraptor
+发布：Velocidex/velociraptor Release 0.77.5
+发布时间：2026-12-17T15:21:16Z
+URL：https://github.com/Velocidex/velociraptor/releases/tag/v0.77.5
+
+已知缺陷
+
+- 从 GUI 下载无法使用。见 #5258
+
+- 离线采集器死锁
+
+缺陷修复
+
+- 远程数据存储和 minion 读取超过 gRPC 传输上限的文件时不再失败。大文件读取会被拆分后再重组。(#5166, 2026-11-26)
+
+- 新建的 notebook 单元格不再限制为 50 行。Flow notebook 显示完整的采集结果表，而不是被截断的第一页。(#5171, 2026-11-27)
+
+- 在 Windows 上，控制台日志输出写到 stderr，因此 config show 和其他输出较多的命令能保持 stdout 干净，便于重定向和管道处理。(#5173, 2026-11-27)
+
+- notebook_create()、notebook_update() 和 notebook_update_cell() 改为检查 NOTEBOOK_EDITOR 而不是 COLLECT_SERVER，因此 analyst 和 investigator 角色可以管理 notebook。notebook_delete() 仍然需要 SERVER_ADMIN。(#5177, 2026-12-07)
+
+- 在一个查询中挂载多个采集器容器时，各容器用各自的密码解密，未加密的容器也不再被误认为 data.zip。(#5178, 2026-12-03)
+
+- 新建的 hunt 会立即出现在 hunt 列表中；缺少 hunt 索引、clients.json 或 uploads.json 时，hunt 表格、hunt 客户端视图或 flow 下载不再报错。(#5182, 2026-12-02)
+
+- Sigma 字符串值支持 * 和 ? 通配符以及反斜杠转义，并且不区分大小写比较，因此带通配符的规则能够触发，通配符过滤条件也能起到过滤作用。(#5183, 2026-12-07)
+
+- Sigma 的 re 修饰符接受 i、m 和 s 标志。(#5213, 2026-12-11)
+
+- Sigma 的 windash 修饰符作用于比较操作，并展开为完整的破折号字符集合，与 pySigma 一致。(#5214, 2026-12-12)
+
+- 在 VQL 中将布尔值与字符串比较（IsDir = 'true'、= 'yes'）会得到预期结果，而不再总是 false。(#5187, 2026-12-02)
+
+- 对于不返回 location 的 minio 及 S3 兼容端点，upload_s3() 也会报告路径，因此采集器上传成功后不再记录 "Failed to upload to cloud bucket!"。(#5204, 2026-12-09)
+
+- 用户缓存从磁盘重建后，Users 页面不再把活跃用户显示为过期。(#5207, 2026-12-09)
+
+- 编辑内容无法解析时，VQL 编辑器显示当前的语法错误，而不是上一次的错误。(#5210, 2026-12-11)
+
+- SELECT 语句并行执行的查询在编译 lambda 或调用 DeduplicatedLog() 时，不再因并发写 map 而导致进程崩溃。(#5219, 2026-12-13)
+
+- 未设置的进程时间戳在 GUI 中显示为空白，而不是显示成按查看者时区偏移过的公元一年时间。(#5226, 2026-12-14)
+
+- 在带有 minion 的 master 上，客户端升级后，客户端概览会显示其新版本，不需要等到下一次 interrogation。(#5227, 2026-12-14)
+
+- copy(append=TRUE) 和 write_jsonl(append=TRUE) 会追加写入，而不是截断目标文件。服务器写出的文件以 0600 权限创建，而不是组可读。leveldb() 从容器访问器中复制数据库时现在需要 FILESYSTEM_WRITE。(#5235, 2026-12-15)
+
+- hunt() 会同时应用 OS、包含标签和排除标签。过去设置 os 会直接替换整个条件，导致两个标签列表都被丢弃，而唯一的警告只涉及包含标签。(#5199, 2026-12-07)
+
+- Copy Hunt 会保留排除标签，不再将其丢弃。(#5199, 2026-12-07)
+
+安全
+
+- API 密钥与签发时所用的证书绑定（证书固定）。重新签发 API 密钥会吊销该用户先前的证书。Security.disable_api_certificate_pinning 可关闭此项检查。(#5186, 2026-12-02)
+
+- 通过 filestore API 写入和删除需要 DATASTORE_ACCESS；仅有 READ_RESULTS 已不再足够。VFS API 拒绝数据存储路径。(#5164, 2026-11-25)
+
+- 证书认证和 gRPC API 只考虑客户端出示的第一张证书，因此附加到证书链中的证书再也不能用来冒充其他用户进行认证。通过中间 CA 签发的叶证书不再能通过认证，必须由该 CA 重新签发。(#5229, 2026-12-15)
+
+- query() 针对原始主体检查权限，因此在模拟用户身份下切换组织、链式模拟，或模拟一个没有 READ_RESULTS 的用户都会失败。starlark() 不再加载外部模块。客户端上报的标签会经过 client_self_label_regex 过滤，被拒绝的文件前缀匹配不区分大小写。(#5206, 2026-12-09)
+
+- 服务器监听端提供混合后量子密钥交换（X25519MLKEM768 和 ML-KEM 的 NIST 变体），并以现有曲线作为回退。无需任何配置。(#5222, 2026-12-13)
+
+- 服务端 trace() 需要 ORG_ADMIN，hunt_reindex() 需要 SERVER_ADMIN，macOS 上的 vad() 需要 MACHINE_STATE。(#5195, 2026-12-04) (#5197, 2026-12-04)
+
+Artifact 变更
+
+- 新增 Kafka.Events.Upload、Kafka.Flows.Upload 和 Kafka.Events.Consume，用于把客户端事件和 flow 结果转发到 Kafka，并把事件读回。仅在 sumo 构建中提供。(#5163, 2026-11-25) (#5168, 2026-11-26)
+
+- Linux.Sys.LastUserLogin 可以读取 wtmpdb 数据库，适用于已弃用 wtmp 的发行版，例如 openSUSE MicroOS 和 Tumbleweed。此功能通过新的 wtmpdbGlobs 参数默认开启，且每一行新增 login_Service 列。设置 wtmpdbGlobs="" 可只扫描 wtmp；无论哪种设置，该列都存在。(#5230, 2026-12-15)
+
+- Windows.Analysis.EvidenceOfDownload 现在会应用 ZoneIdRegex，此前该参数虽已声明却从未生效。默认只返回 Zone.Identifier 匹配 ZoneId=[34] 的文件，因此依赖列出全部已下载文件的采集返回的行数会减少；传入 ZoneIdRegex="." 可得到原来的结果集。(#5234, 2026-12-15)
+
+- Windows.EventLogs.ScheduledTasks 将 TaskActionWhitelist 应用于任务动作，而不是对任务名称重复过滤。设置了该参数的采集返回的行会不同；未设置时输出不变。(#5179, 2026-12-09)
+
+新功能（抢先体验）
+
+这些功能已经合入、现在即可使用，但属于抢先体验：其行为和接口仍可能变化，目前也不提供支持。它们将在下一个正式版本中获得正式支持。
+
+- MCP 服务器。velociraptor mcp 在 stdin/stdout 上以 Model Context Protocol 工具提供方的形式运行 Velociraptor，使 Claude Code 或 Claude Desktop 等 AI 客户端可以通过现有 API 查询客户端、artifact、采集、hunt 和 VQL。读取类工具始终可用；collect、hunt 和 query 三个层级在每次启动时按需开启。以这种方式创建的 hunt 启动时处于暂停状态，并带有 mcp 标记。由 AI 客户端启动该命令，并使用 API 配置文件进行认证。(#5209, 2026-12-10) (#5211, 2026-12-11) (#5215, 2026-12-12) (#5232, 2026-12-15)
+
+- Kafka 输出与输入。kafka_upload() 把查询结果行发送到 Kafka 主题，kafka_consume() 把它们读回，并支持按消费者组断点续读。两者都使用新的 Kafka Creds 密钥类型，支持 TLS、mTLS 和 SASL。仅在 sumo 构建中提供。(#5163, 2026-11-25) (#5168, 2026-11-26)
+
+- 复合客户端搜索。Clients 搜索框支持对 label:、host:、os:、version:、first_seen: 和 last_seen: 使用 AND、OR 和 NOT 组合，例如 os:windows AND last_seen:>30d。(#5198, 2026-12-07)
+
+- 组合 hunt 条件。New Hunt 对话框新增“Match all conditions”（匹配全部条件）模式，可组合 OS、包含标签、主机名正则以及元数据键/正则。hunt() 上也提供同样的选项，即 hostname_regex 和 metadata。在 VQL 中，hunt().Request.condition 现在直接报告 labels 和 os，而不再通过 UnionField。(#5199, 2026-12-07)
+
+- http_client() 超时与重定向。新增以秒为单位的 timeout 参数，以及 disable_redirects，用于返回第一个 3xx 响应而不跟随重定向。(#5192, 2026-12-03) (#5205, 2026-12-09)
+
+- 服务器级采集上限。Frontend.resources.default_max_upload_bytes 和 Frontend.resources.default_collection_timeout 为采集、服务器采集和 hunt 设置默认值。请求或 artifact 中设定的值仍然优先。(#5194, 2026-12-09)
+
+新的 Sigma 修饰符。utf16le、utf16be 和 utf16 对规则值进行编码，fieldref 将一个事件字段与另一个事件字段比较。(#5220, 2026-12-13) (#5223, 2026-12-14)
+
+- 抑制日志消息。LET LOG_SUPPRESSION <= "regex" 会在查询余下部分丢弃匹配的日志行，这些日志行也不再使 flow 被标记为出错。(#5212, 2026-12-11)
